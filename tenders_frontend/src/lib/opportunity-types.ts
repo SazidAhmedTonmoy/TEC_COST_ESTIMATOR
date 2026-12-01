@@ -8,7 +8,7 @@ export type Opportunity = {
   due:string; workingScope:string; remarks:string; link?:string;
   value:number|null; distanceKm:number|null; distanceOrigin:string;
   category?:string; budget?:string; addedDate?:string; sourceData?:Record<string,unknown>;sourceStatus?:OpportunityStatus;
-  status:OpportunityStatus; documentsAvailable?:boolean; assignedTeamIds:number[]; assignedUserIds:number[];
+  status:OpportunityStatus; finalOutcome?:string; documentsAvailable?:boolean; assignedTeamIds:number[]; assignedUserIds:number[];
   editorTeamIds:number[]; editorUserIds:number[]; createdBy:number; createdByName:string;
   createdAt:string; updatedAt?:string; updatedByName?:string; approvedByName?:string; rejectedByName?:string;
   decisionReason?:string; decisionByName?:string; decisionAt?:string; deletedAt?:string;
@@ -21,11 +21,12 @@ export type OpportunityActivity = {
   id:number; action:string; actorId:number; actorName:string; createdAt:string;
   details:Record<string,unknown>;
 };
+export type RevisionBuilder = {id:string;builder:string;quoteRevision?:{due:string;value:number}|null};
 export type OpportunityJourney = {
   position:string;
   nextAction:{title:string;description:string;submissionId:string|null};
   created:{at:string;by:string};decision:{status:OpportunityStatus;at:string;by:string};
-  quotation:{status:'pending'|'quoted'|'not_quoted';value:number|null;quoteNo:string;submittedDate:string;linkedTenderName:string;submissionCount:number;missingSubmissions:boolean};
+  quotation:{status:'pending'|'quoted'|'not_quoted';value:number|null;quoteNo:string;submittedDate:string;linkedTenderName:string;submissionCount:number;builderSubmissions?:RevisionBuilder[];missingSubmissions:boolean};
   chaseUp:{started:boolean;updates:number;pendingReminders:number;overdueReminders:number;latest:{date:string;note:string;method:string;author:string}|null;nextFollowUp:{due:string;note:string}|null};
   outcome:{key:string;label:string;completed:boolean;detail:string};
   estimatorProject:{id:number;name:string;available:boolean}|null;

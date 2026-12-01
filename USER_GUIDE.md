@@ -2,7 +2,7 @@
 
 **Electrical Estimating & Tender Management Platform** · **From Opportunity to Award**
 
-Version 3.8.16 · Estimator and Tenders
+Version 3.8.17 · Estimator and Tenders
 
 Open **? Help** inside the website to search these instructions.
 
@@ -395,3 +395,11 @@ In Tenders, saving **Awarded** for a builder marks the other builders on that pr
 ### Existing projects in Project Chase-up
 
 When an existing tender database upgrades to v3.8.16, each missing project gets one Approved opportunity linked to its original builder submissions. In Tenders → Opportunities, select Approved, search for the project name and open its card. Choose Open Project Chase-up to see the original submission and follow-up history. Projects with an existing opportunity name or submission link are skipped to preserve prior decisions.
+
+### Revise a quote for a builder
+
+In Tenders → Opportunities, open an approved opportunity with a linked submission. Under Project documents, choose **Revision off · Add revision**, select the builder, enter the new deadline and revised price, then choose **Save revision**. That builder’s Project Chase-up details show the revised terms. The Opportunities calendar shows a separate quote revision deadline alongside the original closing date.
+
+Choose **Revision on · Manage** to change a builder’s revision, add one for another builder, or turn one off. Turning it off removes its active deadline. The Activity tab retains the change history. The original submitted quote and project closing date stay available for comparison.
+
+If TEC loses with the awarded builder and the remaining linked submissions are closed, the opportunity’s Final outcome shows Lost.

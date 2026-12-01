@@ -75,6 +75,9 @@ def route(handler, path, store, send):
         result = opportunities.save(store, payload, handler.user)
     elif path == prefix + '/decision':
         result = opportunities.decide(store, payload, handler.user)
+    elif path == prefix + '/quote-revision':
+        from .opportunity_revision import save
+        result = save(store, payload, handler.user)
     elif path == prefix + '/documents':
         result = opportunities.set_documents_available(store, payload, handler.user)
     elif path == prefix + '/create-estimate':

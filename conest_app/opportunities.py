@@ -934,6 +934,10 @@ def list_opportunities(store, filters, user):
         contact_map = opportunity_contact_map(db,
             [item['id'] for item in decoded_items] + ([decoded_latest['id']] if decoded_latest else []))
         public_items = [_public(item, actor, db, contact_map=contact_map) for item in decoded_items]
+        from .opportunity_journey import linked_submission_map, linked_rows, _outcome
+        linked = linked_submission_map(db, public_items)
+        for entry in public_items:
+            entry['finalOutcome'] = _outcome(linked_rows(entry, linked))['key']
         public_latest = _public(decoded_latest, actor, db, contact_map=contact_map) if decoded_latest else None
         # Builder suggestions need only names. Loading the entire Tender data
         # set here rebuilt every submission/contact view after ordinary
@@ -981,16 +985,32 @@ def approved_calendar(store, filters, user):
         rows = db.execute("""SELECT body,revision,created_by FROM opportunities o
             WHERE deleted_at IS NULL AND status='approved' AND due>=? AND due<? AND """ +
             active_sql('opportunity', 'o.id') + ' ORDER BY due,project_key,id', (start,end)).fetchall()
+        revision_rows = db.execute("""SELECT o.body AS opportunity,s.body AS submission
+            FROM submissions s JOIN opportunities o ON o.id=json_extract(s.body,'$.opportunityId')
+            WHERE json_extract(s.body,'$.quoteRevision.due')>=?
+              AND json_extract(s.body,'$.quoteRevision.due')<?
+              AND o.deleted_at IS NULL AND o.status='approved' AND """ +
+            active_sql('opportunity', 'o.id'), (start, end)).fetchall()
     items = [_decode_opportunity(row) for row in rows]
-    return {'month': month, 'items': [
+    events = [
         {'id': item['id'], 'project': item['project'], 'due': item['due'],
          'region': item['region'], 'builders': item.get('builders', []),
          'assignedTeamIds': item.get('assignedTeamIds', []),
          'documentsAvailable': item.get('documentsAvailable') is True,
          'quoted': _is_quoted(item) or bool(item.get('linkedAt'))}
-        for item in items], 'total': len(items),
-        'teams': teams,
-        'quoted': sum(_is_quoted(item) or bool(item.get('linkedAt')) for item in items)}
+        for item in items]
+    for row in revision_rows:
+        item, sub = json.loads(row['opportunity']), json.loads(row['submission'])
+        if sub['id'] in (item.get('submissionIds') or []):
+            events.append({'id': item['id'], 'eventId': 'revision:' + sub['id'],
+                           'project': item['project'], 'revisionDeadline': True,
+                           'due': sub['quoteRevision']['due'], 'region': item['region'],
+                           'builders': [sub['builder']], 'quoted': False,
+                           'assignedTeamIds': item.get('assignedTeamIds', []),
+                           'documentsAvailable': item.get('documentsAvailable') is True})
+    events.sort(key=lambda e: (e['due'], e['project'].casefold(), e.get('eventId', e['id'])))
+    return {'month': month, 'items': events, 'total': len(events), 'teams': teams,
+            'quoted': sum(event['quoted'] for event in events)}
 
 
 def regions(store, user, payload=None):

@@ -26,18 +26,22 @@ def _linked_estimate(item):
             'available': bool(row)}
 
 
-def _linked_submissions(db, item):
-    ids = list(dict.fromkeys(sid for sid in (item.get('submissionIds') or []) if isinstance(sid, str) and sid))[:150]
+def linked_submission_map(db, items):
+    ids = {sid for item in items for sid in item.get('submissionIds') or [] if isinstance(sid, str)}
     if not ids:
-        return []
-    marks = ','.join('?' for _ in ids)
-    result = []
-    for row in db.execute('SELECT id,body FROM submissions WHERE id IN (' + marks + ')', ids):
-        submission = json.loads(row['body'])
-        if submission.get('opportunityId') not in (None, '', item['id']):
-            continue
-        result.append({**submission, 'id': row['id']})
-    return sorted(result, key=lambda sub: sub['id'])
+        return {}
+    rows = db.execute('SELECT id,body FROM submissions WHERE id IN (SELECT value FROM json_each(?))',
+                      (json.dumps(sorted(ids)),))
+    return {row['id']: dict(json.loads(row['body']), id=row['id']) for row in rows}
+
+
+def linked_rows(item, by_id):
+    return [by_id[sid] for sid in sorted(set(item.get('submissionIds') or []))
+            if sid in by_id and by_id[sid].get('opportunityId') in (None, '', item['id'])]
+
+
+def _linked_submissions(db, item):
+    return linked_rows(item, linked_submission_map(db, [item]))
 
 
 def _related(db, table, submissions):
@@ -60,6 +64,12 @@ def _outcome(submissions):
     if not submissions:
         return {'key': 'none', 'label': 'Not recorded', 'completed': False, 'detail': 'No Tender submission is linked yet.'}
     statuses = [str(s.get('status') or '').strip().lower() for s in submissions]
+    statuses = ['closed' if status == 'close' else status for status in statuses]
+    if (all(status in ('lost', 'closed') for status in statuses) and
+            any(status == 'lost' and (sub.get('builderStatus') or '').casefold() == 'awarded'
+                for status, sub in zip(statuses, submissions))):
+        return {'key': 'lost', 'label': 'Lost', 'completed': True,
+                'detail': 'TEC lost the quote with the awarded builder.'}
     final = [status for status in statuses if status in FINAL]
     if len(final) != len(statuses):
         recorded = len(final)
@@ -130,6 +140,8 @@ def build(db, item):
                       'linkedTenderName': item.get('linkedProjectName') or
                                           (submissions[0].get('project') if submissions else ''),
                       'submissionCount': len(submissions),
+                      'builderSubmissions': [{'id': s['id'], 'builder': s.get('builder', ''),
+                                              'quoteRevision': s.get('quoteRevision')} for s in submissions],
                       'missingSubmissions': bool(quoted and not submissions)},
         'chaseUp': {'started': bool(submissions), 'updates': len(chases),
                     'pendingReminders': len(pending), 'overdueReminders': len(overdue),

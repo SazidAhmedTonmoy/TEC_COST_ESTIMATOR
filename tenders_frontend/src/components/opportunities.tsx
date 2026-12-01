@@ -6,6 +6,7 @@ import {Sheet,SheetContent,SheetHeader,SheetTitle,SheetDescription} from './ui/s
 import {OpportunityImport,downloadOpportunities} from './opportunity-import';
 import {OpportunityLinkProject} from './opportunity-link-project';
 import OpportunityJourneyView from './opportunity-journey';
+import {QuoteRevisions} from './quote-revisions';
 import OpportunityAnalytics from './opportunity-analytics';
 import {BuilderContactEditor,BuilderContactList} from './builder-contacts';
 import {ContactScreenshotImport} from './contact-screenshot-import';
@@ -332,7 +333,7 @@ export default function Opportunities({requestedId,onRequestHandled,onOpenChaseU
       <div className="op-list-options"><span>{regions.find(r=>r.code===region)?.origin?`Distance from ${regions.find(r=>r.code===region)!.origin}`:'Distances use each region’s office or nominated origin.'}</span>{filterCount>0&&<button className="text-btn" onClick={clearFilters}>Clear filters ({filterCount})</button>}<label>Sort <select aria-label="Sort opportunities" value={sort} onChange={e=>{setSort(e.target.value);setPage(1)}}><option value="due_asc">Deadline: Low to High</option><option value="due_desc">Deadline: High to Low</option><option value="added">Recently added</option><option value="updated">Recently updated</option><option value="name">Project name</option></select></label></div>
       {error&&<div className={result?'op-refresh-warning':'error-banner'} role="alert">{result?'Showing the last loaded opportunities. Refresh was unsuccessful: ':''}{error}<button onClick={()=>void loadList()}><RefreshCw size={15}/>Retry</button></div>}
       {loading&&!result?<div className="op-loading" role="status"><RefreshCw className="op-spin" size={23}/>Loading opportunities…</div>:<div className="op-cards" aria-busy={loading}>{result?.items.map(item=>{const assigned=assignedNames(item);return <article key={item.id} className="op-card">
-        <div className="op-card-top"><StatusBadge status={item.status}/><span className="op-region">{item.region}</span></div>
+        <div className="op-card-top"><StatusBadge status={item.status}/>{item.finalOutcome==='lost'&&<span className="op-status op-status-rejected">Final outcome · Lost</span>}<span className="op-region">{item.region}</span></div>
         <button className="op-project-link" onClick={()=>openItem(item.id)}>{item.project}<ArrowUpRight size={17}/></button><p className="op-builders"><Building2 size={14}/>{item.builders.length?item.builders.join(' · '):'Builder to be confirmed'}</p>{item.workingScope&&<p className="op-card-scope">{item.workingScope}</p>}
         <div className="op-card-deadline"><DeadlineBadge item={item} regions={regions} now={deadlineNow}/>{item.due&&<time dateTime={item.due}>{opportunityDate(item.due)}</time>}</div>
         <div className="op-card-facts">{item.location?.trim()?<a className="op-card-route" href={opportunityRouteUrl(item,regions)} target="_blank" rel="noopener noreferrer" aria-label={'View route to '+item.location} title={'View route from '+(item.distanceOrigin||regions.find(r=>r.code===item.region)?.origin||'your location')}><MapPin size={14}/><span>{item.location}</span><ArrowUpRight size={13} aria-hidden="true"/></a>:<span><MapPin size={14}/>Location to be confirmed</span>}</div><OpportunityLink value={item.link} project={item.project} compact/><div className="op-card-info-row"><p className="op-card-creator"><Users size={13} aria-hidden="true"/>Created by <strong>{item.createdByName||'Imported source'}</strong></p>{!item.deletedAt&&['pending','review','approved'].includes(item.status)&&<div className="op-docs-card-row"><DocumentAvailability item={item} change={toggleDocuments} busy={busy} compact/></div>}</div>
@@ -349,7 +350,17 @@ export default function Opportunities({requestedId,onRequestHandled,onOpenChaseU
 
     <Sheet open={!!selectedId} onOpenChange={open=>{if(!open)setSelectedId(null)}}><SheetContent className="op-detail-sheet"><SheetHeader><div className="op-eyebrow">OPPORTUNITY</div><SheetTitle>{selected?.project||'Opportunity details'}</SheetTitle><SheetDescription>{selected?`${selected.region} · Created by ${selected.createdByName||'Workbook import'}`:'Loading project information'}</SheetDescription></SheetHeader>
       {detailLoading&&!selected&&<div className="op-loading" role="status"><RefreshCw className="op-spin" size={20}/>Loading details…</div>}{detailError&&<div className="error-banner" role="alert">{detailError}<button onClick={()=>selectedId&&loadDetail(selectedId)}>Retry</button></div>}
-      {selected&&<div className="op-detail-body"><div className="op-detail-status">{selected.deletedAt?<span className="op-status op-status-expired">Deleted · history retained</span>:<StatusBadge status={selected.status}/>}<strong>{selected.budget?`Budget: ${selected.budget}`:<Money value={selected.value}/>}</strong></div>      {selected.status!=='rejected'&&selected.status!=='expired'&&<div className="op-docs-detail-row"><span>Project documents</span><DocumentAvailability item={selected} change={toggleDocuments} busy={busy}/></div>}<div className="op-detail-actions">
+      {selected&&<div className="op-detail-body"><div className="op-detail-status">{selected.deletedAt?<span className="op-status op-status-expired">Deleted · history retained</span>:<StatusBadge status={selected.status}/>}{detail?.journey?.outcome.key==='lost'&&<span className="op-status op-status-rejected">Final outcome · Lost</span>}<strong>{selected.budget?`Budget: ${selected.budget}`:<Money value={selected.value}/>}</strong></div>      {selected.status!=='rejected'&&selected.status!=='expired'&&<div className="op-docs-detail-row"><span>Project documents</span><DocumentAvailability item={selected} change={toggleDocuments} busy={busy}/></div>}
+      {selected.status==='approved'&&isOpportunityQuoted(selected)&&<QuoteRevisions key={selected.id+'-'+selected.revision}
+        error={actionError} builders={detail?.journey?.quotation.builderSubmissions??[]} editable={!!selected.permissions.quote&&!selected.deletedAt} busy={busy}
+        save={async change=>{
+          const data=await mutate('/quote-revision',{id:selected.id,revision:selected.revision,...change});
+          if(!data)return false;
+          toast.success(change.enabled?'Builder revision saved':'Builder revision turned off');
+          await Promise.resolve(onSubmissionsChanged()).catch(()=>toast.info('Refresh Project Chase-up to load the revision.'));
+          return true;
+        }}/>}
+      <div className="op-detail-actions">
         {!selected.deletedAt&&selected.permissions.edit&&<button className="secondary-btn" onClick={()=>edit(selected)}><Pencil size={15}/>Edit</button>}
         {!selected.deletedAt&&selected.permissions.assign&&<button className="secondary-btn" onClick={()=>openManagement(selected,'assign')}><Users size={15}/>Assign</button>}
         {!selected.deletedAt&&selected.permissions.manage&&<button className="secondary-btn" onClick={()=>openManagement(selected,'access')}><ShieldCheck size={15}/>Editing access</button>}

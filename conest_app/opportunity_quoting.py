@@ -162,7 +162,7 @@ def unquote(store, payload, user):
                 db.execute("DELETE FROM builder_contact_links WHERE source_kind='submission' AND source_id=?", (sid,))
                 db.execute('DELETE FROM submissions WHERE id=?', (sid,))
             else:
-                for field in ('opportunityId','opportunityLink','opportunityRemarks'):
+                for field in ('opportunityId','opportunityLink','opportunityRemarks','quoteRevision'):
                     sub.pop(field, None)
                 sub['revision'] = row['revision'] + 1
                 db.execute('UPDATE submissions SET body=?, revision=revision+1 WHERE id=?', (json.dumps(sub),sid))

@@ -134,11 +134,12 @@ def link_project(store, payload, user):
                  'previousOpportunityIds':owners, 'newProject':target['project']})
         for row in previous_rows:
             row.pop('_revision', None)
-            for field in ('opportunityId','opportunityLink','opportunityRemarks'): row.pop(field, None)
+            for field in ('opportunityId','opportunityLink','opportunityRemarks','quoteRevision'): row.pop(field, None)
             db.execute('UPDATE submissions SET body=?,revision=revision+1 WHERE id=?', (json.dumps(row, ensure_ascii=False),row['id']))
         for row in rows:
             row.pop('_revision', None)
             if row.get('opportunityId') != item['id']:
+                row.pop('quoteRevision', None)
                 if 'opportunityLink' in row: row['opportunityLink'] = item.get('link', '')
                 if 'opportunityRemarks' in row: row['opportunityRemarks'] = item.get('remarks', '')
             row.update(opportunityId=item['id'])
