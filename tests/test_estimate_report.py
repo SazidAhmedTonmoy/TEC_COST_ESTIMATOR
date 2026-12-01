@@ -77,6 +77,43 @@ class EstimateReportTests(unittest.TestCase):
                  if row[15].value in (0, 1)}
         self.assertEqual(flags, {'Lighting': 1, 'Power': 0})
 
+    def test_visible_chart_key_builder_heading_and_optional_project_notes(self):
+        with connect() as conn:
+            projects.update_project_line(conn, self.pid, self.records['second_line_id'], {'category_snapshot':'Power'})
+            estimate = projects.calculate_project(conn, self.pid)
+        estimate['project'].update(builders=['ABC Construction', 'Building Guild'],
+                                   scope_of_work='Scope unique to the project brief', notes='Allow for staged access.')
+        summary = self.workbook(estimate)[SUMMARY]
+        self.assertEqual(summary['B4'].value, 'Builders')
+        self.assertEqual(summary['D4'].value, 'ABC Construction  ·  Building Guild')
+        self.assertTrue(summary['D4'].font.bold)
+        self.assertGreater(summary['D4'].font.sz, summary['B5'].font.sz)
+        texts = [cell.value for row in summary for cell in row if cell.data_type == 's']
+        self.assertNotIn('Scope of work', texts)
+        self.assertNotIn(estimate['project']['scope_of_work'], texts)
+        self.assertIn('Allow for staged access.', texts)
+        series = summary._charts[0].series[0]
+        self.assertEqual(series.cat.strRef.f, "'Estimate Summary'!$B$17:$B$18")
+        self.assertEqual(series.val.numRef.f, "'Estimate Summary'!$J$17:$J$18")
+        for i in range(2):
+            row = 17+i
+            self.assertIn(f"'Category Breakdown'!X{8+i}", summary[f'B{row}'].value)
+            self.assertEqual(summary[f'J{row}'].value, f"='Category Breakdown'!Y{8+i}")
+            self.assertIn('$#,##0.00', summary[f'J{row}'].number_format)
+            self.assertFalse(summary.row_dimensions[row].hidden)
+        self.assertFalse(summary.column_dimensions['B'].hidden)
+        self.assertFalse(summary.column_dimensions['J'].hidden)
+        self.assertEqual(summary['B16'].value, 'Category')
+        self.assertEqual(summary['J16'].value, 'Quoted price')
+
+        estimate['project'].pop('builders')
+        estimate['project']['client'] = 'Legacy Builder, Pty Ltd'
+        legacy = self.workbook(estimate)[SUMMARY]
+        self.assertEqual(legacy['B4'].value, 'Builder')
+        self.assertEqual(legacy['D4'].value, 'Legacy Builder, Pty Ltd')
+        estimate['project']['client'] = ''
+        self.assertIsNone(self.workbook(estimate)[SUMMARY]['D4'].value)
+
     def test_only_recorded_cost_types_are_labelled(self):
         with connect() as conn:
             conn.execute("UPDATE project_lines SET supply_unit_cost_override=NULL WHERE project_id=?", (self.pid,))

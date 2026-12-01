@@ -109,7 +109,7 @@ SECTIONS = [
         ('estimate-export', 'Export Excel and share an estimate', [
             'Review included and optional totals, references, remarks and active Breakdown allocations.',
             'Choose Export Excel. Estimate Summary shows the included estimate, material cost, labour cost and hours. Optional pricing is shown separately.',
-            'Quoted value by category shows the price of included items. Direct cost by type shows supply materials, installation materials and labour before final mark-up and D&C. Both hourly and fixed-price labour are included.',
+            'Each bar in Quoted value by category identifies its category and the price of the included items. Direct cost by type shows supply materials, installation materials and labour before final mark-up and D&C. Both hourly and fixed-price labour are included.',
             'Select a category in Category Breakdown to open its items in Estimate Detail. Edit blue rates, quantities and unit prices to recalculate the workbook. When area breakdowns are available, edit allocated quantities on Area Allocations.',
             'Export project JSON to transfer the estimate and its D&C Factor into TEC Flow. Excel edits apply to that workbook only.',
             'Use Share to generate a read-only project view according to its sharing settings.',
@@ -214,7 +214,7 @@ SECTIONS = [
         ], 'Opportunity approval is separate from submitting an electrical quotation.'),
         ('estimate-handoff', 'Create an estimate from an approved opportunity', [
             'Open an Approved opportunity and go to Project Journey → Estimator project.',
-            'Choose Create Estimate if your assigned team has Estimator access, or link an existing estimate.',
+            'After a team has been assigned, its members or an administrator can choose Create Estimate. If the creator had no team, any active team member can manage the opportunity and create the estimate for the assigned team. Use Link existing estimate to connect a project already in Estimator.',
             'Check the copied project brief, builder, deadline and team before pricing.',
         ], 'This operation is permission-checked and prevents duplicate links.'),
         ('quoted-outcomes', 'Record quotations and outcomes', [

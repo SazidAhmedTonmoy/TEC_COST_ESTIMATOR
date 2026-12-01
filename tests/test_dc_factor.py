@@ -83,10 +83,10 @@ class DesignAndConstructFactorTests(unittest.TestCase):
                 self.assertIn('HYPERLINK',categories['A8'].value)
                 self.assertIn("'Estimate Detail'!AD",categories['Q8'].value)
                 self.assertIn("'Estimate Summary'!$F$36",detail['L7'].value)
-                self.assertIn('Power and lighting refurbishment',[c.value for c in summary['B']])
+                self.assertNotIn('Power and lighting refurbishment',[c.value for c in summary['B']])
                 self.assertEqual(len(summary._charts),2)
                 self.assertEqual([c.__class__.__name__ for c in summary._charts],['BarChart','DoughnutChart'])
-                self.assertIn("'Category Breakdown'!",summary._charts[0].series[0].val.numRef.f)
+                self.assertIn("'Estimate Summary'!$J$17",summary._charts[0].series[0].val.numRef.f)
                 self.assertIn("'Estimate Summary'!",summary._charts[1].series[0].val.numRef.f)
             finally:
                 book.close()

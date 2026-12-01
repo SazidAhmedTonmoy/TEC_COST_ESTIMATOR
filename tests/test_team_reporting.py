@@ -46,15 +46,15 @@ class TeamSummaryEstimateTests(unittest.TestCase):
         self.env.stop()
         self.temp.cleanup()
 
-    def opp(self,**kwargs):
+    def opp(self, creator=None, **kwargs):
         return op.save(self.store, {'project':'Bondi refurbishment', 'region':'NSW',
             'location':'13 Sample Street, NSW','builders':['Builder A','Builder B'],
             'workingScope':'Lighting and power takeoff', 'remarks':'Cost estimate requested',
             'category':'Commercial','budget':'$1m-2m','link':'https://example.com/drawings',
-            'due':'2026-11-05', 'assignedTeamIds':[self.team], **kwargs},self.admin)['opportunity']
+            'due':'2026-11-05', 'assignedTeamIds':[self.team], **kwargs},creator or self.admin)['opportunity']
 
     def test_create_estimate_copies_brief_shares_exact_team_and_links(self):
-        item=self.opp()
+        item=self.opp(creator=self.member)
         self.assertTrue(item['permissions']['createEstimate'])
         self.assertTrue(op.permissions(item,self.member)['createEstimate'])
         self.assertFalse(op.permissions(item,self.outsider)['createEstimate'])
@@ -104,7 +104,7 @@ class TeamSummaryEstimateTests(unittest.TestCase):
             self.assertEqual({r[0] for r in db.execute('SELECT team_id FROM project_teams WHERE project_id=?',(created['createdEstimatorProjectId'],))},{self.other})
 
     def test_only_assigned_team_admin_and_approved_opportunity_can_create(self):
-        item=self.opp()
+        item=self.opp(creator=self.member)
         for user in (self.outsider,self.no_team):
             with self.assertRaises(tenders.ValidationError) as error:
                 create_estimate(self.store,{'id':item['id'],'revision':item['revision']},user)
@@ -122,6 +122,20 @@ class TeamSummaryEstimateTests(unittest.TestCase):
         with connect() as db:
             teams={r['team_id'] for r in db.execute('SELECT team_id FROM project_teams WHERE project_id=?',(result['createdEstimatorProjectId'],))}
         self.assertEqual(teams,{self.team})
+
+    def test_teamless_creator_allows_another_team_to_create_for_the_assigned_team(self):
+        item = self.opp(creator=self.no_team)
+        record = op.detail(self.store, item['id'], self.outsider)['opportunity']
+        admin = op.detail(self.store, item['id'], self.admin)['opportunity']
+        self.assertEqual(record['permissions'], admin['permissions'])
+        self.assertTrue(record['permissions']['createEstimate'])
+        result = create_estimate(self.store, {'id': item['id'], 'revision': item['revision']}, self.outsider)
+        with connect() as db:
+            teams = db.execute('SELECT team_id FROM project_teams WHERE project_id=?',
+                               (result['createdEstimatorProjectId'],)).fetchall()
+            self.assertEqual([t[0] for t in teams], [self.team])
+            self.assertEqual(db.execute('SELECT role FROM users WHERE id=?', (self.outsider['id'],)).fetchone()[0], 'user')
+        self.assertFalse(result['opportunity']['permissions']['createEstimate'])
 
     def test_existing_past_deadline_approved_and_multiple_teams(self):
         item=self.opp(due='2000-01-01',assignedTeamIds=[self.team,self.other])

@@ -166,18 +166,23 @@ class OpportunityTests(unittest.TestCase):
         access = op.update_authority(self.store, {**from_team, 'editorTeamIds': [self.team]}, self.creator, 'access')['opportunity']
         edited = op.save(self.store, {**access, 'workingScope': 'New authorised scope'}, self.member)['opportunity']
         self.assertEqual(edited['workingScope'], 'New authorised scope')
+        # Both teams can manage a teamless creator's opportunity before assignment.
         for actor in (self.member, self.outsider):
-            self.assert_denied(lambda actor=actor: op.delete(self.store, edited, actor))
-        self.assert_denied(lambda: op.save(self.store, {**edited, 'editorUserIds': [self.outsider['id']]}, self.member))
-        # Team members may assign, but cannot forge creator ownership.
-        self.assert_denied(lambda: op.save(self.store, {**edited, 'assignedTeamIds':[self.team]}, self.member))
-        assigned = op.save(self.store, {**edited, 'createdBy': self.member['id'],
-                                      'assignedTeamIds': [self.other_team]}, self.creator)['opportunity']
-        self.assertTrue(op.detail(self.store,assigned['id'],self.outsider)['opportunity']['permissions']['manage'])
+            record = op.detail(self.store, edited['id'], actor)['opportunity']
+            self.assertTrue(record['permissions']['manage'])
+            self.assertTrue(record['permissions']['assign'])
+        access = op.update_authority(self.store, {**edited, 'editorUserIds': [self.no_team['id']]},
+                                     self.outsider, 'access')['opportunity']
+        self.assert_denied(lambda: op.delete(self.store, access, self.no_team))
+        assigned = op.save(self.store, {**access, 'createdBy': self.member['id'],
+                                      'creatorTeamIds': [self.team], 'assignedTeamIds': [self.team]},
+                           self.member)['opportunity']
         self.assertEqual(assigned['createdBy'], self.creator['id'])
-        self.assertTrue(assigned['permissions']['edit'])
+        self.assertEqual(assigned['creatorTeamIds'], [])
+        self.assertTrue(op.detail(self.store, assigned['id'], self.outsider)['opportunity']['permissions']['manage'])
         admin_edit = op.save(self.store, {**assigned, 'remarks': 'Admin review'}, self.admin)['opportunity']
         self.assertEqual(admin_edit['remarks'], 'Admin review')
+        self.assertTrue(op.delete(self.store, admin_edit, self.outsider)['ok'])
 
     def test_approval_team_members_admin_and_live_role_checks(self):
         item = self.create()

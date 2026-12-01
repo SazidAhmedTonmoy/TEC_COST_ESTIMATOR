@@ -6,10 +6,9 @@ from textwrap import wrap
 
 from openpyxl.chart import BarChart, DoughnutChart, Reference
 from openpyxl.chart.data_source import AxDataSource, NumData, NumVal, StrData, StrRef, StrVal
-from openpyxl.chart.label import DataLabelList
+from openpyxl.chart.layout import Layout, ManualLayout
 from openpyxl.chart.series import DataPoint
 from openpyxl.chart.shapes import GraphicalProperties
-from openpyxl.chart.axis import ChartLines
 from openpyxl.comments import Comment
 from openpyxl.drawing.line import LineProperties
 from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, TwoCellAnchor
@@ -20,6 +19,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.hyperlink import Hyperlink
 from openpyxl.worksheet.page import PageMargins
 
+from .builders import read_builders
 from .estimate_options import LIGHTING_CATEGORIES, supply_component
 from .estimate_sections import excluded_categories, section_key
 
@@ -56,6 +56,7 @@ def style(role):
         'mast': ('173441','D9EBEC',11,False,'right'),
         'title': ('173441','FFFFFF',25,True,'left'),
         'meta': ('173441','D9EBEC',11,False,'left'),
+        'builder': ('173441','FFFFFF',15,True,'left'),
         'major_label': ('0B6168','CEF0E9',11,True,'left'),
         'major': ('0B6168','FFFFFF',24,True,'left'),
         'major_note': ('0B6168','D9F0EA',10,False,'left'),
@@ -63,6 +64,7 @@ def style(role):
         'kpi': ('E8F2F1','173441',21,True,'left'),
         'kpi_note': ('E8F2F1','43656A',10,False,'left'),
         'section': ('FFFFFF','173441',16,True,'left'),
+        'column_label': ('E8F2F1','345963',10,True,'left'),
         'sub': ('FFFFFF','516973',11,False,'left'),
         'head': ('234552','FFFFFF',11,True,'left'),
         'label': ('F1F6F6','29434F',11,False,'left'),
@@ -217,6 +219,7 @@ def category_register(ws, parents, total, money, category_count, chart_slots):
             value=f'IF($W$4>{chart_slots},SUM({col_range("G")})-{prior},{value})'
         ws[f'X{row}']='='+name
         ws[f'Y{row}']='='+value
+        ws[f'Y{row}'].number_format = money
     for col in 'IJKLMNOPQRSTUVWXY':
         ws.column_dimensions[col].hidden=True
 
@@ -238,6 +241,50 @@ def chart_data(chart, sheet, label_col, value_col, first_row, labels, values):
     return series
 
 
+def category_bars(ws, categories, ranked, money):
+    """Keep a category and its price readable even when a viewer hides chart axes."""
+    write(ws, 'B16', 'Category', role='column_label', end='E16')
+    write(ws, 'F16', 'Relative value', role='column_label', end='I16')
+    write(ws, 'J16', 'Quoted price', role='column_label', end='K16')
+    ws.row_dimensions[16].height = 23
+    first = 17
+    names, values = zip(*ranked)
+    # The chart has equal-height categories, so the adjacent rows keep the
+    # same height. Longer category names wrap without displacing an individual bar.
+    name_lines = max(len(wrap(name, width=32)) for name in names)
+    row_height = min(409, max(26, 16 * name_lines + 4))
+    source = f"'{categories.title}'!"
+    quiet_money = money.rsplit(';', 1)[0] + ';""'
+    for i in range(len(ranked)):
+        row = first + i
+        category = f'{source}X{CATEGORY_START + i}'
+        write(ws, f'B{row}', f'=IF({category}="","",{category})', end=f'E{row}')
+        write(ws, f'J{row}', f'={source}Y{CATEGORY_START + i}', role='bold_number',
+              end=f'K{row}', fmt=quiet_money)
+        ws.row_dimensions[row].height = row_height
+
+    chart = BarChart()
+    chart.type = 'bar'
+    chart.grouping = 'clustered'
+    chart.gapWidth = 84
+    series = chart_data(chart, ws, 'B', 10, first, names, values)
+    series.val.numRef.numCache.formatCode = money.split(';', 1)[0]
+    series.graphicalProperties.solidFill = PALETTE['teal']
+    series.graphicalProperties.line.noFill = True
+    chart.x_axis.scaling.orientation = 'maxMin'
+    chart.y_axis.crosses = 'max'
+    chart.y_axis.scaling.min = 0
+    for axis in (chart.x_axis, chart.y_axis):
+        axis.delete = True
+        axis.majorGridlines = None
+        axis.tickLblPos = 'none'
+    chart.layout = Layout(manualLayout=ManualLayout(
+        layoutTarget='inner', xMode='edge', yMode='edge', x=0, y=0, w=1, h=1))
+    chart.anchor = TwoCellAnchor(_from=AnchorMarker(col=5, row=first-1),
+                                 to=AnchorMarker(col=9, row=first-1+len(ranked)))
+    ws.add_chart(chart)
+
+
 def draw_charts(ws, categories, ranked, mix, money):
     if not ranked and not any(mix):
         ws.row_dimensions.group(12, 29, hidden=True, outline_level=0)
@@ -245,30 +292,10 @@ def draw_charts(ws, categories, ranked, mix, money):
               role='sub', end='S11')
         ws.row_dimensions[11].height = 27
         return
-    if not ranked:
-        write(ws,'B19','No included items have a quoted price.',role='sub',end='K21')
+    if ranked:
+        category_bars(ws, categories, ranked, money)
     else:
-        names,values=zip(*ranked)
-        chart=BarChart()
-        chart.type='bar'
-        chart.grouping='clustered'
-        chart.gapWidth=60 if len(ranked)>3 else 140
-        s=chart_data(chart,categories,'X',25,CATEGORY_START,names,values)
-        s.graphicalProperties.solidFill=PALETTE['teal']
-        s.graphicalProperties.line.noFill=True
-        chart.dLbls = DataLabelList(dLblPos='outEnd', showVal=True, showLegendKey=False,
-                                    showSerName=False, showCatName=False, showPercent=False)
-        chart.dLbls.numFmt = money.split(';')[0].replace('.00', '')
-        chart.x_axis.scaling.orientation='maxMin'
-        chart.x_axis.majorTickMark='none'
-        chart.x_axis.tickLblPos='low'
-        chart.y_axis.crosses='max'
-        chart.y_axis.scaling.min=0
-        chart.y_axis.majorTickMark='none'
-        chart.y_axis.numFmt='#,##0'
-        chart.y_axis.majorGridlines=ChartLines(spPr=GraphicalProperties(ln=LineProperties(solidFill='DCE7E8',w=7000)))
-        chart.anchor=TwoCellAnchor(_from=AnchorMarker(col=1,row=15),to=AnchorMarker(col=11,row=28))
-        ws.add_chart(chart)
+        write(ws,'B19','No included items have a quoted price.',role='sub',end='K21')
     if not any(value>0 for value in mix):
         write(ws,'M19','No included direct costs to chart.',role='sub',end='S21')
         return
@@ -286,22 +313,19 @@ def draw_charts(ws, categories, ranked, mix, money):
     ws.add_chart(donut)
 
 
-def project_text(ws, project, first):
-    row=first
-    for title,key in [('Scope of work','scope_of_work'),('Project notes','notes')]:
-        content=str(project.get(key) or '').strip()
-        if not content:
-            continue
-        write(ws,f'B{row}',title,role='section',end=f'S{row}')
-        ws.row_dimensions[row].height=25
-        row+=1
-        for paragraph in content.splitlines():
-            for chunk in wrap(paragraph,width=490,replace_whitespace=False,drop_whitespace=False) or ['']:
-                write(ws,f'B{row}',chunk,role='text',end=f'S{row}',literal=True)
-                ws.row_dimensions[row].height=max(20,16*ceil(len(chunk)/120))
-                row+=1
-        row+=1
-    return row-1
+def project_notes(ws, project, first):
+    content = str(project.get('notes') or '').strip()
+    if not content:
+        return first - 1
+    write(ws, f'B{first}', 'Project notes', role='section', end=f'S{first}')
+    ws.row_dimensions[first].height = 25
+    row = first + 1
+    for paragraph in content.splitlines():
+        for chunk in wrap(paragraph, width=490, replace_whitespace=False, drop_whitespace=False) or ['']:
+            write(ws, f'B{row}', chunk, end=f'S{row}', literal=True)
+            ws.row_dimensions[row].height = max(20, 16 * ceil(len(chunk) / 120))
+            row += 1
+    return row - 1
 
 
 def add_estimate_report(ws, categories, data, parents, total, money):
@@ -315,17 +339,18 @@ def add_estimate_report(ws, categories, data, parents, total, money):
     detail=f"'{DETAIL}'!"
     write(ws,'B2','TEC FLOW   /   ESTIMATOR',role='brand',end='N2')
     write(ws,'O2','ESTIMATE SUMMARY',role='mast',end='S2')
-    write(ws,'B3',project.get('name') or 'Estimate',role='title',end='S4',literal=True)
+    builders = read_builders(project)
+    write(ws,'B3',project.get('name') or 'Estimate',role='title',end='S3' if builders else 'S4',literal=True)
     name_height=18*max(2,ceil(len(project.get('name') or '')/76))
-    ws.row_dimensions[3].height=min(200,name_height)
+    ws.row_dimensions[3].height=min(409, name_height)
     ws.row_dimensions[4].height=14
-    builders=project.get('builders') or []
-    if isinstance(builders, (list, tuple)):
-        builders = ', '.join(str(name) for name in builders)
-    builder = str(builders or project.get('client') or '').replace('\n', ', ')
+    if builders:
+        label = 'Builder' if len(builders) == 1 else 'Builders'
+        names = '  ·  '.join(builders)
+        write(ws, 'B4', label, role='meta', end='C4')
+        write(ws, 'D4', names, role='builder', end='S4', literal=True)
+        ws.row_dimensions[4].height = min(409, 24 * max(1, len(wrap(names, width=95))))
     metadata=[currency]
-    if builder:
-        metadata.append(builder)
     if project.get('submission_deadline'):
         deadline = str(project['submission_deadline'])
         try:
@@ -404,7 +429,7 @@ def add_estimate_report(ws, categories, data, parents, total, money):
             cell=write(ws,start+'40',title.title(),role='nav',end=end+'40')
             link(cell,title)
         row+=2
-    end=project_text(ws,project,row)
+    end=project_notes(ws,project,row)
     ws.print_area=f'A1:T{max(39,end)}'
     if end <= 52:
         ws.page_setup.fitToHeight = 1
