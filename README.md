@@ -1,4 +1,6 @@
-# TEC Flow — v3.8.18
+# TEC Flow — v3.8.19
+
+Opportunity searches cover the whole register. Status cards narrow the matching results. Estimates support a project-wide D&C Factor after final mark-up. Schema 37 sets existing estimates to 0% on upgrade. New estimates inherit the App Settings default. The connected Excel tender workbook includes six report sheets and adds area sheets when Breakdown is active. Portable project JSON and saved revisions retain the estimate’s factor.
 
 **TEC Flow — Electrical Estimating & Tender Management Platform**  
 **From Opportunity to Award**
@@ -163,7 +165,7 @@ mismatch. It does not by itself indicate a failed database migration. The workfl
 reports the expected and served versions and keeps the version check enabled;
 see **OPERATIONS.md → Deployment version mismatch**.
 
-The **UPDATE_ONLY** ZIP overlays the current v3.8.9 source. It preserves your
+The **UPDATED_ONLY** ZIP overlays the v3.8.18 source. It preserves your
 host's `passenger_wsgi.py`; the installer delegates that existing entry point to
 the updated runtime without removing its interpreter or environment setup.
 Rebuilding the Estimator assets also removes the superseded generated bundle.
@@ -181,7 +183,7 @@ the database to another path or host, configure the original key using
 ## Data compatibility
 
 - Application version: **3.8.13**
-- Estimator SQLite schema: **36**
+- Estimator SQLite schema: **37**
 - Tender data: additive shared contact directory and selection tables.
 - Database migration for v3.8.3: automatic, idempotent import of existing Tender and Open-Awarded contacts; original source records are preserved during migration.
 - v3.8.4 automatically adds deleted-contact records to prevent stale forms from restoring a removed contact.

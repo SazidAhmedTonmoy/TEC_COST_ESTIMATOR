@@ -31,7 +31,7 @@ class HoursMarkupTests(unittest.TestCase):
    c.execute("UPDATE settings SET value='.2' WHERE key='default_labor_hours_markup'")
    self.assertEqual(create_project(c,{'name':'Default'})['project']['labor_hours_markup'],.2)
    file=export_project(c,pid,Path(self.tmp.name)/'export.xlsx')
-  w=load_workbook(file);self.assertEqual(w['COST ESTIMATE']['F7'].value,.1)
+  w=load_workbook(file);self.assertEqual(w['TOP SHEET']['C14'].value,.1)
   # Evaluate the exported arithmetic chain independently of application totals.
   def value(sheet,cell):
    raw=w[sheet][cell].value
@@ -47,7 +47,7 @@ class HoursMarkupTests(unittest.TestCase):
    self.assertTrue(all(isinstance(n,(ast.Expression,ast.Constant,ast.BinOp,ast.UnaryOp,ast.Add,ast.Sub,ast.Mult,ast.Div,ast.USub,ast.UAdd)) for n in ast.walk(tree)),expr)
    return eval(compile(tree,'formula','eval'),{'__builtins__':{}})
   for markup in [0,.1,.25]:
-   w['COST ESTIMATE']['F7']=markup
+   w['TOP SHEET']['C14']=markup
    with connect() as c:expected=update_project(c,pid,{'labor_hours_markup':markup})['totals']
    for cell,key in [('M5','material'),('M6','labor'),('M7','hours'),('M8','direct'),('M9','quoted')]:
     self.assertAlmostEqual(value('COST ESTIMATE',cell),expected[key],places=6)

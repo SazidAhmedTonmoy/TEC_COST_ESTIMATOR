@@ -85,6 +85,7 @@ def redeploy_revision(conn, pid, rid, user, payload):
     fields = ('name', 'client', 'currency', 'material_markup', 'labor_rate',
               'overhead_markup', 'labor_hours_markup', 'hours_per_day', 'crew_size', 'notes', 'scope_order')
     values = {k: snapshot['project'][k] for k in fields if k in snapshot['project']}
+    values['dc_factor'] = snapshot['project'].get('dc_factor', 0)
     from .estimate_sections import excluded_categories, encode_exclusions
     values['excluded_categories'] = encode_exclusions(excluded_categories(snapshot['project'].get('excluded_categories')))
     conn.execute('UPDATE projects SET ' + ','.join(k+'=?' for k in values) + ' WHERE id=?', (*values.values(), pid))
@@ -129,6 +130,9 @@ def compare_snapshots(before,after):
     settings={f:{'before':before['project'].get(f),'after':after['project'].get(f)} for f in
         ('name','client','currency','material_markup','labor_rate','labor_hours_markup','overhead_markup','notes','scope_of_work','submission_deadline')
         if before['project'].get(f)!=after['project'].get(f)}
+    old_dc, new_dc = (snapshot['project'].get('dc_factor', 0) for snapshot in (before,after))
+    if old_dc != new_dc:
+        settings['dc_factor'] = {'before': old_dc, 'after': new_dc}
     from .estimate_sections import excluded_categories
     if before.get('area_names',[])!=after.get('area_names',[]):
         settings['area_names']={'before':before.get('area_names',[]),'after':after.get('area_names',[])}

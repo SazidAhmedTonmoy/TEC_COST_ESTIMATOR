@@ -2,7 +2,7 @@
 
 **Electrical Estimating & Tender Management Platform** · **From Opportunity to Award**
 
-Version 3.8.18 · Estimator and Tenders
+Version 3.8.19 · Estimator and Tenders
 
 Open **? Help** inside the website to search these instructions.
 
@@ -105,7 +105,7 @@ Open **? Help** inside the website to search these instructions.
 
 ### Materials, labour and quoted total
 
-1. Check project material mark-up, labour rate, labour-hour mark-up and final mark-up.
+1. In **Rates and mark-ups**, enter the material mark-up, labour rate, labour-hour mark-up, final mark-up and **D&C Factor**. Enter 3 for 3%. D&C applies after final mark-up. A $100 direct cost with 10% final mark-up and 3% D&C gives $113.30 before GST.
 2. Review material totals, labour hours, labour cost and included quoted total.
 3. Optional categories are excluded from the included quoted total.
 4. Use the crew plan for approximate person-days and working-days calculations.
@@ -150,8 +150,11 @@ Open **? Help** inside the website to search these instructions.
 ### Export Excel and share an estimate
 
 1. Review included and optional totals, references, remarks and active Breakdown allocations.
-2. Choose Export Excel to generate the estimate workbook.
-3. Use Share to generate a read-only project view according to its sharing settings.
+2. Choose **Export Excel**. The **Top Sheet** shows the D&C allowance and tender totals before and after GST. Leave tender rounding at zero for cents, or enter 10 to round to the nearest $10.
+3. Open **Bid Summary** and click a phase to go to **ConEst Take Off**. Edit blue unit prices, component factors or takeoff quantities to recalculate the workbook. For an item distributed across areas, change the quantities on **Area Allocations**.
+4. Enter supervision hours or a share of direct hours on **Indirect Labour**. On **Post Tender Addition**, choose **Yes** beside an agreed amount to include it in the tender. **Quote Specific Note** carries the project scope and remarks.
+5. Choose **Export project JSON** to transfer costing settings, including D&C, to another estimate. Edits made in Excel stay in that workbook.
+6. Use Share to generate a read-only project view according to its sharing settings.
 
 **Tip:** Sharing or exporting does not give the recipient permission to edit the project.
 
@@ -308,6 +311,8 @@ Open the notification bell for new recorded chase-ups, opportunity updates and r
 
 ### Opportunities and approvals
 
+Type a project name, builder or scope in the register search. A new search covers all statuses, regions, teams and people. Click a status card to narrow the matches. Click the selected card again to return to all matching statuses.
+
 1. Open Opportunities and add a project with its address, builder, deadline and scope.
 2. When choosing **Closing deadline**, a warning shows how many other projects have that date, followed by their assigned teams and counts. Shared assignments show the team names together; **No team assigned** covers projects without a team, including those assigned only to people. It checks the whole register across statuses, teams and regions, excludes deleted/retired records and the project being edited, and counts each Opportunity once. The warning does not prevent saving.
 3. On an unassigned card, select **Assign team** beside **View details**. Save the assignment using the existing team/person choices. Assigning a team follows the existing automatic approval rules.
@@ -356,7 +361,7 @@ Sign-in sessions expire after **12 hours by default**, including while you are u
 
 ### Application defaults and backups
 
-1. Open App Settings to set default currency, labour rate, crew size and mark-ups.
+1. Open **App Settings** to set default currency, labour rate, crew size, mark-ups and **D&C Factor**. D&C starts at 0%. Changing the default affects new estimates. Set an existing estimate’s factor in **Rates and mark-ups**.
 2. Select Save defaults and check the settings in your next new project.
 3. New Estimator and Tender backup downloads are marked **Encrypted** and use `.db.enc`. Older downloads may be marked **Legacy unencrypted**.
 4. The server keeps the latest regular backup for each database. Download any recovery copies you need to retain separately.

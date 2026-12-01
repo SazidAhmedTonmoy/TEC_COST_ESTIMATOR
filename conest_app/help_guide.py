@@ -77,7 +77,8 @@ SECTIONS = [
             'Read-only viewers can see markers but cannot change them.',
         ], 'Highlight colours do not affect the estimated price.'),
         ('estimate-totals', 'Materials, labour and quoted total', [
-            'Check project material mark-up, labour rate, labour-hour mark-up and final mark-up.',
+            'Open Rates and mark-ups. Set labour and material rates, then enter your final mark-up and D&C Factor as percentages.',
+            'D&C starts at 0%. A $100 direct cost with 10% final mark-up and 3% D&C gives $113.30 before GST. Optional lines remain separate.',
             'Review material totals, labour hours, labour cost and included quoted total.',
             'Optional categories are excluded from the included quoted total.',
             'Use the crew plan for approximate person-days and working-days calculations.',
@@ -107,7 +108,10 @@ SECTIONS = [
         ], 'Edits and notes are attributed to the signed-in account.'),
         ('estimate-export', 'Export Excel and share an estimate', [
             'Review included and optional totals, references, remarks and active Breakdown allocations.',
-            'Choose Export Excel to generate the estimate workbook.',
+            'Choose Export Excel. Start on Top Sheet for the price before and after GST. The D&C allowance is shown separately. Enter 10 in the rounding field to round the tender to the nearest $10.',
+            'Open Bid Summary and select a phase to see its takeoff. Changing a component rate or quantity recalculates the phase and the top sheet. If Breakdown is active, edit allocated quantities on Area Allocations.',
+            'Use Indirect Labour for supervision hours, Post Tender Addition for agreed extras, and Quote Specific Note for scope and clarifications. Choose Yes to include an addition in the price.',
+            'Export project JSON to transfer the estimate and its D&C Factor into TEC Flow. Excel edits apply to that workbook only.',
             'Use Share to generate a read-only project view according to its sharing settings.',
         ], 'Sharing or exporting does not give the recipient permission to edit the project.'),
     ]),
@@ -199,6 +203,7 @@ SECTIONS = [
             'Use Export to download the currently selected register results.',
         ], 'Back up the live database before major imports.'),
         ('opportunities', 'Opportunities and approvals', [
+            'Search by project, builder or scope. Each new search checks all statuses, regions, teams and people. Select a status card to narrow the matches. Select it again to show every matching status.',
             'Open Opportunities and add a project with its address, builder, deadline and scope.',
             'Choosing Closing deadline shows a nonblocking count of other projects with that date and a breakdown by assigned team names. Shared teams appear together; No team assigned means no team was selected. Deleted/retired records and the edited project are excluded; each Opportunity counts once.',
             'On a linked card, Open Linked Project opens the Estimator project, or the Tender project overview if no Estimator is linked. Open Project Chase-up remains a separate follow-up action; manage connections in View details.',
@@ -230,7 +235,7 @@ SECTIONS = [
             'Each team can have its own default homepage and Estimator usage setting.',
         ], 'Do not share admin credentials. Viewer access and edit access are different.'),
         ('app-settings', 'Application defaults and backups', [
-            'Administrators open App Settings to set the default currency, labour rate, mark-ups and crew size.',
+            'Administrators open App Settings to set default currency, labour rate, mark-ups, crew size and D&C Factor. The D&C default starts at 0% and applies to new estimates.',
             'Choose Save defaults. Open a new estimate and check its costing settings before adding items.',
             'Use database backup/restore controls carefully; restoring a backup replaces newer data.',
         ], 'Your application has separate Estimator and Tender SQLite databases; protect both.'),

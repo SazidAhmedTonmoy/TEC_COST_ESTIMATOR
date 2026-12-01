@@ -54,7 +54,7 @@ class ReleaseTests(unittest.TestCase):
    self.assertAlmostEqual(line['components'][1]['total_hours'],.8)
    copy_line(c,pid,line['id'],{})
    self.assertEqual(calculate_project(c,pid)['lines'][1]['components'][1]['scaled_quantity'],4)
-   book=load_workbook(export_project(c,pid,self.root/'fixed.xlsx'));sheet=book['CONNECTED COST DETAIL']
+   book=load_workbook(export_project(c,pid,self.root/'fixed.xlsx'));sheet=book['CONEST TAKE OFF']
    rows=[row[1].row for row in sheet if row[1].value=='Lugs']
    self.assertEqual(len(rows),2)
    for row in rows:self.assertEqual(sheet.cell(row,5).value,f'=D{row}')

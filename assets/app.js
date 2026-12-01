@@ -164,7 +164,7 @@ async function apiRequest(path, options = {}) {
     }
     const estimatePath=path.match(/^\/api\/projects\/(\d+)(?:\/|$)/);
     if(estimatePath && Number(estimatePath[1])===state.projectId && estimateBase?.lines && !/\/highlights?$/.test(path) && !/\/lines\/\d+\/highlight$/.test(path) && /^\/api\/projects\/\d+(?:$|\/(?:reorder|manual-items|lines)(?:\/|$))/.test(path)) {
-      config.body={...config.body,_known_lines:Object.fromEntries(estimateBase.lines.map(l=>[l.id,l.revision||0])),_known_pricing:['material_markup','labor_rate','labor_hours_markup','overhead_markup','crew_size','hours_per_day','excluded_categories'].map(k=>estimateBase.project[k]??0)};
+      config.body={...config.body,_known_lines:Object.fromEntries(estimateBase.lines.map(l=>[l.id,l.revision||0])),_known_pricing:['material_markup','labor_rate','labor_hours_markup','overhead_markup','crew_size','hours_per_day','excluded_categories','dc_factor'].map(k=>estimateBase.project[k]??0)};
       state.projectLoadRequest=(state.projectLoadRequest||0)+1;
     }
     // Section changes return complete estimates; invalidate pending loads without
@@ -333,6 +333,10 @@ async function loadProject(projectId, {force=false}={}) {
   return result;
 }
 
+function percentageInput(fraction) {
+  return Number((Number(fraction ?? 0) * 100).toPrecision(15));
+}
+
 function renderProject() {
   $("#share-project-button").disabled=!state.projectData?.project.can_manage;
   $$("#estimate-view input, #estimate-view textarea, #estimate-view select, #estimate-view button").forEach(field=>field.disabled=false);
@@ -350,23 +354,25 @@ function renderProject() {
   if(typeof updateEstimateExtras==='function')updateEstimateExtras(data);
   $("#metric-labour").textContent = fmtMoney(totals.labor, project.currency);
   $("#metric-quoted").textContent = fmtMoney(totals.quoted, project.currency);
+  $("#quoted-factor-note").textContent = project.dc_factor
+    ? `Includes ${fmtMoney(totals.dc_amount, project.currency)} D&C after final mark-up`
+    : "After final mark-up · D&C Factor 0%";
   const optionalCost=lines.filter(line=>line.included_in_total===false)
     .reduce((sum,line)=>sum+Number(line.quoted_total||0),0);
   $("#estimate-included-total").textContent=fmtMoney(totals.quoted,project.currency);
   $("#estimate-optional-total").textContent=fmtMoney(optionalCost,project.currency);
   $("#estimate-line-count").textContent = `${lines.length} assembl${lines.length === 1 ? "y" : "ies"}`;
   $("#project-name").value = project.name || "";
-  $("#project-builders").value = projectBuilders(project).join("\n");
   $("#project-currency").value = project.currency || "AUD";
   $("#project-hours-markup").value=Number(project.labor_hours_markup||0)*100;
   $("#project-material-markup").value = Number(project.material_markup || 0) * 100;
   $("#project-labour-rate").value = Number(project.labor_rate || 0);
+  $("#project-dc-factor").value = percentageInput(project.dc_factor);
   $("#project-overhead-markup").value = Number(project.overhead_markup || 0) * 100;
   $("#empty-estimate").classList.toggle("hidden", lines.length > 0);
   $('#delete-project-button').disabled = !available || !project.can_delete;
   renderGroupedEstimate(lines);
   renderEstimateBrief(project);
-  $("#project-builders").disabled = !available || !project.can_manage;
   renderScopeBreakdown(data);
   if(typeof renderCollaboration==='function')renderCollaboration();
   if(project.id) refreshNoteBadge(project.id).catch(()=>{});
@@ -739,11 +745,11 @@ async function saveProjectSettings(event) {
     labor_hours_markup: Number($("#project-hours-markup").value || 0) / 100,
     material_markup: Number($("#project-material-markup").value || 0) / 100,
     labor_rate: Number($("#project-labour-rate").value || 0),
+    dc_factor: Number($("#project-dc-factor").value || 0) / 100,
     overhead_markup: Number($("#project-overhead-markup").value || 0) / 100,
     hours_per_day: Number($("#project-hours-per-day").value || 8),
     crew_size: Number($("#project-crew-size").value || 2),
   };
-  if (state.projectData?.project.can_manage) payload.builders = $("#project-builders").value.split(/\r?\n/);
 
  payload.expected_revision=state.projectData.project.revision;
  const savedEpoch=projectSettingsEpoch;
@@ -804,6 +810,7 @@ async function createNewProject(event) {
     labor_rate: Number(settings.default_labor_rate || 120),
     crew_size: Number(settings.default_crew_size || 2),
     hours_per_day: Number(settings.default_hours_per_day || 8),
+    dc_factor: Number(settings.default_dc_factor ?? 0),
     overhead_markup: Number(settings.default_overhead_markup || .10),
   };
   const source=projectCopySource;
@@ -917,15 +924,16 @@ function refreshManualPricing() {
   const exclusions=manualMarkupOptions();
   const hoursFactor=1+(exclusions.exclude_hours_markup?0:Number(project?.labor_hours_markup??state.appSettings?.default_labor_hours_markup??0));
   const markup = exclusions.exclude_material_markup?0:Number(project?.material_markup ?? state.appSettings?.default_material_markup ?? .15);
+  const dc = Number(project?.dc_factor ?? state.appSettings?.default_dc_factor ?? 0);
   const overhead = exclusions.exclude_final_markup?0:Number(project?.overhead_markup ?? state.appSettings?.default_overhead_markup ?? .10);
   const qty = Number($("#manual-quantity").value);
   const estimateTotal=components.reduce((sum,c)=>{
     const quantity=c.quantity_per_unit*(c.fixed_quantity?1:qty);
-    return sum+quantity*(c.unit_material*c.material_factor*(1+markup)+(c.unit_hours*hoursFactor*rate+c.unit_labor_price)*c.labor_factor)*(1+overhead);
+    return sum+quantity*(c.unit_material*c.material_factor*(1+markup)+(c.unit_hours*hoursFactor*rate+c.unit_labor_price)*c.labor_factor)*(1+overhead)*(1+dc);
   },0);
-  const quotedUnit = (material * (1 + markup) + hours * hoursFactor * rate + fixed) * (1 + overhead);
+  const quotedUnit = (material * (1 + markup) + hours * hoursFactor * rate + fixed) * (1 + overhead) * (1 + dc);
   const unit = escapeHtml($("#manual-uom").value || "unit");
-  $("#manual-cost-preview").innerHTML = `<span>Base material / ${unit}<strong>${fmtMoney(material)}</strong></span><span>Labour / ${unit}<strong>${fmtNumber(hours)} hrs + ${fmtMoney(fixed)} fixed</strong></span><span>Quoted price / ${unit}<strong>${fmtMoney(quotedUnit)}</strong></span>${state.manualAddToEstimate ? `<span>Estimate total · ${fmtNumber(qty)} ${unit}<strong>${fmtMoney(estimateTotal)}</strong></span>` : ""}<small>Preview uses ${fmtMoney(rate)}/hr, ${fmtNumber(markup * 100)}% material, ${fmtNumber((hoursFactor-1)*100)}% labour hours and ${fmtNumber(overhead * 100)}% final mark-up. ${state.manualAddToEstimate ? "Lighting fitting supply prices are saved only with this estimate." : "Existing estimates retain their saved prices."}</small>`;
+  $("#manual-cost-preview").innerHTML = `<span>Base material / ${unit}<strong>${fmtMoney(material)}</strong></span><span>Labour / ${unit}<strong>${fmtNumber(hours)} hrs + ${fmtMoney(fixed)} fixed</strong></span><span>Quoted price / ${unit}<strong>${fmtMoney(quotedUnit)}</strong></span>${state.manualAddToEstimate ? `<span>Estimate total · ${fmtNumber(qty)} ${unit}<strong>${fmtMoney(estimateTotal)}</strong></span>` : ""}<small>Preview uses ${fmtMoney(rate)}/hr, ${fmtNumber(markup * 100)}% material, ${fmtNumber((hoursFactor-1)*100)}% labour hours and ${fmtNumber(overhead * 100)}% final mark-up, then ${fmtNumber(dc * 100)}% D&amp;C Factor. ${state.manualAddToEstimate ? "Lighting fitting supply prices are saved only with this estimate." : "Existing estimates retain their saved prices."}</small>`;
 }
 
 function ratingStamp(item){const value=Math.max(0,Math.min(5,Number(item?.importance_rating)||0));return `<span class="rating-stamp" data-rating-item="${Number(item?.id)||0}" role="img" aria-label="${value?value+' out of 5 importance stars':'Not starred'}" title="${value?value+' out of 5 importance stars':'Not starred'}">${value?'★'.repeat(value):''}</span>`;}
@@ -1226,6 +1234,7 @@ async function loadSettings(render = true, initialData = null) {
     $("#default-hours-markup").value=Number(result.settings.default_labor_hours_markup||0)*100;
     $("#default-material-markup").value = Number(result.settings.default_material_markup || .15) * 100;
     $("#default-labour-rate").value = result.settings.default_labor_rate || 120;
+    $("#default-dc-factor").value = percentageInput(result.settings.default_dc_factor);
     $("#default-overhead-markup").value = Number(result.settings.default_overhead_markup || .10) * 100;
     $("#default-currency").value = result.settings.currency || "AUD";
     $("#default-crew-size").value = result.settings.default_crew_size || 2;
@@ -1241,6 +1250,7 @@ async function saveSettings(event) {
     default_labor_hours_markup: Number($("#default-hours-markup").value || 0) / 100,
     default_material_markup: Number($("#default-material-markup").value || 0) / 100,
     default_labor_rate: Number($("#default-labour-rate").value || 0),
+    default_dc_factor: Number($("#default-dc-factor").value || 0) / 100,
     default_overhead_markup: Number($("#default-overhead-markup").value || 0) / 100,
     currency: $("#default-currency").value,
     default_crew_size: Number($("#default-crew-size").value || 2),

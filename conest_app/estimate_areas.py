@@ -186,7 +186,7 @@ def excel(wb,line_parent_rows,area_names=None):
     from openpyxl.comments import Comment
     ws=wb.create_sheet('AREA ALLOCATIONS');overview=wb.create_sheet('AREA SUMMARY')
     ws.append(['Area / floor / room','Item','Category','Quantity (edit here)','Material','Hours','Labour','Quoted','Included / Optional'])
-    area_rows={};records=[];detail=wb['CONNECTED COST DETAIL']
+    area_rows={};records=[];detail=wb['CONEST TAKE OFF']
     for name in area_names or []:area_rows.setdefault(name.casefold(),(name,[]))
     for line,parent in line_parent_rows:
         entries=parts(line);start=ws.max_row+1;end=start+len(entries)-1
@@ -199,12 +199,12 @@ def excel(wb,line_parent_rows,area_names=None):
             records.append((name,line['category_key'],line['name_snapshot'],line['uom'],row,line.get('reference_name') or ''))
             # When all allocations are zero, retain fixed costs in the first area.
             weight=f'IF(SUM($D${start}:$D${end})=0,{1 if row==start else 0},D{row}/SUM($D${start}:$D${end}))'
-            for col,source in [(5,'G'),(6,'I'),(7,'J'),(8,'L')]:ws.cell(row,col,f"='CONNECTED COST DETAIL'!{source}{parent}*{weight}")
+            for col,source in [(5,'G'),(6,'I'),(7,'J'),(8,'L')]:ws.cell(row,col,f"='CONEST TAKE OFF'!{source}{parent}*{weight}")
             ws.cell(row,1).data_type='s'
-            ws.cell(row,2,f"='CONNECTED COST DETAIL'!B{parent}")
-            ws.cell(row,3,f"='CONNECTED COST DETAIL'!A{parent}")
-            ws.cell(row,9,f"=IF('CONNECTED COST DETAIL'!P{parent}=1,\"Included\",\"Optional\")")
-            if not allocated:ws.cell(row,4,f"='CONNECTED COST DETAIL'!D{parent}")
+            ws.cell(row,2,f"='CONEST TAKE OFF'!B{parent}")
+            ws.cell(row,3,f"='CONEST TAKE OFF'!A{parent}")
+            ws.cell(row,9,f"=IF('CONEST TAKE OFF'!P{parent}=1,\"Included\",\"Optional\")")
+            if not allocated:ws.cell(row,4,f"='CONEST TAKE OFF'!D{parent}")
             ws.cell(row,4).fill=PatternFill('solid',fgColor='FFF7E4')
     rule=DataValidation(type='decimal',operator='greaterThanOrEqual',formula1=0);rule.errorTitle='Invalid quantity';rule.error='Enter zero or a positive quantity.';rule.showErrorMessage=True;rule.errorStyle='stop';ws.add_data_validation(rule)
     if ws.max_row>1:rule.add(f'D2:D{ws.max_row}')
@@ -229,14 +229,6 @@ def excel(wb,line_parent_rows,area_names=None):
         sheet.print_title_rows='1:1';sheet.page_setup.orientation='landscape';sheet.sheet_properties.pageSetUpPr.fitToPage=True;sheet.page_setup.fitToWidth=1;sheet.page_setup.fitToHeight=0
 
     structured_excel(wb,records,list(area_names or []))
-    main=wb['COST ESTIMATE'];start=main.max_row+3
-    main.cell(start,1,'BREAKDOWN COST SUMMARY').font=Font(bold=True,color='087F75',size=14)
-    for col,title in enumerate(['Breakdown','Material','Hours','Labour','Quoted total','Optional material','Optional hours','Optional labour','Optional quoted'],1):main.cell(start+1,col,title).font=Font(bold=True)
-    for r in range(2,overview.max_row+1):
-        for col in range(1,10):
-            c=main.cell(start+r,col,f"='AREA SUMMARY'!{get_column_letter(col)}{r}");c.number_format='#,##0.00' if col>1 else 'General'
-    main.print_area=f'A1:N{start+overview.max_row}'
-
 
 
 def structured_excel(wb,records,area_names):

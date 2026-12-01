@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import sqlite3
 import textwrap
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -18,23 +17,18 @@ from .taxonomy import WORK_TYPES
 from .utils import safe_filename
 
 
-DARK_NAVY = "0B1F33"
-NAVY = "173B55"
-TEAL = "087F75"
-TEAL_DARK = "08776F"
-TEAL_LIGHT = "EDF7F5"
-GREEN = "173B55"
-GREEN_LIGHT = "F4F8FA"
-LIME = "E8F4F1"
+DARK_NAVY = "163E28"
+NAVY = "245B3C"
+TEAL = "267046"
+TEAL_DARK = "226341"
+TEAL_LIGHT = "EDF5EF"
 YELLOW = "EAF1F5"
-CREAM = "FFF7E4"
-BLUE_LIGHT = "DDEBF7"
-GRAY_100 = "F1F5F9"
+CREAM = "EFF5FC"
 GRAY_300 = "DEE7EC"
 GRAY_600 = "475569"
 DARK = "0F172A"
 WHITE = "FFFFFF"
-INPUT_BLUE = "1D548A"
+INPUT_BLUE = "0B4FB3"
 LINK_GREEN = "405D6D"
 
 
@@ -57,20 +51,12 @@ def _row_border(color: str = GRAY_300) -> Border:
     return Border(bottom=Side(style="thin", color=color))
 
 
-def _sum_cells(column: str, rows: list[int]) -> str:
-    return "=0" if not rows else "=SUM(" + ",".join(f"{column}{row}" for row in rows) + ")"
-
-
-def _count_cells(column: str, rows: list[int]) -> str:
-    return "=0" if not rows else "=COUNT(" + ",".join(f"{column}{row}" for row in rows) + ")"
-
-
-def _safe_formula_factor(value: Any, default: float = 1.0) -> str:
+def _component_factor(value: Any, default: float = 1.0) -> float:
     try:
         number = float(value)
     except (TypeError, ValueError):
         number = default
-    return f"{max(number, 0.0):.10g}"
+    return max(number, 0.0)
 
 
 def _merge_value(
@@ -120,10 +106,13 @@ def _section_title(ws: Any, row: int, title: str, fill: str = TEAL) -> None:
 
 
 def export_project(conn: sqlite3.Connection, project_id: int, output_path: str | Path) -> Path:
-    data = calculate_project(conn, project_id, include_components=True)
+    return export_estimate(calculate_project(conn, project_id, include_components=True), output_path)
+
+
+def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
     project = data["project"]
     lines = data["lines"]
-    has_fixed_labor = any(c.get("labor_pricing") == "fixed" for line in lines for c in line["components"])
+    has_fixed_labor = any(c.get("labor_pricing") == "fixed" for line in lines for c in line.get("components", []))
     output = Path(output_path)
     output.parent.mkdir(parents=True, exist_ok=True)
 
@@ -131,8 +120,8 @@ def export_project(conn: sqlite3.Connection, project_id: int, output_path: str |
     ws = wb.active
     ws.title = "COST ESTIMATE"
     overview = ws
-    detail = wb.create_sheet("CONNECTED COST DETAIL")
-    detail_ref = "'CONNECTED COST DETAIL'!"
+    detail = wb.create_sheet("CONEST TAKE OFF")
+    detail_ref = "'CONEST TAKE OFF'!"
     settings_ref = "'COST ESTIMATE'!"
     ws.sheet_view.showGridLines = False
     ws.sheet_view.zoomScale = 80
@@ -142,10 +131,8 @@ def export_project(conn: sqlite3.Connection, project_id: int, output_path: str |
 
     currency = project.get("currency") or "AUD"
     money = _currency_format(currency)
-    percent = "0.0%"
     hours = '0.00" hrs";[Red](0.00" hrs");-'
     quantity = '0.00;[Red](0.00);-'
-    days = '0.00" Days";[Red](0.00" Days");-'
     border = _outline_border()
 
     detail_title_row = 4
@@ -154,90 +141,24 @@ def export_project(conn: sqlite3.Connection, project_id: int, output_path: str |
     inclusion_flag_column = 16
     included_columns = {"G": "Q", "I": "R", "J": "S", "K": "T", "L": "U"}
 
-    _merge_value(ws, "A1:N1", '=B2&" — COST ESTIMATE"', fill=DARK_NAVY, color=WHITE, size=18, bold=True)
-    ws.row_dimensions[1].height = 44
-    metadata = [
-        ("A2", "PROJECT", "B2:F2", project["name"]),
-        ("G2", "BUILDERS", "H2:K2", "\n".join(project.get("builders") or [])),
-        ("L2", "CURRENCY", "M2:N2", "=C7"),
-    ]
-    for label_cell, label, value_range, value in metadata:
-        ws[label_cell] = label
-        ws[label_cell].font = Font(name="Aptos", size=10, bold=True, color=GRAY_600)
-        ws[label_cell].alignment = Alignment(vertical="center")
-        cell = _merge_value(ws, value_range, value, size=10.5)
-        if label in {"PROJECT", "BUILDERS"}:
-            cell.fill = PatternFill("solid", fgColor=CREAM)
-            cell.font = Font(name="Aptos", size=10.5, color=INPUT_BLUE)
-            cell.protection = Protection(locked=False)
-            cell.data_type = "s"  # Builder/project names are text, never formulas.
-    _merge_value(
-        ws,
-        "A3:J3",
-        "Pale gold cells are editable. Open the detail tab to change items, categories, quantities and component prices.",
-        color=GRAY_600,
-        size=10,
-    )
-    ws["K3"] = "GENERATED"
-    ws["K3"].font = Font(name="Aptos", size=9.5, bold=True, color=GRAY_600)
-    _merge_value(ws, "L3:N3", datetime.now().strftime("%Y-%m-%d %H:%M"), color=GRAY_600, size=10, horizontal="right")
-
-    cards = (("A4:C4", "PRICING", TEAL), ("D4:F4", "LABOUR", NAVY), ("G4:I4", "CREW PLAN", GREEN), ("J4:N4", "ESTIMATE TOTALS", DARK_NAVY))
-    for cell_range, label, fill in cards:
-        _merge_value(ws, cell_range, label, fill=fill, color=WHITE, size=10, bold=True, horizontal="center", border=border)
-
-    settings_rows = (
-        ("A5:B5", "Material mark-up", "C5", float(project["material_markup"]), percent),
-        ("A6:B6", "Final mark-up", "C6", float(project["overhead_markup"]), percent),
-        ("A7:B7", "Currency", "C7", currency, "@"),
-        ("D5:E5", "Labour rate / hr", "F5", float(project["labor_rate"]), money),
-        ("D6:E6", "Hrs / person / day", "F6", float(project.get("hours_per_day",8)), '0.00" hrs"'),
-        ("D7:E7", "Labour hour mark-up", "F7", float(project.get("labor_hours_markup",0)), percent),
-        ("G5:H5", "Crew size", "I5", int(project.get("crew_size",2)), "0"),
-        ("G6:H6", "Crew hrs / day", "I6", "=I5*F6", "0.00"),
-        ("G7:H7", "Working days", "I7", "=IF(I6=0,0,M7/I6)", days),
-    )
-    editable = {"C5", "C6", "F5", "F6", "F7", "I5"}
-    for label_range, label, value_cell, value, number_format in settings_rows:
-        _merge_value(ws, label_range, label, fill=GRAY_100, size=10, bold=True, border=border)
-        cell = ws[value_cell]
-        cell.value = value
-        cell.number_format = number_format
-        cell.fill = PatternFill("solid", fgColor=CREAM if value_cell in editable else GREEN_LIGHT)
-        cell.font = Font(name="Aptos", size=10, bold=True, color=INPUT_BLUE if value_cell in editable else DARK)
-        cell.alignment = Alignment(horizontal="right", vertical="center", wrap_text=True, indent=1)
-        cell.border = border
-        if value_cell in editable:
-            cell.protection = Protection(locked=False)
-            cell.comment = Comment("Editable estimate assumption. All connected formulas recalculate from this cell.", "User")
-
-    total_labels = ("Total material", "Total labour", "Total labour hrs", "Direct cost", "INCLUDED ESTIMATE TOTAL")
-    total_formats = (money, money, hours, money, money)
-    for index, (label, number_format) in enumerate(zip(total_labels, total_formats), start=5):
-        fill = TEAL if index == 9 else GRAY_100
-        label_color = WHITE if index == 9 else DARK
-        _merge_value(ws, f"J{index}:L{index}", label, fill=fill, color=label_color, size=10, bold=True, border=border)
-        value = _merge_value(ws, f"M{index}:N{index}", 0, fill=fill if index == 9 else GREEN_LIGHT, color=WHITE if index == 9 else DARK, size=10 if index == 9 else 9, bold=True, horizontal="right", border=border, number_format=number_format)
-        if index == 9:
-            value.font = Font(name="Aptos", size=11, bold=True, color=WHITE)
-    for row in range(4, 10):
-        ws.row_dimensions[row].height = 28
-    _merge_value(ws, "A8:F8", "OPTIONAL QUOTED COST", fill=CREAM, bold=True, border=border)
-    _merge_value(ws, "G8:I8", 0, fill=CREAM, bold=True, horizontal="right", border=border, number_format=money)
-    _merge_value(ws, "A9:I9", "Optional costs are excluded from the estimate total.", color=GRAY_600, size=10)
-    ws.row_dimensions[9].height = 34
+    # Retain the summary cell addresses used by existing linked workbooks.
+    # The six printable sheets provide the editable inputs and the bid detail.
+    for address, title in {'L5':'Material','L6':'Labour','L7':'Hours','L8':'Direct',
+                           'L9':'Included quoted total','J10':'OPTIONAL QUOTED COST'}.items():
+        overview[address] = title
 
     ws = detail
-    _merge_value(ws, "A1:N1", f'={settings_ref}B2&" — CONNECTED COST DETAIL"',
+    _merge_value(ws, "A1:N1", f'={settings_ref}B2&" — CONEST TAKE OFF"',
                  fill=DARK_NAVY, color=WHITE, size=18, bold=True)
     ws.row_dimensions[1].height = 44
-    _merge_value(ws, "A2:N2", "Pale gold cells are editable. Optional cost items keep their prices and are excluded from the estimate total. Set Cost treatment to 1 for Included or 0 for Optional cost.",
+    _merge_value(ws, "A2:N2", "Blue-text cells are editable. Optional cost items keep their prices and are excluded from the estimate total. Set Cost treatment to 1 for Included or 0 for Optional cost.",
                  color=GRAY_600, size=9)
-    jump = _merge_value(ws, "A3:N3", "← Return to cost summary and project rates", color=TEAL_DARK, size=9)
-    jump.hyperlink = "#'COST ESTIMATE'!A1"
+    jump = _merge_value(ws, "A3:N3", "← Bid summary", color=TEAL_DARK, size=9)
+    from .estimate_report import link
+    link(jump, "BID SUMMARY")
     ws.row_dimensions[2].height = 30
     ws.row_dimensions[3].height = 24
-    _section_title(ws, detail_title_row, "CONNECTED COST DETAIL", NAVY)
+    _section_title(ws, detail_title_row, "CONEST TAKE OFF", NAVY)
     headers = [
         "Scope / Category", "Item / component", "Size / specification", "Qty / per item", "Total Qty",
         "Material / unit\nSupply · installation", "Material total", "Hours / fixed price" if has_fixed_labor else "Hours / unit", "Total hours", "Labour total", "Direct cost",
@@ -260,7 +181,7 @@ def export_project(conn: sqlite3.Connection, project_id: int, output_path: str |
         parent_row = current_row
         parent_rows.append(parent_row)
         line_parent_rows.append((line, parent_row))
-        scope = line["category_key"]
+        scope = line.get("category_key") or line.get("category_snapshot") or "Other"
         components = list(line.get("components") or []) or [{
             "item_no": "", "description": line.get("name_snapshot") or "Manual item", "quantity_per_unit": 1.0,
             "uom": line.get("uom") or "EA", "unit_material": 0.0, "material_factor": 1.0,
@@ -282,7 +203,8 @@ def export_project(conn: sqlite3.Connection, project_id: int, output_path: str |
             ws.cell(parent_row, column, value)
             if column in (1, 2, 3, 14):
                 ws.cell(parent_row, column).data_type = "s"
-        for cell in ws[parent_row][:14]:
+        for column in range(1, 15):
+            cell = ws.cell(parent_row, column)
             cell.fill = PatternFill("solid", fgColor=TEAL_LIGHT)
             cell.font = Font(name="Aptos", size=10, bold=True, color=DARK)
             cell.border = Border(top=Side(style="thin", color="ABCFC7"), bottom=Side(style="thin", color="CBDDD8"))
@@ -291,7 +213,7 @@ def export_project(conn: sqlite3.Connection, project_id: int, output_path: str |
             ws.cell(parent_row, column).fill = PatternFill("solid", fgColor=CREAM)
             ws.cell(parent_row, column).font = Font(name="Aptos", size=10, bold=True, color=INPUT_BLUE)
             ws.cell(parent_row, column).protection = Protection(locked=False)
-        ws.cell(parent_row, 1).comment = Comment("Editable scope/category for the whole assembly. The COST ESTIMATE summary regroups automatically, including newly typed categories.", "User")
+        ws.cell(parent_row, 1).comment = Comment("Editable scope/category for the whole assembly. The bid summary regroups automatically, including newly typed categories.", "User")
 
         ws.cell(parent_row, 2).comment = Comment("Editable item name. A project-only lighting reference appears on the next line in this same cell; it is not a catalogue item.", "User")
         ws.cell(parent_row, 4).comment = Comment("Editable take-off quantity. All component rows below scale from this cell.", "User")
@@ -305,14 +227,17 @@ def export_project(conn: sqlite3.Connection, project_id: int, output_path: str |
         excluded = [label for key,label in [('exclude_material_markup','Material'),('exclude_hours_markup','Labour hours'),('exclude_final_markup','Final')] if line.get(key)]
         if excluded:
             ws.cell(parent_row,14, str(values[14] or '') + ' · Excluded mark-ups: ' + ', '.join(excluded))
+        # Workbook-only supplier, plant and subcontract inputs share the project's
+        # material mark-up initially. The top sheet can set each rate independently.
+        class_rates = ['0' if line.get('exclude_material_markup') else f"'TOP SHEET'!$C${n}" for n in (10, 12, 13)]
         for offset, component in enumerate(components):
             row = detail_start + offset
             description = component.get("description") or ""
             size = component.get("size") or ""
 
             ratio = max(0.0, float(component.get("quantity_per_unit") or 0.0))
-            ws.cell(row, 2, description)
-            ws.cell(row, 3, size)
+            ws.cell(row, 2, description).data_type = "s"
+            ws.cell(row, 3, size).data_type = "s"
             ws.cell(row, 4, ratio)
             ws.cell(row, 4).comment = Comment("Editable component quantity per one parent unit. Scaled quantity = parent take-off × this ratio.", "User")
             ws.cell(row, 5, f"=$D${parent_row}*D{row}")
@@ -324,34 +249,50 @@ def export_project(conn: sqlite3.Connection, project_id: int, output_path: str |
                 ws.cell(row,5,f'=D{row}')
                 ws.cell(row,4).comment=Comment('Total fitting supply quantity, independent of installation quantity.','User')
             ws.cell(row, 6, max(0.0, float(component.get("unit_material") or 0.0)))
-            ws.cell(row, 7, f"=E{row}*F{row}*{_safe_formula_factor(component.get('material_factor'))}*(1+{material_ref})")
+            for col, key in [('X', 'material_factor'), ('Y', 'labor_factor')]:
+                ws[f'{col}{row}'] = _component_factor(component.get(key, 1))
+            for col, key in [('Z', 'item_no'), ('AA', 'uom')]:
+                cell = ws[f'{col}{row}']
+                cell.value = component.get(key) or ''
+                cell.data_type = 's'
+            for col, extended, rate in zip(('AB','AC','AD'), ('AE','AF','AG'), class_rates):
+                ws[f'{col}{row}'] = 0
+                ws[f'{extended}{row}'] = f'=E{row}*{col}{row}*X{row}*(1+{rate})'
+            ws.cell(row, 7, f"=E{row}*F{row}*X{row}*(1+{material_ref})+AE{row}+AF{row}+AG{row}")
             ws.cell(row, 8, max(0.0, float(component.get("unit_hours") or 0.0)))
-            ws.cell(row, 9, f"=E{row}*H{row}*{_safe_formula_factor(component.get('labor_factor'))}*(1+{hours_ref})")
+            ws.cell(row, 9, f"=E{row}*H{row}*Y{row}*(1+{hours_ref})")
             ws.cell(row, 10, f"=I{row}*{settings_ref}$F$5")
             if component.get("labor_pricing") == "fixed":
                 ws.cell(row, 8, float(component.get("unit_labor_price") or 0))
                 ws.cell(row, 9, "=0")
-                ws.cell(row, 10, f"=E{row}*H{row}*{_safe_formula_factor(component.get('labor_factor'))}")
+                ws.cell(row, 10, f"=E{row}*H{row}*Y{row}")
                 ws.cell(row, 8).comment = Comment("Fixed labour/work price per component unit, before final mark-up. Independent of the hourly rate. No labour hours are inferred.", "User")
             if component.get('supply_quantity_is_overridden'):
                 labor_base=str(ratio) if component.get('fixed_quantity') else f'$D${parent_row}*{ratio}'
-                if component.get('labor_pricing')=='fixed':ws.cell(row,10,f'={labor_base}*H{row}*{_safe_formula_factor(component.get("labor_factor"))}')
+                if component.get('labor_pricing')=='fixed':ws.cell(row,10,f'={labor_base}*H{row}*Y{row}')
                 else:
-                    ws.cell(row,9,f'={labor_base}*H{row}*{_safe_formula_factor(component.get("labor_factor"))}*(1+{hours_ref})')
+                    ws.cell(row,9,f'={labor_base}*H{row}*Y{row}*(1+{hours_ref})')
+            # Retain the pre-mark-up basis for the rate/amount schedule.
+            for raw, unit in [('AL','AB'), ('AM','F'), ('AN','AC'), ('AO','AD')]:
+                ws[f'{raw}{row}'] = f'=E{row}*{unit}{row}*X{row}'
+            ws[f'AP{row}'] = f'=I{row}/(1+{hours_ref})'
             ws.cell(row, 11, f"=G{row}+J{row}")
-            ws.cell(row, 12, f"=K{row}*(1+{final_ref})")
+            ws[f'V{row}'] = f'=K{row}*(1+{final_ref})'
+            ws.cell(row, 12, f"=V{row}*(1+'TOP SHEET'!$B$29)")
             ws.cell(row, 14, " · ".join(filter(None, [
                 "Fixed labour price; hours not provided" if component.get("labor_pricing") == "fixed" else "",
                 "Fixed total quantity" if component.get("fixed_quantity") else "",
                 component.get("notes"),
             ])))
-            for cell in ws[row][:14]:
+            ws.cell(row, 14).data_type = "s"
+            for column in range(1, 15):
+                cell = ws.cell(row, column)
                 cell.font = Font(name="Aptos", size=9.5, color=DARK)
                 cell.fill = PatternFill("solid", fgColor=WHITE if offset % 2 == 0 else "F8FAFB")
                 cell.border = _row_border()
                 cell.alignment = Alignment(vertical="center", wrap_text=True, indent=1)
             ws.cell(row, 2).font = Font(name="Aptos", size=9.5, bold=False, color=LINK_GREEN)
-            for column in (4, 6, 8):
+            for column in (4, 6, 8, 24, 25, 28, 29, 30):
                 ws.cell(row, column).fill = PatternFill("solid", fgColor=CREAM)
                 ws.cell(row, column).font = Font(name="Aptos", size=9.5, color=INPUT_BLUE)
                 ws.cell(row, column).protection = Protection(locked=False)
@@ -362,6 +303,10 @@ def export_project(conn: sqlite3.Connection, project_id: int, output_path: str |
                 len(textwrap.wrap(description, width=46)),
                 len(textwrap.wrap(size, width=20)),
                 len(textwrap.wrap(str(ws.cell(row, 14).value or ""), width=28))) + 10)
+        for col in ('V', 'AE', 'AF', 'AG', 'AL', 'AM', 'AN', 'AO', 'AP'):
+            ws[f'{col}{parent_row}'] = f'=SUM({col}{detail_start}:{col}{detail_end})'
+        for col, src in [('W','V'), ('AH','AE'), ('AI','AF'), ('AJ','AG'), ('AQ','AL'),('AR','AM'),('AS','AN'),('AT','AO'),('AU','AP')]:
+            ws[f'{col}{parent_row}'] = f'={src}{parent_row}*P{parent_row}'
         current_row = detail_end + 1
 
     for line, parent_row in line_parent_rows:
@@ -380,12 +325,12 @@ def export_project(conn: sqlite3.Connection, project_id: int, output_path: str |
     total_row = current_row
     ws.merge_cells(start_row=total_row, start_column=1, end_row=total_row, end_column=5)
     ws.cell(total_row, 1, "INCLUDED ESTIMATE TOTAL")
-    ws.cell(total_row, 7, _sum_cells("Q", parent_rows))
-    ws.cell(total_row, 9, _sum_cells("R", parent_rows))
-    ws.cell(total_row, 10, _sum_cells("S", parent_rows))
-    ws.cell(total_row, 11, _sum_cells("T", parent_rows))
-    ws.cell(total_row, 12, _sum_cells("U", parent_rows))
-    for cell in ws[total_row][:14]:
+    first = detail_header_row + 1
+    for target, source in {**included_columns, 'V':'W', 'AE':'AH', 'AF':'AI', 'AG':'AJ',
+                           'AL':'AQ','AM':'AR','AN':'AS','AO':'AT','AP':'AU'}.items():
+        ws[f'{target}{total_row}'] = f'=SUM({source}{first}:{source}{total_row-1})' if parent_rows else '=0'
+    for column in range(1, 15):
+        cell = ws.cell(total_row, column)
         cell.fill = PatternFill("solid", fgColor=DARK_NAVY)
         cell.font = Font(name="Aptos", size=10, bold=True, color=WHITE)
         cell.border = border
@@ -398,8 +343,9 @@ def export_project(conn: sqlite3.Connection, project_id: int, output_path: str |
         # Parent rows already contain every component once, with the same line
         # mark-ups as the included estimate. Subtract its included roll-up so
         # editing an item's cost treatment updates both totals immediately.
-        ws[f'{source}{optional_total_row}'] = _sum_cells(source, parent_rows) + f'-{source}{total_row}'
-    for cell in ws[optional_total_row][:16]:
+        ws[f'{source}{optional_total_row}'] = (f'=SUM({source}{first}:{source}{total_row-1})/2-{source}{total_row}' if parent_rows else '=0')
+    for column in range(1, 17):
+        cell = ws.cell(optional_total_row, column)
         cell.fill = PatternFill("solid", fgColor=CREAM)
         cell.font = Font(name="Aptos", size=10, bold=True, color=DARK)
         cell.border = border
@@ -411,8 +357,6 @@ def export_project(conn: sqlite3.Connection, project_id: int, output_path: str |
     overview["M7"] = f"={detail_ref}I{total_row}"
     overview["M8"] = f"={detail_ref}K{total_row}"
     overview["M9"] = f"={detail_ref}L{total_row}"
-    overview["G8"] = f"={detail_ref}L{optional_total_row}"
-    overview["G8"].number_format = money
     for address, number_format in (("M5", money), ("M6", money), ("M7", hours), ("M8", money), ("M9", money)):
         overview[address].number_format = number_format
 
@@ -432,7 +376,7 @@ def export_project(conn: sqlite3.Connection, project_id: int, output_path: str |
     for line, parent_row in line_parent_rows:
         for column in (4, 5):
             ws.cell(parent_row, column).number_format = unit_format(line.get("uom") or "EA")
-        for offset, component in enumerate(line["components"], 1):
+        for offset, component in enumerate(line.get("components", []), 1):
             ws.cell(parent_row + offset, 5).number_format = unit_format(component.get("uom") or "EA")
             if component.get("labor_pricing") == "fixed":
                 ws.cell(parent_row + offset, 8).number_format = money
@@ -444,14 +388,23 @@ def export_project(conn: sqlite3.Connection, project_id: int, output_path: str |
     for index,(line,parent_row) in enumerate(line_parent_rows):
         components=line.get('components') or []
         final_ref='0' if line.get('exclude_final_markup') else f'{settings_ref}$C$6'
-        supply_offset=next((i for i,c in enumerate(components) if c.get('is_parent')),0)
+        supply_offset=next((i for i,c in enumerate(components) if c.get('is_supply_allowance') and not c.get('is_supply_copy')),
+                           next((i for i,c in enumerate(components) if c.get('is_parent')), 0))
         supply_row=parent_row+1+supply_offset
         supply_rows=[parent_row+1+i for i,c in enumerate(components) if i==supply_offset or c.get('is_supply_copy')]
-        supply_formula='G'+str(supply_row) if len(supply_rows)==1 else 'SUM('+','.join(f'G{r}' for r in supply_rows)+')'
+        supply_rows = supply_rows or [supply_row]
+        def supply_value(col):
+            if len(supply_rows) == 1:
+                return f'{col}{supply_rows[0]}'
+            end=parent_row+len(components)
+            return f'SUMIF(AV{parent_row+1}:AV{end},1,{col}{parent_row+1}:{col}{end})'
+        for r in supply_rows:
+            ws[f'AV{r}'] = 1
+        supply_formula = supply_value('G')
         lighting=f'OR(A{parent_row}="Lighting",A{parent_row}="Emergency & Exit Lighting")'
         # Parent material rates are shown as two linked values in the same column.
         # Component F cells remain numeric inputs, preserving the connected workbook.
-        supply_unit=f'IF(D{parent_row}=0,0,IF({lighting},{supply_formula}/D{parent_row},0))'
+        supply_unit=f'IF(D{parent_row}=0,0,IF({lighting},({supply_formula})/D{parent_row},0))'
         install_unit=f'IF(D{parent_row}=0,0,(G{parent_row}-IF({lighting},{supply_formula},0))/D{parent_row})'
         ws.cell(parent_row,6,f'="Supply "&TEXT({supply_unit},"#,##0.00")&CHAR(10)&"Install "&TEXT({install_unit},"#,##0.00")')
         ws.cell(parent_row,6).comment=Comment('Supply = lighting fitting material per estimate unit. Install = remaining installation materials per unit. Both include material mark-up; labour is separate. Edit component material prices below.','TEC Flow')
@@ -460,60 +413,20 @@ def export_project(conn: sqlite3.Connection, project_id: int, output_path: str |
             if part==0:
                 ws.cell(row,1,f'=IF({lighting},A{parent_row}&" / Supply cost",IF(A{parent_row}="","(Unassigned)",A{parent_row}))')
                 formulas={3:f'IF({lighting},{supply_formula},G{parent_row})',4:f'IF({lighting},0,I{parent_row})',
-                    5:f'IF({lighting},0,J{parent_row})',6:f'IF({lighting},{supply_formula}*(1+{final_ref}),L{parent_row})',7:f'IF({lighting},0,1)'}
+                    5:f'IF({lighting},0,J{parent_row})',6:f"IF({lighting},({supply_formula})*(1+{final_ref})*(1+'TOP SHEET'!$B$29),L{parent_row})",7:f'IF({lighting},0,1)'}
             else:
                 ws.cell(row,1,f'=IF({lighting},A{parent_row}&" / Installation cost","")')
                 formulas={3:f'IF({lighting},G{parent_row}-C{row-1},0)',4:f'IF({lighting},I{parent_row},0)',
                     5:f'IF({lighting},J{parent_row},0)',6:f'IF({lighting},L{parent_row}-F{row-1},0)',7:f'IF({lighting},1,0)'}
+            for col, raw in [(8, 'AE'), (9, 'AF'), (10, 'AG')]:
+                above = 'HIJ'[col-8] + str(row-1)
+                formulas[col] = (f'IF({lighting},{supply_value(raw)},{raw}{parent_row})' if part == 0
+                                 else f'IF({lighting},{raw}{parent_row}-{above},0)')
             excluded_condition=f'P{parent_row}=0' if part==0 else f'AND(P{parent_row}=0,{lighting})'
             ws.cell(row,1,ws.cell(row,1).value+f'&IF({excluded_condition}," [Optional cost]","")')
             ws.cell(row,2,'=1' if row==helper_first_row else f'=IF(A{row}="",0,IF(SUMPRODUCT(--($A${helper_first_row}:A{row}=A{row}))=1,MAX($B${helper_first_row}:B{row-1})+1,0))')
             for col,formula in formulas.items():ws.cell(row,col,'='+formula)
             ws.row_dimensions[row].hidden=True
-
-    ws = overview
-    scope_title_row = 11
-    scope_header_row = scope_title_row + 1
-    scope_first_row = scope_header_row + 1
-    scope_last_row = scope_first_row + len(parent_rows)*2
-    _section_title(ws, scope_title_row, "SCOPE COST SUMMARY", GREEN)
-    scope_headers = (("A", "C", "Scope / Category"), ("D", "E", "Assemblies"),
-                     ("F", "H", "Total Material"), ("I", "J", "Total Hours"),
-                     ("K", "L", "Total Labour"), ("M", "N", "Quoted Total"))
-    for start, end, label in scope_headers:
-        _merge_value(ws, f"{start}{scope_header_row}:{end}{scope_header_row}", label,
-                     fill=YELLOW, size=10, bold=True, horizontal="center", border=border)
-    ws.row_dimensions[scope_header_row].height = 30
-    categories = f"{detail_ref}$A${helper_first_row}:$A${helper_last_row}"
-    scope_numbers = f"{detail_ref}$B${helper_first_row}:$B${helper_last_row}"
-    assembly_count = "SUM("+",".join(f"{detail_ref}P{parent}" for parent in parent_rows)+")" if parent_rows else "0"
-    for index, row in enumerate(range(scope_first_row, scope_last_row + 1), 1):
-        is_total = f"{index}=MAX({scope_numbers})+1" if parent_rows else "TRUE"
-        label = f'=IFERROR(INDEX({categories},MATCH({index},{scope_numbers},0)),IF({is_total},"INCLUDED TOTAL",""))' if parent_rows else "INCLUDED TOTAL"
-        _merge_value(ws, f"A{row}:C{row}", label, size=10)
-        for start, end, source, total, fmt in (
-            ("D", "E", None, assembly_count, "0"),
-            ("F", "H", "C", f"{detail_ref}G{total_row}", money),
-            ("I", "J", "D", f"{detail_ref}I{total_row}", hours),
-            ("K", "L", "E", f"{detail_ref}J{total_row}", money),
-            ("M", "N", "F", f"{detail_ref}L{total_row}", money),
-        ):
-            # Equality compares category text literally, including * ? and ~.
-            match = f'({categories}=A{row})'
-            aggregate = f'SUMPRODUCT({match}*{detail_ref}$G${helper_first_row}:$G${helper_last_row})' if source is None else f'SUMPRODUCT({match}*{detail_ref}${source}${helper_first_row}:${source}${helper_last_row})'
-            formula = f'=IF(A{row}="","",IF({is_total},{total},{aggregate}))' if parent_rows else f"={total}"
-            _merge_value(ws, f"{start}{row}:{end}{row}", formula, size=10,
-                         bold=start == "M", horizontal="right", number_format=fmt)
-        ws.row_dimensions[row].height = 40
-        ws.conditional_formatting.add(f"A{row}:N{row}", FormulaRule(
-            formula=[f'$A{row}="INCLUDED TOTAL"'], fill=PatternFill("solid", fgColor=TEAL),
-            font=Font(name="Aptos", size=10, bold=True, color=WHITE), stopIfTrue=True))
-        ws.conditional_formatting.add(f"A{row}:N{row}", FormulaRule(
-            formula=[f'AND($A{row}<>"",MOD(ROW(),2)=0)'], fill=PatternFill("solid", fgColor=GREEN_LIGHT)))
-    jump = _merge_value(ws, "A10:N10", "Open connected cost detail →  |  Category and quantity edits on the detail tab update this summary.",
-                        color=TEAL_DARK, size=9)
-    jump.hyperlink = "#'CONNECTED COST DETAIL'!A1"
-    ws.row_dimensions[10].height = 24
 
     def nonnegative_validation(sheet: Any) -> DataValidation:
         rule = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1=0, allow_blank=False)
@@ -523,40 +436,30 @@ def export_project(conn: sqlite3.Connection, project_id: int, output_path: str |
         sheet.add_data_validation(rule)
         return rule
 
-    settings_validation = nonnegative_validation(overview)
-    for address in ("C5", "C6", "F5", "F6", "F7", "I5"):
-        settings_validation.add(overview[address])
     detail_validation = nonnegative_validation(detail)
     for line, parent_row in line_parent_rows:
         detail_validation.add(detail.cell(parent_row, 4))
-        for offset in range(1, max(1, len(line["components"])) + 1):
-            for column in (4, 6, 8):
+        for offset in range(1, max(1, len(line.get("components", []))) + 1):
+            for column in (4, 6, 8, 24, 25, 28, 29, 30):
                 detail_validation.add(detail.cell(parent_row + offset, column))
 
-    for sheet in (overview, detail):
-        _set_widths(sheet, {
-            "A": 27, "B": 18, "C": 40, "D": 12, "E": 12, "F": 14, "G": 16,
-            "H": 14, "I": 13, "J": 15, "K": 15, "L": 16, "M": 15, "N": 30,
-        })
-        sheet.sheet_view.showGridLines = False
-        sheet.sheet_view.zoomScale = 80
-        sheet.sheet_properties.outlinePr.summaryBelow = False
-        sheet.page_setup.orientation = "landscape"
-        sheet.page_setup.paperSize = sheet.PAPERSIZE_A3
-        sheet.page_setup.fitToWidth = 1
-        sheet.page_setup.fitToHeight = 0
-        sheet.sheet_properties.pageSetUpPr.fitToPage = True
-        sheet.page_margins = PageMargins(left=0.25, right=0.25, top=0.35, bottom=0.45, header=0.15, footer=0.2)
-        sheet.print_options.horizontalCentered = True
-        sheet.oddFooter.center.text = "Page &[Page] of &[Pages]"
-        sheet.oddFooter.right.text = "Generated by TEC Flow"
-        sheet.sheet_properties.pageSetUpPr.autoPageBreaks = False
-    _set_widths(overview, {"A": 13, "B": 13, "C": 18, "D": 10, "E": 10, "F": 14, "G": 10,
-                           "H": 10, "I": 12, "J": 12, "K": 12, "L": 12, "M": 13, "N": 13})
-    overview.freeze_panes = f"A{scope_first_row}"
-    overview.print_title_rows = f"${scope_header_row}:${scope_header_row}"
-    overview.print_area = f"A1:N{scope_last_row}"
-    overview.sheet_properties.tabColor = GREEN
+    _set_widths(detail, {
+        "A": 27, "B": 18, "C": 40, "D": 12, "E": 12, "F": 14, "G": 16,
+        "H": 14, "I": 13, "J": 15, "K": 15, "L": 16, "M": 15, "N": 30,
+    })
+    detail.sheet_view.showGridLines = False
+    detail.sheet_view.zoomScale = 80
+    detail.sheet_properties.outlinePr.summaryBelow = False
+    detail.page_setup.orientation = "landscape"
+    detail.page_setup.paperSize = detail.PAPERSIZE_A3
+    detail.page_setup.fitToWidth = 1
+    detail.page_setup.fitToHeight = 0
+    detail.sheet_properties.pageSetUpPr.fitToPage = True
+    detail.page_margins = PageMargins(left=0.25, right=0.25, top=0.35, bottom=0.45, header=0.15, footer=0.2)
+    detail.print_options.horizontalCentered = True
+    detail.oddFooter.center.text = "Page &[Page] of &[Pages]"
+    detail.oddFooter.right.text = "Generated by TEC Flow"
+    detail.sheet_properties.pageSetUpPr.autoPageBreaks = False
     detail.column_dimensions["F"].width = 21
     detail.column_dimensions["B"].width = 49
     detail.column_dimensions["C"].width = 21
@@ -587,25 +490,29 @@ def export_project(conn: sqlite3.Connection, project_id: int, output_path: str |
     rule.errorTitle='Choose a work type';rule.error='Use a work type from the list.';rule.showErrorMessage=True
     detail.add_data_validation(rule)
     for _,parent in line_parent_rows:rule.add(detail.cell(parent,15))
-    row=scope_last_row
-    overview.print_area=f'A1:N{row}'
     detail.print_area=f'A1:P{optional_total_row}'
-
-    builder_lines = sum(max(1, (len(name) + 39) // 40) for name in project.get('builders') or [])
-    overview.row_dimensions[2].height = max(overview.row_dimensions[2].height or 30, min(409, 16 * builder_lines + 12))
+    overview["M10"] = f"={detail_ref}L{optional_total_row}"
+    overview["M10"].number_format = money
     from .estimate_areas import excel
-    if data['project'].get('breakdown_enabled'):
+    if project.get('breakdown_enabled'):
         excel(wb,line_parent_rows,data.get('area_names',[]))
-    optional_formula=overview['G8'].value
-    for merged in list(overview.merged_cells.ranges):
-        if merged.min_row==8 and merged.max_col<=9:overview.unmerge_cells(str(merged))
-    for col in range(1,10):overview.cell(8,col).value=None
-    for merged in list(overview.merged_cells.ranges):
-        if merged.min_row<=10<=merged.max_row:overview.unmerge_cells(str(merged))
-    overview.merge_cells('A10:I10')
-    _merge_value(overview,'J10:L10','OPTIONAL QUOTED COST',fill=CREAM,bold=True)
-    _merge_value(overview,'M10:N10',optional_formula,fill=CREAM,bold=True,number_format=money)
 
+    for name in ('V', 'W', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AL', 'AM', 'AN', 'AO', 'AP', 'AQ', 'AR', 'AS', 'AT', 'AU', 'AV'):
+        detail.column_dimensions[name].hidden = True
+    for col, title, width in [('X','Material factor',14),('Y','Labour factor',14),('Z','Item code',17),
+                              ('AA','Unit',9),('AB','Quote / unit',16),('AC','Access hire / unit',16),
+                              ('AD','Subcontract / unit',17)]:
+        cell = detail[f'{col}{detail_header_row}']
+        cell.value = title
+        cell._style = detail['F5']._style
+        detail.column_dimensions[col].width = width
+    detail['F5'] = 'Material / unit'
+    for line, parent in line_parent_rows:
+        for offset in range(1, max(1, len(line.get('components', []))) + 1):
+            for col in ('AB','AC','AD'):
+                detail[f'{col}{parent+offset}'].number_format = money
+    from .estimate_report import add_tender_report
+    add_tender_report(wb, data, line_parent_rows, total_row, helper_first_row, helper_last_row, money)
     wb.save(output)
     return output
 

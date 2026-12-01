@@ -91,7 +91,7 @@ class HttpPatchTests(unittest.TestCase):
         status,base=self.request('GET',f'/api/projects/{pid}')
         def metadata(data):
             return {'_known_lines':{str(l['id']):l['revision'] for l in data['lines']},
-                    '_known_pricing':[data['project'].get(k,0) for k in ('material_markup','labor_rate','labor_hours_markup','overhead_markup','crew_size','hours_per_day','excluded_categories')]}
+                    '_known_pricing':[data['project'].get(k,0) for k in ('material_markup','labor_rate','labor_hours_markup','overhead_markup','crew_size','hours_per_day','excluded_categories','dc_factor')]}
         ids=[l['id'] for l in base['lines']][::-1]
         with patch('app.calculate_project',side_effect=AssertionError('Reorder must not recalculate estimate')):
             status,ordered=self.request('POST',f'/api/projects/{pid}/reorder',dict(metadata(base),ids=ids,expected_revision=base['project']['revision']))

@@ -1664,7 +1664,6 @@ html[data-theme="dark"] .floating-category-button{color:#8be9e5}
 .builder-editor:disabled .builder-row { grid-template-columns:minmax(0,1fr); }
 .builder-editor:disabled .builder-rows { margin-bottom:0; }
 .builder-editor:disabled input { opacity:1; color:var(--ink); -webkit-text-fill-color:var(--ink); }
-#project-builders { min-height:64px; resize:vertical; }
 #brief-client, .project-card-heading p { overflow-wrap:anywhere; }
 :root { --weekend-bg:#f0edf6; --weekend-header:#e7e2f0; --weekend-ink:#584b71; }
 :root[data-theme="dark"] { --weekend-bg:#202a3a; --weekend-header:#293248; --weekend-ink:#c7bce6; }

@@ -58,7 +58,7 @@ def shared_html(data):
     area_html+='</section>'
     if not has_areas:area_html=''
     status={'draft' :'Not started','in_progress':'In progress','in_review':'In review','submitted':'Submitted','closed':'Closed'}.get(p.get('status'),p.get('status',''))
-    details=info([('Builders',p.get('client')),('Status',status),('Submission deadline',p.get('submission_deadline')),('Review deadline',p.get('review_deadline')),('Scope of work',p.get('scope_of_work')),('Project remarks',p.get('notes'))])
+    details=info([('Builders',p.get('client')),('Status',status),('Submission deadline',p.get('submission_deadline')),('Review deadline',p.get('review_deadline')),('D&C Factor',f"{p['dc_factor']:.2%}" if p.get('dc_factor') else None),('D&C allowance',currency+' '+number(data['totals'].get('dc_amount')) if p.get('dc_factor') else None),('Scope of work',p.get('scope_of_work')),('Project remarks',p.get('notes'))])
     total_heading='<h2>Included estimate total</h2>' if has_excluded else ''
     optional_summary=''
     if has_excluded:

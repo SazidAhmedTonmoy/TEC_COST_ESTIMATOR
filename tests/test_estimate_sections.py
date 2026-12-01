@@ -199,7 +199,7 @@ class EstimateSectionTests(unittest.TestCase):
             self.assertEqual(self.toggle(conn, 'Power', included=True, pid=pid)['totals'], before['totals'])
         book = load_workbook(path)
         try:
-            detail = book['CONNECTED COST DETAIL']
+            detail = book['CONEST TAKE OFF']
             rows = [row for row in range(1,detail.max_row+1) if detail.cell(row,1).value=='Cable Tray']
             self.assertEqual(len(rows), 4)
             self.assertTrue(all(detail.cell(row,16).value==0 for row in rows))
@@ -293,7 +293,7 @@ class EstimateSectionTests(unittest.TestCase):
             after=self.toggle(conn)
             path=export_project(conn,pid,Path(self.tmp.name)/'sections.xlsx')
         book=load_workbook(path)
-        detail=book['CONNECTED COST DETAIL']
+        detail=book['CONEST TAKE OFF']
         parent=next(row for row in range(1,detail.max_row+1) if detail.cell(row,1).value=='Lighting')
         self.assertEqual(detail.cell(parent,16).value,0)
         self.assertEqual(detail['P5'].value,'Cost treatment')
@@ -315,7 +315,7 @@ class EstimateSectionTests(unittest.TestCase):
             return eval(compile(tree,'formula','eval'),{'__builtins__':{}})
         for cell,key in [('M5','material'),('M6','labor'),('M7','hours'),('M8','direct'),('M9','quoted')]:
             self.assertAlmostEqual(evaluate('COST ESTIMATE',cell),after['totals'][key])
-        self.assertAlmostEqual(evaluate('CONNECTED COST DETAIL',f'L{parent}'),before['lines'][0]['quoted_total'])
+        self.assertAlmostEqual(evaluate('CONEST TAKE OFF',f'L{parent}'),before['lines'][0]['quoted_total'])
         detail.cell(parent,16,1)
         self.assertAlmostEqual(evaluate('COST ESTIMATE','M9'),before['totals']['quoted'])
         book.close()

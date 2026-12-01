@@ -40,7 +40,7 @@ from conest_app.catalog import (
     update_manual_catalog_item,
 )
 from conest_app.database import write_lock, connect, database_path, get_settings, initialize, update_settings
-from conest_app.exporter import default_export_name, export_project
+from conest_app.exporter import default_export_name, export_estimate
 from conest_app.importer import import_workbook
 from conest_app.projects import (
     add_catalog_line,
@@ -485,12 +485,12 @@ class ConEstHandler(ProductivityHTTP, WorkspaceHTTP, BaseHTTPRequestHandler):
             if match:
                 project_id = int(match.group(1))
                 with self._read_connection() as conn:
-                    project = calculate_project(conn, project_id, include_components=False)["project"]
-                    name = default_export_name(project["name"])
-                    with tempfile.TemporaryDirectory(prefix='conest-export-') as directory:
-                        target = Path(directory) / name
-                        export_project(conn, project_id, target)
-                        self._send_file(target, name)
+                    estimate = calculate_project(conn, project_id)
+                name = default_export_name(estimate["project"]["name"])
+                with tempfile.TemporaryDirectory(prefix='conest-export-') as directory:
+                    target = Path(directory) / name
+                    export_estimate(estimate, target)
+                    self._send_file(target, name)
                 return
             if path == "/api/imports":
                 with self._read_connection() as conn:
@@ -760,7 +760,7 @@ class ConEstHandler(ProductivityHTTP, WorkspaceHTTP, BaseHTTPRequestHandler):
                 return
             if path == "/api/settings":
                 allowed = {
-                    "default_material_markup", "default_labor_rate", "default_overhead_markup",
+                    "default_material_markup", "default_labor_rate", "default_overhead_markup", "default_dc_factor",
                     "default_labor_hours_markup", "default_save_mode",
                     "currency", "default_crew_size", "default_hours_per_day"
                 }
@@ -772,6 +772,9 @@ class ConEstHandler(ProductivityHTTP, WorkspaceHTTP, BaseHTTPRequestHandler):
                     crew,hours=crew_plan({'crew_size':values.get('default_crew_size',2),'hours_per_day':values.get('default_hours_per_day',8)})
                     if 'default_crew_size' in values:values['default_crew_size']=crew
                     if 'default_hours_per_day' in values:values['default_hours_per_day']=hours
+                if "default_dc_factor" in values:
+                    from conest_app.projects import dc_factor
+                    values["default_dc_factor"] = dc_factor(values["default_dc_factor"])
                 if "default_labor_hours_markup" in values:
                     from conest_app.projects import labor_hours_markup
                     values["default_labor_hours_markup"]=labor_hours_markup(values["default_labor_hours_markup"])

@@ -55,7 +55,7 @@ class OptionalCostExportTests(unittest.TestCase):
             path = export_project(conn, pid, Path(self.tmp.name) / 'optional.xlsx')
         book = load_workbook(path)
         try:
-            detail = book['CONNECTED COST DETAIL']
+            detail = book['CONEST TAKE OFF']
             summary = book['COST ESTIMATE']
             parent_rows = [row for row in range(1, detail.max_row + 1)
                            if detail.cell(row, 1).value in ('Lighting', 'Power')]
@@ -64,7 +64,7 @@ class OptionalCostExportTests(unittest.TestCase):
             optional_row = included_row + 1
             self.assertEqual(detail.cell(optional_row, 1).value, 'OPTIONAL COST TOTAL (excluded)')
             self.assertEqual(summary['J10'].value, 'OPTIONAL QUOTED COST')
-            self.assertEqual(summary['M10'].value, f"='CONNECTED COST DETAIL'!L{optional_row}")
+            self.assertEqual(summary['M10'].value, f"='CONEST TAKE OFF'!L{optional_row}")
             self.assertEqual(detail['P5'].value, 'Cost treatment')
             self.assertIn(f'$P${optional_row}', str(detail.print_area))
             self.assertTrue(detail.row_dimensions[optional_row].height >= 30)

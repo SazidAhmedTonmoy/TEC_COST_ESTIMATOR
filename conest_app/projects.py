@@ -59,6 +59,18 @@ def labor_hours_markup(value):
     return result
 
 
+def dc_factor(value):
+    if isinstance(value, bool):
+        raise ValueError('D&C Factor must be a non-negative percentage')
+    try:
+        factor = float(value)
+    except (ValueError, TypeError, OverflowError):
+        raise ValueError('D&C Factor must be a non-negative percentage') from None
+    if not math.isfinite(factor) or not 0 <= factor <= 100:
+        raise ValueError('D&C Factor must be between 0% and 10,000%')
+    return factor
+
+
 def create_project(conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[str, Any]:
     deadline=payload.get('submission_deadline')
     if deadline:
@@ -73,8 +85,8 @@ def create_project(conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[st
     crew,hours=crew_plan({'crew_size':defaults.get('default_crew_size',2),'hours_per_day':defaults.get('default_hours_per_day',8),**payload})
     cursor = conn.execute(
         """INSERT INTO projects
-           (name, client, currency, material_markup, labor_rate, overhead_markup, notes, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+           (name, client, currency, material_markup, labor_rate, overhead_markup, dc_factor, notes, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             name,
             stored_builders(payload),
@@ -82,6 +94,7 @@ def create_project(conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[st
             max(0.0, as_float(payload.get("material_markup"), 0.15)),
             max(0.0, as_float(payload.get("labor_rate"), 120.0)),
             max(0.0, as_float(payload.get("overhead_markup"), 0.10)),
+            dc_factor(payload.get('dc_factor', defaults.get('default_dc_factor', 0))),
             clean_text(payload.get("notes")),
             now,
             now,
@@ -103,7 +116,7 @@ def update_project(conn: sqlite3.Connection, project_id: int, payload: dict[str,
         raise ValueError("Project name is required")
     conn.execute(
         """UPDATE projects SET name=?, client=?, currency=?, material_markup=?, labor_rate=?,
-           overhead_markup=?, notes=?, updated_at=? WHERE id=?""",
+           overhead_markup=?, dc_factor=?, notes=?, updated_at=? WHERE id=?""",
         (
             name,
             builders,
@@ -111,6 +124,7 @@ def update_project(conn: sqlite3.Connection, project_id: int, payload: dict[str,
             max(0.0, as_float(current.get("material_markup"), 0.15)),
             max(0.0, as_float(current.get("labor_rate"), 120.0)),
             max(0.0, as_float(current.get("overhead_markup"), 0.10)),
+            dc_factor(current["dc_factor"]),
             clean_text(current.get("notes")),
             utc_now(),
             project_id,
@@ -404,7 +418,9 @@ def _calculate_rows(project, line_rows, component_rows, include_components=True)
     material_markup = float(project["material_markup"])
     labor_rate = float(project["labor_rate"])
     hours_factor = 1 + float(project.get("labor_hours_markup",0))
-    overhead_markup = float(project["overhead_markup"])
+    design_factor = float(project.get("dc_factor", 0))
+    total_final_markup = 0.0
+    total_dc = 0.0
     lines: list[dict[str, Any]] = []
     total_material = 0.0
     total_hours = 0.0
@@ -476,9 +492,12 @@ def _calculate_rows(project, line_rows, component_rows, include_components=True)
         line['unit_supply_material']=supply_material/line_qty if line_qty else 0.0
         line['unit_installation_material']=(line_material-supply_material)/line_qty if line_qty else 0.0
         line['supply_material']=supply_material
-        line['supply_quoted']=supply_material*(1+overhead_markup)
+        line['supply_quoted']=supply_material*(1+overhead_markup)*(1+design_factor)
         line_direct = line_material + line_labor
-        line_quoted = line_direct * (1 + overhead_markup)
+        final_markup = line_direct * overhead_markup
+        before_dc = line_direct + final_markup
+        dc_amount = before_dc * design_factor
+        line_quoted = before_dc + dc_amount
         line.update(
             {
                 "unit_material": line_material / line_qty if line_qty else 0.0,
@@ -499,6 +518,8 @@ def _calculate_rows(project, line_rows, component_rows, include_components=True)
             total_material += line_material
             total_hours += line_hours
             total_labor += line_labor
+            total_final_markup += final_markup
+            total_dc += dc_amount
             direct_total += line_direct
             quoted_total += line_quoted
         lines.append(line)
@@ -547,7 +568,8 @@ def _calculate_rows(project, line_rows, component_rows, include_components=True)
             "hours": total_hours,
             "labor": total_labor,
             "direct": direct_total,
-            "overhead": quoted_total - direct_total,
+            "overhead": total_final_markup,
+            "dc_amount": total_dc,
             "quoted": quoted_total,
             "line_count": len(lines),
             "included_line_count": sum(line['included_in_total'] for line in lines),

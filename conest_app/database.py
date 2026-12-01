@@ -180,6 +180,7 @@ CREATE TABLE IF NOT EXISTS projects (
     material_markup REAL NOT NULL DEFAULT 0.15,
     labor_rate REAL NOT NULL DEFAULT 120,
     overhead_markup REAL NOT NULL DEFAULT 0.10,
+    dc_factor REAL NOT NULL DEFAULT 0 CHECK(dc_factor>=0),
     notes TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -255,6 +256,7 @@ DEFAULT_SETTINGS = {
     "default_labor_hours_markup": "0",
     "default_save_mode": "estimate",
     "default_overhead_markup": "0.10",
+    "default_dc_factor": "0",
     "currency": "AUD",
 
 }

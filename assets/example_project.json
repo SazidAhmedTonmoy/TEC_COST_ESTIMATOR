@@ -12,6 +12,7 @@
     "labor_rate": 95,
     "labor_hours_markup": 0.1,
     "overhead_markup": 0.1,
+    "dc_factor": 0,
     "crew_size": 2,
     "hours_per_day": 8,
     "notes": "Example only. Mark-ups use decimal fractions: 0.15 = 15%."

@@ -19,7 +19,7 @@ class EstimateSectionHTTPTests(unittest.TestCase):
         _,before=self.request('GET',f'/api/projects/{pid}')
         known={'_known_lines':{str(line['id']):line['revision'] for line in before['lines']},
                '_known_pricing':[before['project'].get(key,0) for key in
-                   ('material_markup','labor_rate','labor_hours_markup','overhead_markup','crew_size','hours_per_day','excluded_categories')]}
+                   ('material_markup','labor_rate','labor_hours_markup','overhead_markup','crew_size','hours_per_day','excluded_categories','dc_factor')]}
         body={'category':'Lighting','included':False,'expected_revision':before['project']['revision'],**known}
         status,after=self.request('POST',url,body)
         self.assertEqual(status,201,after)

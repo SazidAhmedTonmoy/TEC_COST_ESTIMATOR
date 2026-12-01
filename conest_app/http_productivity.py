@@ -1,5 +1,4 @@
 import re
-import sqlite3
 import tempfile
 from pathlib import Path
 from urllib.parse import parse_qs,urlparse
@@ -7,7 +6,7 @@ from . import productivity as p, backups
 from .accounts import AccessError
 from .database import connect,write_lock
 from .projects import calculate_project
-from .exporter import export_project
+from .exporter import export_estimate
 
 
 class ProductivityHTTP:
@@ -88,29 +87,19 @@ class ProductivityHTTP:
                 with self._write_connection() as conn:
                     p.delete_revision(conn,pid,int(suffix.split('/')[1]),self.user)
                     result={'revisions':p.revisions(conn,pid,self.user)}
+            elif re.fullmatch(r'revisions/\d+/export',suffix) and method=='GET':
+                rid = int(suffix.split('/')[1])
+                with self._read_connection() as conn:
+                    snapshot = p.revision_snapshot(conn,pid,rid,self.user)
+                with tempfile.TemporaryDirectory() as directory:
+                    target = Path(directory) / f'Tender_revision_{rid}.xlsx'
+                    export_estimate(snapshot, target)
+                    self._send_file(target, target.name)
+                return True
             elif suffix.startswith('revisions/') and method=='GET':
                 rid=int(suffix.split('/')[1])
                 with self._read_connection() as conn:
                     snapshot=p.revision_snapshot(conn,pid,rid,self.user)
-                    if suffix.endswith('/export'):
-                        # Export from an isolated database with archived estimate rows, never mutate live data.
-                        with sqlite3.connect(':memory:') as isolated:
-                            isolated.row_factory=sqlite3.Row;conn.backup(isolated)
-                            isolated.execute('PRAGMA foreign_keys=ON')
-                            isolated.execute('DELETE FROM project_lines WHERE project_id=?',(pid,))
-                            def insert(table,row):
-                                columns=[r[1] for r in isolated.execute(f'PRAGMA table_info({table})')]
-                                values={k:v for k,v in row.items() if k in columns}
-                                isolated.execute(f"INSERT INTO {table} ({','.join(values)}) VALUES ({','.join('?' for _ in values)})",tuple(values.values()))
-                            for line in snapshot['lines']:
-                                insert('project_lines',line)
-                                for component in line['components']:insert('project_line_components',component)
-                            fields=('name','client','currency','material_markup','labor_rate','overhead_markup','notes')
-                            isolated.execute('UPDATE projects SET '+','.join(f'{f}=?' for f in fields)+' WHERE id=?',tuple(snapshot['project'][f] for f in fields)+(pid,))
-                            with tempfile.TemporaryDirectory() as directory:
-                                target=Path(directory)/f'Tender_revision_{rid}.xlsx'
-                                export_project(isolated,pid,target);self._send_file(target,target.name)
-                        return True
                     query=parse_qs(urlparse(self.path).query)
                     if query.get('view',['0'])[0]=='1':
                         # A snapshot preview needs no live estimate recalculation or diff.
