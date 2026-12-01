@@ -2,7 +2,7 @@
 
 **Electrical Estimating & Tender Management Platform** · **From Opportunity to Award**
 
-Version 3.8.17 · Estimator and Tenders
+Version 3.8.18 · Estimator and Tenders
 
 Open **? Help** inside the website to search these instructions.
 
@@ -398,8 +398,8 @@ When an existing tender database upgrades to v3.8.16, each missing project gets 
 
 ### Revise a quote for a builder
 
-In Tenders → Opportunities, open an approved opportunity with a linked submission. Under Project documents, choose **Revision off · Add revision**, select the builder, enter the new deadline and revised price, then choose **Save revision**. That builder’s Project Chase-up details show the revised terms. The Opportunities calendar shows a separate quote revision deadline alongside the original closing date.
+In Tenders → Opportunities, open an approved opportunity with a linked submission. Under Project documents, choose **Add revision**, tick one or more builders (or choose **Select all**), enter the revision deadline and optionally a revised price, then choose **Save revision**. A price entered here applies to each selected builder. Leaving it blank preserves each existing revision price, or shows Pending for a new revision. Each selected builder’s Project Chase-up details show the revised terms. The Opportunities calendar shows a magenta quote revision deadline alongside the original closing date.
 
-Choose **Revision on · Manage** to change a builder’s revision, add one for another builder, or turn one off. Turning it off removes its active deadline. The Activity tab retains the change history. The original submitted quote and project closing date stay available for comparison.
+Choose **Manage revisions** to change a builder’s revision, add one for another builder, or turn one off. Turning it off removes its active deadline. The Activity tab retains the change history. The original submitted quote and project closing date stay available for comparison.
 
 If TEC loses with the awarded builder and the remaining linked submissions are closed, the opportunity’s Final outcome shows Lost.

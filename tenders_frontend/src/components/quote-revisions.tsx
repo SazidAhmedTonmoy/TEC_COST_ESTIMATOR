@@ -1,41 +1,54 @@
 import {useState} from 'react';
+import {CalendarDays, FilePenLine} from 'lucide-react';
 import {opportunityDate, type RevisionBuilder} from '../lib/opportunity-types';
+import './quote-revisions.css';
 
-type Change = {submissionId:string; enabled:boolean; due?:string; value?:number};
+type Change = {submissionIds:string[]; enabled:boolean; due?:string; value?:number};
 type Props = {error:string; builders:RevisionBuilder[]; editable:boolean; busy:boolean; save:(change:Change)=>Promise<boolean>};
 const currency = new Intl.NumberFormat('en-AU', {style:'currency', currency:'AUD'});
 
-export function QuoteRevisions({error,builders, editable, busy, save}:Props) {
+export function QuoteRevisions({error,builders,editable,busy,save}:Props) {
   const [editing,setEditing] = useState(false);
-  const [sid,setSid] = useState('');
+  const [ids,setIds] = useState<string[]>([]);
   const [due,setDue] = useState('');
   const [price,setPrice] = useState('');
   const active = builders.filter(b=>b.quoteRevision);
-  function choose(id:string) {
-    const revision = builders.find(b=>b.id===id)?.quoteRevision;
-    setSid(id); setDue(revision?.due??''); setPrice(revision?String(revision.value):'');
+  const all = builders.length>0 && ids.length===builders.length;
+  function open() {
+    const initial = active.length===1?active[0]:builders.length===1?builders[0]:undefined;
+    setIds(initial?[initial.id]:[]);
+    setDue(initial?.quoteRevision?.due??'');
+    setPrice('');
+    setEditing(true);
   }
-  return <section aria-label="Builder quote revisions">
-    <div className="op-docs-detail-row"><span>Quote revision</span>
-      {editable?<button type="button" className="secondary-btn" disabled={busy||!builders.length} aria-expanded={editing}
-        onClick={()=>{choose(active[0]?.id??builders[0]?.id??'');setEditing(!editing)}}>
-        Revision {active.length?'on':'off'} · {editing?'Cancel':active.length?'Manage':'Add revision'}
-      </button>:<strong>{active.length?'On':'Off'}</strong>}
-    </div>
-    {active.map(b=><p key={b.id}><b>{b.builder}</b> · Due {opportunityDate(b.quoteRevision!.due)} · {currency.format(b.quoteRevision!.value)}</p>)}
-    {editing&&<form className="op-quote-summary" onSubmit={async e=>{
-      e.preventDefault();
-      if(await save({submissionId:sid,enabled:true,due,value:Number(price)}))setEditing(false);
-    }}>
+  async function submit(enabled:boolean) {
+    const change:Change = {submissionIds:ids,enabled};
+    if(enabled) {
+      change.due=due;
+      if(price.trim())change.value=Number(price);
+    }
+    if(await save(change))setEditing(false);
+  }
+  return <section className="qr-panel" aria-label="Builder quote revisions">
+    <header className="qr-heading"><div><FilePenLine size={18} aria-hidden="true"/><strong>Quote revisions</strong>
+      <span className={'qr-status'+(active.length?' qr-on':'')}>{active.length?'Active':'Off'}</span></div>
+      {editable&&!editing&&<button type="button" className="secondary-btn" disabled={busy||!builders.length} onClick={open}>{active.length?'Manage revisions':'Add revision'}</button>}
+    </header>
+    {!!active.length&&<div className="qr-list"><table><thead><tr><th>Builder</th><th>Revision due</th><th>Revised price</th></tr></thead>
+      <tbody>{active.map(({id,builder,quoteRevision:r})=><tr key={id}><th scope="row">{builder}</th><td>{opportunityDate(r!.due)}</td>
+        <td>{r!.value==null?<span className="qr-muted">Pending</span>:currency.format(r!.value)}</td></tr>)}</tbody></table></div>}
+    {editing&&<form className="qr-form" onSubmit={e=>{e.preventDefault();void submit(true)}}>
       {error&&<p role="alert" className="error-banner">{error}</p>}
-      <div className="form-two"><label>Builder<select required value={sid} onChange={e=>choose(e.target.value)}>
-        {builders.map(b=><option key={b.id} value={b.id}>{b.builder}</option>)}
-      </select></label>
-      <label>Revision deadline<input required type="date" value={due} onChange={e=>setDue(e.target.value)}/></label>
-      <label>Revised quote price (AUD)<input required type="number" min="0" step="0.01" value={price} onChange={e=>setPrice(e.target.value)}/></label></div>
-      <div className="op-detail-actions"><button className="primary-btn" disabled={busy}>Save revision</button>
-      {active.some(b=>b.id===sid)&&<button type="button" className="secondary-btn" disabled={busy}
-        onClick={async()=>{if(await save({submissionId:sid,enabled:false}))setEditing(false)}}>Turn off for this builder</button>}</div>
+      <fieldset disabled={busy}><legend>Builders</legend>
+        <div className="qr-tools"><span>{ids.length} selected</span><button className="text-btn" type="button" onClick={()=>setIds(all?[]:builders.map(b=>b.id))}>{all?'Clear selection':'Select all'}</button></div>
+        <div className="qr-options">{builders.map(b=><label key={b.id}><input type="checkbox" checked={ids.includes(b.id)}
+          onChange={e=>setIds(e.target.checked?[...ids,b.id]:ids.filter(id=>id!==b.id))}/>{b.builder}</label>)}</div>
+      </fieldset>
+      <div className="qr-fields"><label><span><CalendarDays size={14}/>Revision deadline</span><input required type="date" value={due} onChange={e=>setDue(e.target.value)}/></label>
+        <label><span>Revised price (AUD) <small>Optional</small></span><input type="number" min="0" step="0.01" placeholder="Leave blank to keep current price" value={price} onChange={e=>setPrice(e.target.value)}/></label></div>
+      <footer>{active.some(b=>ids.includes(b.id))&&<button type="button" className="text-btn" disabled={busy} onClick={()=>void submit(false)}>Turn off selected</button>}
+        <button type="button" className="secondary-btn qr-cancel" disabled={busy} onClick={()=>setEditing(false)}>Cancel</button>
+        <button className="primary-btn" disabled={busy||!ids.length}>{busy?'Saving…':'Save revision'}</button></footer>
     </form>}
   </section>;
 }

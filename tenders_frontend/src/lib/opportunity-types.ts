@@ -21,7 +21,7 @@ export type OpportunityActivity = {
   id:number; action:string; actorId:number; actorName:string; createdAt:string;
   details:Record<string,unknown>;
 };
-export type RevisionBuilder = {id:string;builder:string;quoteRevision?:{due:string;value:number}|null};
+export type RevisionBuilder = {id:string;builder:string;quoteRevision?:{due:string;value:number|null}|null};
 export type OpportunityJourney = {
   position:string;
   nextAction:{title:string;description:string;submissionId:string|null};

@@ -1,4 +1,4 @@
-# TEC Flow — v3.8.17
+# TEC Flow — v3.8.18
 
 **TEC Flow — Electrical Estimating & Tender Management Platform**  
 **From Opportunity to Award**

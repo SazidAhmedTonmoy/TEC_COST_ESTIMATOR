@@ -38,6 +38,25 @@ class BuilderRevisionTests(unittest.TestCase):
         save(self.store, dict(req, enabled=False, revision=current['opportunity']['revision']), self.admin)
         self.assertEqual([e['builders'] for e in dates('2099-04')], [[subs[b]['builder']]])
 
+    def test_bulk_optional_prices_and_atomic_update(self):
+        approved = op.decide(self.store, {**self.create(), 'decision':'approved'}, self.admin)['opportunity']
+        item = op.quote(self.store, {**approved, 'builders':approved['builders'], 'value':500}, self.admin)['opportunity']
+        a, b = item['submissionIds']
+        req = dict(id=item['id'], revision=item['revision'], enabled=True, due='2099-04-05')
+        current = save(self.store, dict(req, submissionId=a, value=125), self.admin)['opportunity']
+        req.update(revision=current['revision'], submissionIds=[a,b], due='2099-04-09')
+        result = save(self.store, req, self.admin)
+        rows = {s['id']:s['quoteRevision'] for s in result['journey']['quotation']['builderSubmissions']}
+        self.assertEqual(rows,{a:{'due':req['due'],'value':125}, b:{'due':req['due'],'value':None}})
+        req.update(revision=result['opportunity']['revision'], value=0)
+        result = save(self.store, req, self.admin)
+        self.assertTrue(all(s['quoteRevision']['value']==0 for s in result['journey']['quotation']['builderSubmissions']))
+        req.update(revision=result['opportunity']['revision'], enabled=False)
+        with self.assertRaises(tenders.ValidationError):
+            save(self.store, dict(req, submissionIds=[a,'invalid']), self.admin)
+        result = save(self.store, req, self.admin)
+        self.assertTrue(all(s['quoteRevision'] is None for s in result['journey']['quotation']['builderSubmissions']))
+
     def test_awarded_loss_requires_other_submissions_to_be_finished(self):
         lost = {'status':'Lost', 'builderStatus':'Awarded'}
         for closed in ('Close','Closed'):
