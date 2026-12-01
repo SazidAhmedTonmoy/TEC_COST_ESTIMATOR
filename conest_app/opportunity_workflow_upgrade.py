@@ -60,11 +60,11 @@ def _candidates(db):
     return result
 
 
-def _backup(store, expected_counts):
+def _backup(store, expected_counts, label="opportunity-workflow-v357"):
     folder = store.path.parent / 'upgrade_backups'
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
-    target = folder / f'{store.path.stem}-before-opportunity-workflow-v357-{stamp}-{uuid.uuid4().hex[:6]}.db.enc'
+    target = folder / f'{store.path.stem}-before-{label}-{stamp}-{uuid.uuid4().hex[:6]}.db.enc'
     pending = target.with_suffix('.pending')
     try:
         descriptor = os.open(pending, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)

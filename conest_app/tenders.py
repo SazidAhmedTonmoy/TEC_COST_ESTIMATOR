@@ -252,6 +252,8 @@ class Store:
         restore_approved_once(self)
         from .builder_contacts import initialize as initialize_builder_contacts
         initialize_builder_contacts(self)
+        from .chase_opportunity_upgrade import backfill_once
+        backfill_once(self)
 
     def keep_open(self):
         """Keep the shared server database's WAL attached between requests.
@@ -323,6 +325,11 @@ class Store:
         with self.connect(write=True) as db:
             fresh=not db.execute("SELECT 1 FROM settings WHERE id='import-v1'").fetchone()
             if fresh:
+                if not db.execute('SELECT 1 FROM submissions LIMIT 1').fetchone():
+                    # The initial sample import is not an existing chase-up register.
+                    from .chase_opportunity_upgrade import MARKER
+                    db.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',
+                               (MARKER, json.dumps({'created': 0, 'linkedSubmissions': 0, 'completedAt': timestamp()})))
                 db.executemany('INSERT OR IGNORE INTO submissions VALUES(?,?,0)', [(s['id'], json.dumps({**s,'submittedByTeam':s.get('submittedByTeam',default_submission_team(s.get('due','')))}, ensure_ascii=False)) for s in self.seed['submissions']])
                 db.executemany('INSERT OR IGNORE INTO chases VALUES(?,?,?)', [(c['id'], c['submissionId'], json.dumps(c, ensure_ascii=False)) for c in self.seed['chases']])
                 db.execute("INSERT INTO settings VALUES('import-v1','true')")
