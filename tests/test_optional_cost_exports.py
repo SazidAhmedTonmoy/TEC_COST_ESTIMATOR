@@ -55,16 +55,17 @@ class OptionalCostExportTests(unittest.TestCase):
             path = export_project(conn, pid, Path(self.tmp.name) / 'optional.xlsx')
         book = load_workbook(path)
         try:
-            detail = book['CONEST TAKE OFF']
-            summary = book['COST ESTIMATE']
+            detail = book['Estimate Detail']
+            summary = book['Estimate Summary']
             parent_rows = [row for row in range(1, detail.max_row + 1)
                            if detail.cell(row, 1).value in ('Lighting', 'Power')]
             included_row = next(row for row in range(1, detail.max_row + 1)
                                 if detail.cell(row, 1).value == 'INCLUDED ESTIMATE TOTAL')
             optional_row = included_row + 1
-            self.assertEqual(detail.cell(optional_row, 1).value, 'OPTIONAL COST TOTAL (excluded)')
-            self.assertEqual(summary['J10'].value, 'OPTIONAL QUOTED COST')
-            self.assertEqual(summary['M10'].value, f"='CONEST TAKE OFF'!L{optional_row}")
+            self.assertEqual(detail.cell(optional_row, 1).value,
+                             f'=IF(AL{included_row}>0,"OPTIONAL COST TOTAL (excluded)","")')
+            self.assertIn('"Optional price"',summary['B10'].value)
+            self.assertEqual(summary['E10'].value, f"='Estimate Detail'!L{optional_row}")
             self.assertEqual(detail['P5'].value, 'Cost treatment')
             self.assertIn(f'$P${optional_row}', str(detail.print_area))
             self.assertTrue(detail.row_dimensions[optional_row].height >= 30)
@@ -75,8 +76,8 @@ class OptionalCostExportTests(unittest.TestCase):
                 self.assertNotRegex(detail.cell(row, 16).comment.text, r'\b(?:On|Off)\b')
             self.assertTrue(all(not re.search(r'\b(?:On|Off)\b', rule.error or '')
                                 for rule in detail.data_validations.dataValidation))
-            self.assertAlmostEqual(self.numeric_cell(book, 'COST ESTIMATE', 'M9'), after['totals']['quoted'])
-            self.assertAlmostEqual(self.numeric_cell(book, 'COST ESTIMATE', 'M10'), before['lines'][0]['quoted_total'])
+            self.assertAlmostEqual(self.numeric_cell(book, 'Estimate Summary', 'B8'), after['totals']['quoted'])
+            self.assertAlmostEqual(self.numeric_cell(book, 'Estimate Summary', 'E10'), before['lines'][0]['quoted_total'])
 
             cases = ((0, 1), (0, 0), (1, 1), (1, 0))
             mappings = (('G', 'material', 'total_material'), ('I', 'hours', 'total_hours'),
@@ -99,13 +100,13 @@ class OptionalCostExportTests(unittest.TestCase):
             first = parent_rows[0]
             detail.cell(first, 16, 0)
             detail.cell(parent_rows[1], 16, 1)
-            included_before = self.numeric_cell(book, summary.title, 'M9')
-            optional_before = self.numeric_cell(book, summary.title, 'M10')
+            included_before = self.numeric_cell(book, summary.title, 'B8')
+            optional_before = self.numeric_cell(book, summary.title, 'E10')
             component_price = detail.cell(first + 1, 6)
             component_price.value += 25
-            self.assertAlmostEqual(self.numeric_cell(book, summary.title, 'M9'), included_before)
-            self.assertGreater(self.numeric_cell(book, summary.title, 'M10'), optional_before)
-            self.assertAlmostEqual(self.numeric_cell(book, summary.title, 'M10'),
+            self.assertAlmostEqual(self.numeric_cell(book, summary.title, 'B8'), included_before)
+            self.assertGreater(self.numeric_cell(book, summary.title, 'E10'), optional_before)
+            self.assertAlmostEqual(self.numeric_cell(book, summary.title, 'E10'),
                                    self.numeric_cell(book, detail.title, f'L{first}'))
         finally:
             book.close()
@@ -149,8 +150,8 @@ class OptionalCostExportTests(unittest.TestCase):
             self.assertNotIn('optional-totals', project_sharing.shared_html(projects.calculate_project(conn, pid)))
         book = load_workbook(path)
         try:
-            self.assertEqual(self.numeric_cell(book, 'COST ESTIMATE', 'M9'), 0)
-            self.assertEqual(self.numeric_cell(book, 'COST ESTIMATE', 'M10'), 0)
+            self.assertEqual(self.numeric_cell(book, 'Estimate Summary', 'B8'), 0)
+            self.assertEqual(self.numeric_cell(book, 'Estimate Summary', 'E10'), 0)
         finally:
             book.close()
 

@@ -8,7 +8,7 @@ from openpyxl import load_workbook
 from conest_app import estimate_tools, productivity, project_json, projects
 from conest_app.database import connect, initialize, update_settings
 from conest_app.exporter import export_estimate, export_project
-from conest_app.estimate_report import SHEETS
+from conest_app.estimate_report import SUMMARY, CATEGORIES, DETAIL
 from support_estimate_data import seed
 
 
@@ -64,7 +64,7 @@ class DesignAndConstructFactorTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     projects.update_project(db,self.pid,{'dc_factor':invalid})
 
-    def test_six_visible_sheets_connected_inputs_and_historical_snapshot(self):
+    def test_estimate_sheets_connected_inputs_and_historical_snapshot(self):
         with connect() as db:
             projects.update_project(db,self.pid,{'dc_factor':.05,'labor_rate':125})
             current=export_project(db,self.pid,self.root/'current.xlsx')
@@ -74,21 +74,19 @@ class DesignAndConstructFactorTests(unittest.TestCase):
         for path,dc,rate in [(current,.05,125),(archive,0,90)]:
             book=load_workbook(path)
             try:
-                self.assertEqual([s.title for s in book if s.sheet_state=='visible'],list(SHEETS))
-                top,bid,takeoff,indirect,post,notes=[book[t] for t in SHEETS]
-                self.assertEqual(top['B29'].value,dc)
-                self.assertEqual(top['C16'].value,rate)
-                self.assertEqual(top['C28'].value,'=C27*B29')
-                self.assertEqual(top['C24'].value,"='INDIRECT LABOUR'!E30")
-                self.assertEqual(top['C34'].value,"='POST TENDER ADDITION'!E28")
-                self.assertEqual(top['C32'].value,'=C30+C31')
-                self.assertEqual(top['B39'].hyperlink.location,"'BID SUMMARY'!A1")
-                self.assertIn('HYPERLINK',bid['A8'].value)
-                self.assertIn('CONEST TAKE OFF',bid['C8'].value)
-                self.assertIn('BID SUMMARY',takeoff['AK6'].value)
-                self.assertIn("'TOP SHEET'!$B$29",takeoff['L7'].value)
-                self.assertIn('TOP SHEET',indirect['C8'].value)
-                self.assertIn('IF',post['E8'].value)
-                self.assertEqual(notes['A8'].value,'Power and lighting refurbishment')
+                self.assertEqual(book.sheetnames,[SUMMARY,CATEGORIES,DETAIL])
+                summary,categories,detail=book.worksheets
+                self.assertEqual(summary['F36'].value,dc)
+                self.assertEqual(summary['F33'].value,rate)
+                self.assertIn('*F36',summary['P34'].value)
+                self.assertEqual(summary['B38'].hyperlink.location,"'Category Breakdown'!A1")
+                self.assertIn('HYPERLINK',categories['A8'].value)
+                self.assertIn("'Estimate Detail'!AD",categories['Q8'].value)
+                self.assertIn("'Estimate Summary'!$F$36",detail['L7'].value)
+                self.assertIn('Power and lighting refurbishment',[c.value for c in summary['B']])
+                self.assertEqual(len(summary._charts),2)
+                self.assertEqual([c.__class__.__name__ for c in summary._charts],['BarChart','DoughnutChart'])
+                self.assertIn("'Category Breakdown'!",summary._charts[0].series[0].val.numRef.f)
+                self.assertIn("'Estimate Summary'!",summary._charts[1].series[0].val.numRef.f)
             finally:
                 book.close()

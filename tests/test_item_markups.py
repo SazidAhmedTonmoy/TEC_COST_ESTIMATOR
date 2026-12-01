@@ -99,8 +99,8 @@ class ItemMarkupTests(unittest.TestCase):
                 expected=projects.update_project_line(c,pid,lid,dict(zip(FIELDS,bits)))['totals']
                 path=export_project(c,pid,Path(self.tmp.name)/'mixed.xlsx')
                 w=load_workbook(path)
-                for cell,key in [('M5','material'),('M6','labor'),('M7','hours'),('M8','direct'),('M9','quoted')]:
-                    self.assertAlmostEqual(evaluate(w,'COST ESTIMATE',cell),expected[key],places=6)
+                for cell,key in [('J8','material'),('O8','labor'),('O10','hours'),('P32','direct'),('B8','quoted')]:
+                    self.assertAlmostEqual(evaluate(w,'Estimate Summary',cell),expected[key],places=6)
                 w.close()
 
     def test_multiple_suppliers_union_component_match_and_pagination(self):

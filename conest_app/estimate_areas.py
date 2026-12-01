@@ -186,7 +186,7 @@ def excel(wb,line_parent_rows,area_names=None):
     from openpyxl.comments import Comment
     ws=wb.create_sheet('AREA ALLOCATIONS');overview=wb.create_sheet('AREA SUMMARY')
     ws.append(['Area / floor / room','Item','Category','Quantity (edit here)','Material','Hours','Labour','Quoted','Included / Optional'])
-    area_rows={};records=[];detail=wb['CONEST TAKE OFF']
+    area_rows={};records=[];detail=wb['Estimate Detail']
     for name in area_names or []:area_rows.setdefault(name.casefold(),(name,[]))
     for line,parent in line_parent_rows:
         entries=parts(line);start=ws.max_row+1;end=start+len(entries)-1
@@ -199,12 +199,12 @@ def excel(wb,line_parent_rows,area_names=None):
             records.append((name,line['category_key'],line['name_snapshot'],line['uom'],row,line.get('reference_name') or ''))
             # When all allocations are zero, retain fixed costs in the first area.
             weight=f'IF(SUM($D${start}:$D${end})=0,{1 if row==start else 0},D{row}/SUM($D${start}:$D${end}))'
-            for col,source in [(5,'G'),(6,'I'),(7,'J'),(8,'L')]:ws.cell(row,col,f"='CONEST TAKE OFF'!{source}{parent}*{weight}")
+            for col,source in [(5,'G'),(6,'I'),(7,'J'),(8,'L')]:ws.cell(row,col,f"='Estimate Detail'!{source}{parent}*{weight}")
             ws.cell(row,1).data_type='s'
-            ws.cell(row,2,f"='CONEST TAKE OFF'!B{parent}")
-            ws.cell(row,3,f"='CONEST TAKE OFF'!A{parent}")
-            ws.cell(row,9,f"=IF('CONEST TAKE OFF'!P{parent}=1,\"Included\",\"Optional\")")
-            if not allocated:ws.cell(row,4,f"='CONEST TAKE OFF'!D{parent}")
+            ws.cell(row,2,f"='Estimate Detail'!B{parent}")
+            ws.cell(row,3,f"='Estimate Detail'!A{parent}")
+            ws.cell(row,9,f"=IF('Estimate Detail'!P{parent}=1,\"Included\",\"Optional\")")
+            if not allocated:ws.cell(row,4,f"='Estimate Detail'!D{parent}")
             ws.cell(row,4).fill=PatternFill('solid',fgColor='FFF7E4')
     rule=DataValidation(type='decimal',operator='greaterThanOrEqual',formula1=0);rule.errorTitle='Invalid quantity';rule.error='Enter zero or a positive quantity.';rule.showErrorMessage=True;rule.errorStyle='stop';ws.add_data_validation(rule)
     if ws.max_row>1:rule.add(f'D2:D{ws.max_row}')

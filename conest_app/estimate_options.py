@@ -12,9 +12,14 @@ def display_title(value):
         return match.group(0)
     return clean_text(re.sub(r'\(([^()]*)\)',strip,text))
 
-def supply_component(category,components):
-    if category not in LIGHTING_CATEGORIES or not components:return None
-    return next((c for c in components if c.get('is_parent')),components[0])
+def primary_component(components):
+    if not components:
+        return None
+    return next((component for component in components if component.get('is_parent')), components[0])
+
+
+def supply_component(category, components):
+    return primary_component(components) if category in LIGHTING_CATEGORIES else None
 
 def annotate_catalog(item,components):
     item['display_name']=display_title(item['name'])

@@ -12,16 +12,20 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Protection, Si
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.page import PageMargins
 
+from .estimate_report import (SUMMARY, CATEGORIES, DETAIL, PALETTE, add_estimate_report,
+                              link, rate_ref)
+from .estimate_options import LIGHTING_CATEGORIES, primary_component
+from .estimate_sections import excluded_categories, section_key
 from .projects import calculate_project
 from .taxonomy import WORK_TYPES
 from .utils import safe_filename
 
 
-DARK_NAVY = "163E28"
-NAVY = "245B3C"
-TEAL = "267046"
-TEAL_DARK = "226341"
-TEAL_LIGHT = "EDF5EF"
+DARK_NAVY = PALETTE["ink"]
+NAVY = "234552"
+TEAL = PALETTE["teal"]
+TEAL_DARK = "126B70"
+TEAL_LIGHT = "E4F1F0"
 YELLOW = "EAF1F5"
 CREAM = "EFF5FC"
 GRAY_300 = "DEE7EC"
@@ -34,7 +38,7 @@ LINK_GREEN = "405D6D"
 
 def _currency_format(currency: str) -> str:
     symbol = "$" if currency.upper() in {"AUD", "USD", "CAD", "NZD"} else f'"{currency} "'
-    return f'{symbol}#,##0.00;[Red]({symbol}#,##0.00);{symbol}-'
+    return f'{symbol}#,##0.00;[Red]({symbol}#,##0.00);{symbol}0.00'
 
 
 def _set_widths(ws: Any, widths: dict[str, float]) -> None:
@@ -117,14 +121,11 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
     output.parent.mkdir(parents=True, exist_ok=True)
 
     wb = Workbook()
-    ws = wb.active
-    ws.title = "COST ESTIMATE"
-    overview = ws
-    detail = wb.create_sheet("CONEST TAKE OFF")
-    detail_ref = "'CONEST TAKE OFF'!"
-    settings_ref = "'COST ESTIMATE'!"
-    ws.sheet_view.showGridLines = False
-    ws.sheet_view.zoomScale = 80
+    summary = wb.active
+    summary.title = SUMMARY
+    categories = wb.create_sheet(CATEGORIES)
+    detail = wb.create_sheet(DETAIL)
+    optional_categories = excluded_categories(project.get('excluded_categories'))
     wb.calculation.fullCalcOnLoad = True
     wb.calculation.forceFullCalc = True
     wb.calculation.calcMode = "auto"
@@ -141,28 +142,19 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
     inclusion_flag_column = 16
     included_columns = {"G": "Q", "I": "R", "J": "S", "K": "T", "L": "U"}
 
-    # Retain the summary cell addresses used by existing linked workbooks.
-    # The six printable sheets provide the editable inputs and the bid detail.
-    for address, title in {'L5':'Material','L6':'Labour','L7':'Hours','L8':'Direct',
-                           'L9':'Included quoted total','J10':'OPTIONAL QUOTED COST'}.items():
-        overview[address] = title
-
     ws = detail
-    _merge_value(ws, "A1:N1", f'={settings_ref}B2&" — CONEST TAKE OFF"',
-                 fill=DARK_NAVY, color=WHITE, size=18, bold=True)
-    ws.row_dimensions[1].height = 44
-    _merge_value(ws, "A2:N2", "Blue-text cells are editable. Optional cost items keep their prices and are excluded from the estimate total. Set Cost treatment to 1 for Included or 0 for Optional cost.",
-                 color=GRAY_600, size=9)
-    jump = _merge_value(ws, "A3:N3", "← Bid summary", color=TEAL_DARK, size=9)
-    from .estimate_report import link
-    link(jump, "BID SUMMARY")
-    ws.row_dimensions[2].height = 30
-    ws.row_dimensions[3].height = 24
-    _section_title(ws, detail_title_row, "CONEST TAKE OFF", NAVY)
+    _merge_value(ws, "A1:P1", f"='{SUMMARY}'!B3", fill=DARK_NAVY, color=WHITE, size=19, bold=True)
+    ws.row_dimensions[1].height = 39
+    _merge_value(ws, "A2:P2", "Estimate detail  /  Blue values can be edited. Expand an estimate item to review its components.", color=GRAY_600, size=11)
+    link(_merge_value(ws, "A3:C3", "Estimate summary", color=TEAL_DARK, bold=True), SUMMARY)
+    link(_merge_value(ws, "D3:G3", "Category breakdown", color=TEAL_DARK, bold=True), CATEGORIES)
+    ws.row_dimensions[2].height = 25
+    ws.row_dimensions[3].height = 22
+    _section_title(ws, detail_title_row, "Items and components", NAVY)
     headers = [
-        "Scope / Category", "Item / component", "Size / specification", "Qty / per item", "Total Qty",
-        "Material / unit\nSupply · installation", "Material total", "Hours / fixed price" if has_fixed_labor else "Hours / unit", "Total hours", "Labour total", "Direct cost",
-        "Quoted total", "Quoted / unit", "Notes",
+        "Category", "Item / component", "Size / specification", "Qty / per item", "Total Qty",
+        "Material / unit", "Material total", "Hours / fixed price" if has_fixed_labor else "Hours / unit", "Total hours", "Labour total", "Direct cost",
+        "Quoted price", "Quoted / unit", "Notes",
     ]
     for column, label in enumerate(headers, 1):
         cell = ws.cell(detail_header_row, column, label)
@@ -181,7 +173,7 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
         parent_row = current_row
         parent_rows.append(parent_row)
         line_parent_rows.append((line, parent_row))
-        scope = line.get("category_key") or line.get("category_snapshot") or "Other"
+        scope = section_key(line.get("category_key") or line.get("category_snapshot"))
         components = list(line.get("components") or []) or [{
             "item_no": "", "description": line.get("name_snapshot") or "Manual item", "quantity_per_unit": 1.0,
             "uom": line.get("uom") or "EA", "unit_material": 0.0, "material_factor": 1.0,
@@ -213,7 +205,7 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
             ws.cell(parent_row, column).fill = PatternFill("solid", fgColor=CREAM)
             ws.cell(parent_row, column).font = Font(name="Aptos", size=10, bold=True, color=INPUT_BLUE)
             ws.cell(parent_row, column).protection = Protection(locked=False)
-        ws.cell(parent_row, 1).comment = Comment("Editable scope/category for the whole assembly. The bid summary regroups automatically, including newly typed categories.", "User")
+        ws.cell(parent_row, 1).comment = Comment("Editable scope/category for the whole assembly. The category breakdown regroups automatically, including newly typed categories.", "User")
 
         ws.cell(parent_row, 2).comment = Comment("Editable item name. A project-only lighting reference appears on the next line in this same cell; it is not a catalogue item.", "User")
         ws.cell(parent_row, 4).comment = Comment("Editable take-off quantity. All component rows below scale from this cell.", "User")
@@ -221,15 +213,16 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
             sum(max(1, len(textwrap.wrap(part, width=width))) for part in str(values.get(column, "")).split("\n"))
             for column, width in ((1, 25), (2, 47), (3, 20), (14, 26))) + 12)
 
-        material_ref = '0' if line.get('exclude_material_markup') else f'{settings_ref}$C$5'
-        hours_ref = '0' if line.get('exclude_hours_markup') else f'{settings_ref}$F$7'
-        final_ref = '0' if line.get('exclude_final_markup') else f'{settings_ref}$C$6'
+        material_ref = '0' if line.get('exclude_material_markup') else rate_ref("material_markup")
+        hours_ref = '0' if line.get('exclude_hours_markup') else rate_ref("labor_hours_markup")
+        final_ref = '0' if line.get('exclude_final_markup') else rate_ref("overhead_markup")
         excluded = [label for key,label in [('exclude_material_markup','Material'),('exclude_hours_markup','Labour hours'),('exclude_final_markup','Final')] if line.get(key)]
         if excluded:
             ws.cell(parent_row,14, str(values[14] or '') + ' · Excluded mark-ups: ' + ', '.join(excluded))
-        # Workbook-only supplier, plant and subcontract inputs share the project's
-        # material mark-up initially. The top sheet can set each rate independently.
-        class_rates = ['0' if line.get('exclude_material_markup') else f"'TOP SHEET'!$C${n}" for n in (10, 12, 13)]
+        # A copied supply fitting retains its own price; fitting allowances are
+        # applied only for the two lighting categories, just as in the estimator.
+        primary_supply = primary_component(components)
+        candidate_rows = []
         for offset, component in enumerate(components):
             row = detail_start + offset
             description = component.get("description") or ""
@@ -255,13 +248,13 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
                 cell = ws[f'{col}{row}']
                 cell.value = component.get(key) or ''
                 cell.data_type = 's'
-            for col, extended, rate in zip(('AB','AC','AD'), ('AE','AF','AG'), class_rates):
-                ws[f'{col}{row}'] = 0
-                ws[f'{extended}{row}'] = f'=E{row}*{col}{row}*X{row}*(1+{rate})'
-            ws.cell(row, 7, f"=E{row}*F{row}*X{row}*(1+{material_ref})+AE{row}+AF{row}+AG{row}")
+            if component is primary_supply or component.get('is_supply_copy'):
+                ws[f'AF{row}'] = 1
+                candidate_rows.append(row)
+            ws.cell(row, 7, f"=E{row}*F{row}*X{row}*(1+{material_ref})")
             ws.cell(row, 8, max(0.0, float(component.get("unit_hours") or 0.0)))
             ws.cell(row, 9, f"=E{row}*H{row}*Y{row}*(1+{hours_ref})")
-            ws.cell(row, 10, f"=I{row}*{settings_ref}$F$5")
+            ws.cell(row, 10, f"=I{row}*{rate_ref('labor_rate')}")
             if component.get("labor_pricing") == "fixed":
                 ws.cell(row, 8, float(component.get("unit_labor_price") or 0))
                 ws.cell(row, 9, "=0")
@@ -272,15 +265,11 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
                 if component.get('labor_pricing')=='fixed':ws.cell(row,10,f'={labor_base}*H{row}*Y{row}')
                 else:
                     ws.cell(row,9,f'={labor_base}*H{row}*Y{row}*(1+{hours_ref})')
-            # Retain the pre-mark-up basis for the rate/amount schedule.
-            for raw, unit in [('AL','AB'), ('AM','F'), ('AN','AC'), ('AO','AD')]:
-                ws[f'{raw}{row}'] = f'=E{row}*{unit}{row}*X{row}'
-            ws[f'AP{row}'] = f'=I{row}/(1+{hours_ref})'
             ws.cell(row, 11, f"=G{row}+J{row}")
             ws[f'V{row}'] = f'=K{row}*(1+{final_ref})'
-            ws.cell(row, 12, f"=V{row}*(1+'TOP SHEET'!$B$29)")
+            ws.cell(row, 12, f"=V{row}*(1+{rate_ref('dc_factor')})")
             ws.cell(row, 14, " · ".join(filter(None, [
-                "Fixed labour price; hours not provided" if component.get("labor_pricing") == "fixed" else "",
+                "Fixed labour price · no hours recorded" if component.get("labor_pricing") == "fixed" else "",
                 "Fixed total quantity" if component.get("fixed_quantity") else "",
                 component.get("notes"),
             ])))
@@ -292,7 +281,7 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
                 cell.border = _row_border()
                 cell.alignment = Alignment(vertical="center", wrap_text=True, indent=1)
             ws.cell(row, 2).font = Font(name="Aptos", size=9.5, bold=False, color=LINK_GREEN)
-            for column in (4, 6, 8, 24, 25, 28, 29, 30):
+            for column in (4, 6, 8, 24, 25):
                 ws.cell(row, column).fill = PatternFill("solid", fgColor=CREAM)
                 ws.cell(row, column).font = Font(name="Aptos", size=9.5, color=INPUT_BLUE)
                 ws.cell(row, column).protection = Protection(locked=False)
@@ -303,14 +292,25 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
                 len(textwrap.wrap(description, width=46)),
                 len(textwrap.wrap(size, width=20)),
                 len(textwrap.wrap(str(ws.cell(row, 14).value or ""), width=28))) + 10)
-        for col in ('V', 'AE', 'AF', 'AG', 'AL', 'AM', 'AN', 'AO', 'AP'):
-            ws[f'{col}{parent_row}'] = f'=SUM({col}{detail_start}:{col}{detail_end})'
-        for col, src in [('W','V'), ('AH','AE'), ('AI','AF'), ('AJ','AG'), ('AQ','AL'),('AR','AM'),('AS','AN'),('AT','AO'),('AU','AP')]:
-            ws[f'{col}{parent_row}'] = f'={src}{parent_row}*P{parent_row}'
+        # Choose the material basis from actual line data. Labour is always
+        # priced independently, including fixed-price labour components.
+        is_lighting = 'OR(' + ','.join(f'EXACT(A{parent_row},"{name}")' for name in LIGHTING_CATEGORIES) + ')'
+        supply = (f'G{candidate_rows[0]}' if len(candidate_rows)==1 else
+                  f'SUMIF(AF{detail_start}:AF{detail_end},1,G{detail_start}:G{detail_end})')
+        ws[f'AB{parent_row}'] = f'=IF({is_lighting},{supply},IF(O{parent_row}="Supply only",G{parent_row},0))'
+        ws[f'AC{parent_row}'] = f'=G{parent_row}-AB{parent_row}'
+        ws[f'AD{parent_row}'] = f'=AB{parent_row}*P{parent_row}'
+        ws[f'AE{parent_row}'] = f'=AC{parent_row}*P{parent_row}'
+        ws[f'V{parent_row}'] = f'=SUM(V{detail_start}:V{detail_end})'
+        ws[f'W{parent_row}'] = f'=V{parent_row}*P{parent_row}'
+        ws[f'AL{parent_row}'] = f'=1-P{parent_row}'
+        for source, target in zip(included_columns, ('AG','AH','AI','AJ','AK')):
+            ws[f'{target}{parent_row}'] = f'={source}{parent_row}*AL{parent_row}'
         current_row = detail_end + 1
 
     for line, parent_row in line_parent_rows:
-        flag=ws.cell(parent_row,inclusion_flag_column,int(line.get('included_in_total',True)))
+        category = section_key(line.get('category_key') or line.get('category_snapshot'))
+        flag=ws.cell(parent_row,inclusion_flag_column,int(line.get('included_in_total',category not in optional_categories)))
         flag.number_format='[=1]"Included";[=0]"Optional cost";General'
         flag.fill=PatternFill('solid',fgColor=CREAM)
         flag.font=Font(name='Aptos',bold=True,color=INPUT_BLUE)
@@ -326,8 +326,7 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
     ws.merge_cells(start_row=total_row, start_column=1, end_row=total_row, end_column=5)
     ws.cell(total_row, 1, "INCLUDED ESTIMATE TOTAL")
     first = detail_header_row + 1
-    for target, source in {**included_columns, 'V':'W', 'AE':'AH', 'AF':'AI', 'AG':'AJ',
-                           'AL':'AQ','AM':'AR','AN':'AS','AO':'AT','AP':'AU'}.items():
+    for target, source in {**included_columns, 'V':'W', 'AB':'AD', 'AC':'AE', 'AL':'AL'}.items():
         ws[f'{target}{total_row}'] = f'=SUM({source}{first}:{source}{total_row-1})' if parent_rows else '=0'
     for column in range(1, 15):
         cell = ws.cell(total_row, column)
@@ -337,13 +336,10 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
         cell.alignment = Alignment(vertical="center")
     ws.row_dimensions[total_row].height = 30
     optional_total_row = total_row + 1
-    _merge_value(ws, f"A{optional_total_row}:E{optional_total_row}", "OPTIONAL COST TOTAL (excluded)",
+    _merge_value(ws, f"A{optional_total_row}:E{optional_total_row}", f'=IF(AL{total_row}>0,"OPTIONAL COST TOTAL (excluded)","")',
                  fill=CREAM, bold=True, border=border)
-    for source in ("G", "I", "J", "K", "L"):
-        # Parent rows already contain every component once, with the same line
-        # mark-ups as the included estimate. Subtract its included roll-up so
-        # editing an item's cost treatment updates both totals immediately.
-        ws[f'{source}{optional_total_row}'] = (f'=SUM({source}{first}:{source}{total_row-1})/2-{source}{total_row}' if parent_rows else '=0')
+    for target, source in zip(included_columns, ('AG','AH','AI','AJ','AK')):
+        ws[f'{target}{optional_total_row}'] = f'=SUM({source}{first}:{source}{total_row-1})' if parent_rows else '=0'
     for column in range(1, 17):
         cell = ws.cell(optional_total_row, column)
         cell.fill = PatternFill("solid", fgColor=CREAM)
@@ -351,14 +347,6 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
         cell.border = border
         cell.alignment = Alignment(vertical="center", wrap_text=True)
     ws.row_dimensions[optional_total_row].height = 32
-
-    overview["M5"] = f"={detail_ref}G{total_row}"
-    overview["M6"] = f"={detail_ref}J{total_row}"
-    overview["M7"] = f"={detail_ref}I{total_row}"
-    overview["M8"] = f"={detail_ref}K{total_row}"
-    overview["M9"] = f"={detail_ref}L{total_row}"
-    for address, number_format in (("M5", money), ("M6", money), ("M7", hours), ("M8", money), ("M9", money)):
-        overview[address].number_format = number_format
 
     for row in range(detail_header_row + 1, optional_total_row + 1):
         for column in (4, 5):
@@ -370,6 +358,10 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
         for column in range(4, 14):
             ws.cell(row, column).alignment = Alignment(horizontal="right", vertical="center", wrap_text=True, indent=1)
 
+    for column in ("G", "I", "J", "K", "L"):
+        cell = ws[f"{column}{optional_total_row}"]
+        cell.number_format = cell.number_format.rsplit(";", 1)[0] + ';""'
+
     def unit_format(unit: str) -> str:
         return '0.00" ' + unit.replace('\\', '\\\\').replace('"', '\\"') + '"'
 
@@ -380,53 +372,6 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
             ws.cell(parent_row + offset, 5).number_format = unit_format(component.get("uom") or "EA")
             if component.get("labor_pricing") == "fixed":
                 ws.cell(parent_row + offset, 8).number_format = money
-
-    # Scalar helper formulas keep category grouping compatible with older Excel
-    # too. One hidden row per parent prevents child costs being counted twice.
-    helper_first_row = optional_total_row + 2
-    helper_last_row = helper_first_row + len(parent_rows)*2 - 1
-    for index,(line,parent_row) in enumerate(line_parent_rows):
-        components=line.get('components') or []
-        final_ref='0' if line.get('exclude_final_markup') else f'{settings_ref}$C$6'
-        supply_offset=next((i for i,c in enumerate(components) if c.get('is_supply_allowance') and not c.get('is_supply_copy')),
-                           next((i for i,c in enumerate(components) if c.get('is_parent')), 0))
-        supply_row=parent_row+1+supply_offset
-        supply_rows=[parent_row+1+i for i,c in enumerate(components) if i==supply_offset or c.get('is_supply_copy')]
-        supply_rows = supply_rows or [supply_row]
-        def supply_value(col):
-            if len(supply_rows) == 1:
-                return f'{col}{supply_rows[0]}'
-            end=parent_row+len(components)
-            return f'SUMIF(AV{parent_row+1}:AV{end},1,{col}{parent_row+1}:{col}{end})'
-        for r in supply_rows:
-            ws[f'AV{r}'] = 1
-        supply_formula = supply_value('G')
-        lighting=f'OR(A{parent_row}="Lighting",A{parent_row}="Emergency & Exit Lighting")'
-        # Parent material rates are shown as two linked values in the same column.
-        # Component F cells remain numeric inputs, preserving the connected workbook.
-        supply_unit=f'IF(D{parent_row}=0,0,IF({lighting},({supply_formula})/D{parent_row},0))'
-        install_unit=f'IF(D{parent_row}=0,0,(G{parent_row}-IF({lighting},{supply_formula},0))/D{parent_row})'
-        ws.cell(parent_row,6,f'="Supply "&TEXT({supply_unit},"#,##0.00")&CHAR(10)&"Install "&TEXT({install_unit},"#,##0.00")')
-        ws.cell(parent_row,6).comment=Comment('Supply = lighting fitting material per estimate unit. Install = remaining installation materials per unit. Both include material mark-up; labour is separate. Edit component material prices below.','TEC Flow')
-        for part in range(2):
-            row=helper_first_row+index*2+part
-            if part==0:
-                ws.cell(row,1,f'=IF({lighting},A{parent_row}&" / Supply cost",IF(A{parent_row}="","(Unassigned)",A{parent_row}))')
-                formulas={3:f'IF({lighting},{supply_formula},G{parent_row})',4:f'IF({lighting},0,I{parent_row})',
-                    5:f'IF({lighting},0,J{parent_row})',6:f"IF({lighting},({supply_formula})*(1+{final_ref})*(1+'TOP SHEET'!$B$29),L{parent_row})",7:f'IF({lighting},0,1)'}
-            else:
-                ws.cell(row,1,f'=IF({lighting},A{parent_row}&" / Installation cost","")')
-                formulas={3:f'IF({lighting},G{parent_row}-C{row-1},0)',4:f'IF({lighting},I{parent_row},0)',
-                    5:f'IF({lighting},J{parent_row},0)',6:f'IF({lighting},L{parent_row}-F{row-1},0)',7:f'IF({lighting},1,0)'}
-            for col, raw in [(8, 'AE'), (9, 'AF'), (10, 'AG')]:
-                above = 'HIJ'[col-8] + str(row-1)
-                formulas[col] = (f'IF({lighting},{supply_value(raw)},{raw}{parent_row})' if part == 0
-                                 else f'IF({lighting},{raw}{parent_row}-{above},0)')
-            excluded_condition=f'P{parent_row}=0' if part==0 else f'AND(P{parent_row}=0,{lighting})'
-            ws.cell(row,1,ws.cell(row,1).value+f'&IF({excluded_condition}," [Optional cost]","")')
-            ws.cell(row,2,'=1' if row==helper_first_row else f'=IF(A{row}="",0,IF(SUMPRODUCT(--($A${helper_first_row}:A{row}=A{row}))=1,MAX($B${helper_first_row}:B{row-1})+1,0))')
-            for col,formula in formulas.items():ws.cell(row,col,'='+formula)
-            ws.row_dimensions[row].hidden=True
 
     def nonnegative_validation(sheet: Any) -> DataValidation:
         rule = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1=0, allow_blank=False)
@@ -440,7 +385,7 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
     for line, parent_row in line_parent_rows:
         detail_validation.add(detail.cell(parent_row, 4))
         for offset in range(1, max(1, len(line.get("components", []))) + 1):
-            for column in (4, 6, 8, 24, 25, 28, 29, 30):
+            for column in (4, 6, 8, 24, 25):
                 detail_validation.add(detail.cell(parent_row + offset, column))
 
     _set_widths(detail, {
@@ -465,7 +410,6 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
     detail.column_dimensions["C"].width = 21
     detail.freeze_panes = f"A{detail_header_row + 1}"
     detail.print_title_rows = f"${detail_header_row}:${detail_header_row}"
-    detail.print_area = f"A1:N{total_row}"
     detail.sheet_properties.tabColor = TEAL
 
     # Work classification is editable on parent rows and formula-linked to the summary.
@@ -490,29 +434,29 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
     rule.errorTitle='Choose a work type';rule.error='Use a work type from the list.';rule.showErrorMessage=True
     detail.add_data_validation(rule)
     for _,parent in line_parent_rows:rule.add(detail.cell(parent,15))
+    for col in (15, 16):
+        detail.cell(detail_header_row, col)._style = detail.cell(detail_header_row, 14)._style
     detail.print_area=f'A1:P{optional_total_row}'
-    overview["M10"] = f"={detail_ref}L{optional_total_row}"
-    overview["M10"].number_format = money
     from .estimate_areas import excel
-    if project.get('breakdown_enabled'):
+    if project.get('breakdown_enabled') and (data.get('area_names') or any(
+            line.get('area_allocations') not in (None,'','[]',[]) for line,_ in line_parent_rows)):
         excel(wb,line_parent_rows,data.get('area_names',[]))
 
-    for name in ('V', 'W', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AL', 'AM', 'AN', 'AO', 'AP', 'AQ', 'AR', 'AS', 'AT', 'AU', 'AV'):
+    for name in ('V','W','AD','AE','AF','AG','AH','AI','AJ','AK','AL'):
         detail.column_dimensions[name].hidden = True
-    for col, title, width in [('X','Material factor',14),('Y','Labour factor',14),('Z','Item code',17),
-                              ('AA','Unit',9),('AB','Quote / unit',16),('AC','Access hire / unit',16),
-                              ('AD','Subcontract / unit',17)]:
+    for col,title,width in [('X','Material factor',14),('Y','Labour factor',14),
+                            ('Z','Item code',17),('AA','Unit',9),
+                            ('AB','Supply materials',19),('AC','Installation materials',21)]:
         cell = detail[f'{col}{detail_header_row}']
         cell.value = title
         cell._style = detail['F5']._style
         detail.column_dimensions[col].width = width
-    detail['F5'] = 'Material / unit'
-    for line, parent in line_parent_rows:
-        for offset in range(1, max(1, len(line.get('components', []))) + 1):
-            for col in ('AB','AC','AD'):
-                detail[f'{col}{parent+offset}'].number_format = money
-    from .estimate_report import add_tender_report
-    add_tender_report(wb, data, line_parent_rows, total_row, helper_first_row, helper_last_row, money)
+    if not any(c.get('item_no') for line in lines for c in line.get('components',[])):
+        detail.column_dimensions['Z'].hidden = True
+    for row in [parent for _,parent in line_parent_rows] + [total_row]:
+        for col in ('AB','AC'):
+            detail[f'{col}{row}'].number_format = money
+    add_estimate_report(summary, categories, data, line_parent_rows, total_row, money)
     wb.save(output)
     return output
 

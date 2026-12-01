@@ -489,6 +489,8 @@ def _calculate_rows(project, line_rows, component_rows, include_components=True)
             qty=line.get('supply_quantity_override')
             line['supply_quantity']=(1 if supply.get('fixed_quantity') else line_qty)*float(supply['quantity_per_unit']) if qty is None else float(qty)
             line['pricing_work_type']='supply_install' if (line['supply_unit_cost'] or supply['unit_hours'] or supply['unit_labor_price'] or any(c['is_supply_copy'] and (c['unit_material'] or c['unit_hours'] or c['unit_labor_price']) for c in component_rows)) else 'installation_only'
+        if not supply and line.get('work_type_snapshot') == 'supply_only':
+            supply_material = line_material
         line['unit_supply_material']=supply_material/line_qty if line_qty else 0.0
         line['unit_installation_material']=(line_material-supply_material)/line_qty if line_qty else 0.0
         line['supply_material']=supply_material

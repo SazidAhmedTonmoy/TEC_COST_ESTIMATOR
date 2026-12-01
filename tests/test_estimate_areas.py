@@ -31,7 +31,7 @@ class AreaTests(unittest.TestCase):
             raw=project_json.export_json(conn,pid,self.data['owner']);self.assertIn('area_allocations',raw['lines'][0])
             result=project_json.import_json(conn,raw,self.data['owner'])
             path=export_project(conn,pid,Path(self.tmp.name)/'areas.xlsx')
-        wb=load_workbook(path);ws=wb['AREA ALLOCATIONS'];detail=wb['CONEST TAKE OFF']
+        wb=load_workbook(path);ws=wb['AREA ALLOCATIONS'];detail=wb['Estimate Detail']
         self.assertEqual(ws['A2'].value,'Level 1');self.assertEqual(ws['D2'].value,3)
         self.assertTrue(any(isinstance(c.value,str) and "SUM('AREA ALLOCATIONS'!" in c.value for row in detail for c in row))
         self.assertIn('SUMPRODUCT',wb['AREA SUMMARY']['E2'].value)

@@ -199,13 +199,14 @@ class EstimateSectionTests(unittest.TestCase):
             self.assertEqual(self.toggle(conn, 'Power', included=True, pid=pid)['totals'], before['totals'])
         book = load_workbook(path)
         try:
-            detail = book['CONEST TAKE OFF']
+            detail = book['Estimate Detail']
             rows = [row for row in range(1,detail.max_row+1) if detail.cell(row,1).value=='Cable Tray']
             self.assertEqual(len(rows), 4)
             self.assertTrue(all(detail.cell(row,16).value==0 for row in rows))
             for parent in rows:
-                self.assertTrue(any(isinstance(cell.value,str) and f'IF(P{parent}=0," [Optional cost]","")' in cell.value
-                                    for row in detail for cell in row[:1]))
+                self.assertEqual(detail[f'AL{parent}'].value,f'=1-P{parent}')
+                self.assertEqual(detail[f'AK{parent}'].value,f'=L{parent}*AL{parent}')
+            self.assertIn('Optional price',book['Category Breakdown']['H7'].value)
         finally:
             book.close()
 
@@ -293,11 +294,11 @@ class EstimateSectionTests(unittest.TestCase):
             after=self.toggle(conn)
             path=export_project(conn,pid,Path(self.tmp.name)/'sections.xlsx')
         book=load_workbook(path)
-        detail=book['CONEST TAKE OFF']
+        detail=book['Estimate Detail']
         parent=next(row for row in range(1,detail.max_row+1) if detail.cell(row,1).value=='Lighting')
         self.assertEqual(detail.cell(parent,16).value,0)
         self.assertEqual(detail['P5'].value,'Cost treatment')
-        self.assertIn('[Optional cost]',str(next(cell.value for row in detail for cell in row[:1] if isinstance(cell.value,str) and '[Optional cost]' in cell.value)))
+        self.assertEqual(detail[f'AK{parent}'].value,f'=L{parent}*AL{parent}')
 
         def evaluate(sheet,cell):
             raw=book[sheet][cell].value
@@ -313,11 +314,11 @@ class EstimateSectionTests(unittest.TestCase):
             tree=ast.parse(expr,mode='eval')
             self.assertTrue(all(isinstance(node,(ast.Expression,ast.Constant,ast.BinOp,ast.UnaryOp,ast.Add,ast.Sub,ast.Mult,ast.Div,ast.USub,ast.UAdd)) for node in ast.walk(tree)))
             return eval(compile(tree,'formula','eval'),{'__builtins__':{}})
-        for cell,key in [('M5','material'),('M6','labor'),('M7','hours'),('M8','direct'),('M9','quoted')]:
-            self.assertAlmostEqual(evaluate('COST ESTIMATE',cell),after['totals'][key])
-        self.assertAlmostEqual(evaluate('CONEST TAKE OFF',f'L{parent}'),before['lines'][0]['quoted_total'])
+        for cell,key in [('J8','material'),('O8','labor'),('O10','hours'),('P32','direct'),('B8','quoted')]:
+            self.assertAlmostEqual(evaluate('Estimate Summary',cell),after['totals'][key])
+        self.assertAlmostEqual(evaluate('Estimate Detail',f'L{parent}'),before['lines'][0]['quoted_total'])
         detail.cell(parent,16,1)
-        self.assertAlmostEqual(evaluate('COST ESTIMATE','M9'),before['totals']['quoted'])
+        self.assertAlmostEqual(evaluate('Estimate Summary','B8'),before['totals']['quoted'])
         book.close()
 
 

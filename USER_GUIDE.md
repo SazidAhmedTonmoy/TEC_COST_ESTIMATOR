@@ -2,7 +2,7 @@
 
 **Electrical Estimating & Tender Management Platform** · **From Opportunity to Award**
 
-Version 3.8.19 · Estimator and Tenders
+Version 3.8.20 · Estimator and Tenders
 
 Open **? Help** inside the website to search these instructions.
 
@@ -150,9 +150,9 @@ Open **? Help** inside the website to search these instructions.
 ### Export Excel and share an estimate
 
 1. Review included and optional totals, references, remarks and active Breakdown allocations.
-2. Choose **Export Excel**. The **Top Sheet** shows the D&C allowance and tender totals before and after GST. Leave tender rounding at zero for cents, or enter 10 to round to the nearest $10.
-3. Open **Bid Summary** and click a phase to go to **ConEst Take Off**. Edit blue unit prices, component factors or takeoff quantities to recalculate the workbook. For an item distributed across areas, change the quantities on **Area Allocations**.
-4. Enter supervision hours or a share of direct hours on **Indirect Labour**. On **Post Tender Addition**, choose **Yes** beside an agreed amount to include it in the tender. **Quote Specific Note** carries the project scope and remarks.
+2. Choose **Export Excel**. **Estimate Summary** opens with the included estimate, material cost, labour cost and hours. Optional pricing appears separately when the estimate contains optional items.
+3. Read **Quoted value by category** to see which scopes account for the estimate. **Direct cost by type** shows supply materials, installation materials and labour before final mark-up and D&C. Supply includes fitting allowances and supply-only items. Installation materials covers the remaining material cost. Labour includes hourly and fixed-price work. When there are more than eight priced categories, the chart groups the balance after the largest seven. The table lists every category.
+4. Open **Category Breakdown** for every category and its optional pricing. Select a category to open its first item in **Estimate Detail**. Edit blue rates on the summary or quantities and unit prices in detail to recalculate the workbook. When Breakdown is active and areas have been recorded, edit allocated quantities on **Area Allocations**.
 5. Choose **Export project JSON** to transfer costing settings, including D&C, to another estimate. Edits made in Excel stay in that workbook.
 6. Use Share to generate a read-only project view according to its sharing settings.
 

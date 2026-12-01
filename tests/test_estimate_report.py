@@ -1,0 +1,104 @@
+"""The Excel report uses the same included categories and cost types as the estimator."""
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from openpyxl import load_workbook
+
+from conest_app import projects
+from conest_app.database import connect, initialize
+from conest_app.estimate_report import DETAIL, SUMMARY
+from conest_app.exporter import export_estimate
+from support_estimate_data import seed
+
+
+class EstimateReportTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        env = patch.dict(os.environ, {
+            'CONEST_DB_PATH': str(self.root / 'estimate.db'),
+            'CONEST_LIGHT_PRICES_DB': str(self.root / 'lights.db'),
+        })
+        env.start()
+        self.addCleanup(env.stop)
+        initialize()
+        with connect() as conn:
+            self.records = seed(conn)
+        self.pid = self.records['project_id']
+
+    def workbook(self, estimate):
+        path = export_estimate(estimate, self.root / 'estimate.xlsx')
+        book = load_workbook(path)
+        self.addCleanup(book.close)
+        return book
+
+    def cached_points(self, chart):
+        series = chart.series[0]
+        names = {point.idx: point.v for point in series.cat.strRef.strCache.pt}
+        return [(names.get(point.idx, ''), point.v) for point in series.val.numRef.numCache.pt]
+
+    def test_category_and_cost_charts_reconcile_with_estimator(self):
+        with connect() as conn:
+            conn.execute("UPDATE project_lines SET category_snapshot='Power', work_type_snapshot='supply_only' WHERE id=?",
+                         (self.records['second_line_id'],))
+            estimate = projects.update_project(conn, self.pid, {'dc_factor': .04})
+        chart, mix = self.workbook(estimate)[SUMMARY]._charts
+        categories = {r['category']: r['quoted'] for r in estimate['scope_summary']}
+        points = self.cached_points(chart)
+        self.assertEqual([name for name, _ in points], sorted(categories, key=categories.get, reverse=True))
+        for name, price in points:
+            self.assertAlmostEqual(price, categories[name])
+        self.assertAlmostEqual(sum(value for _, value in points), estimate['totals']['quoted'])
+
+        lighting, power = estimate['lines']
+        supply = sum(c['total_material'] for c in lighting['components'] if c['is_supply_allowance'])
+        self.assertGreater(power['total_material'], 0)
+        self.assertAlmostEqual(power['supply_material'], power['total_material'])
+        cost_types = dict(self.cached_points(mix))
+        self.assertAlmostEqual(cost_types['Supply materials'], supply + power['total_material'])
+        self.assertAlmostEqual(cost_types['Installation materials'], lighting['total_material'] - supply)
+        self.assertAlmostEqual(cost_types['Labour'], estimate['totals']['labor'])
+        self.assertAlmostEqual(sum(cost_types.values()), estimate['totals']['direct'])
+
+        # Historical snapshots can lack the derived flag while retaining the project setting.
+        estimate['project']['excluded_categories'] = '["Power"]'
+        for line in estimate['lines']:
+            line.pop('included_in_total')
+        book = self.workbook(estimate)
+        category_chart, _ = book[SUMMARY]._charts
+        only_category, = self.cached_points(category_chart)
+        self.assertEqual(only_category[0], 'Lighting')
+        self.assertAlmostEqual(only_category[1], lighting['quoted_total'])
+        flags = {row[0].value: row[15].value for row in book[DETAIL].iter_rows(min_row=6)
+                 if row[15].value in (0, 1)}
+        self.assertEqual(flags, {'Lighting': 1, 'Power': 0})
+
+    def test_only_recorded_cost_types_are_labelled(self):
+        with connect() as conn:
+            conn.execute("UPDATE project_lines SET supply_unit_cost_override=NULL WHERE project_id=?", (self.pid,))
+            conn.execute("UPDATE project_line_components SET unit_material=0 WHERE project_line_id IN "
+                         "(SELECT id FROM project_lines WHERE project_id=?)", (self.pid,))
+            estimate = projects.calculate_project(conn, self.pid)
+        summary = self.workbook(estimate)[SUMMARY]
+        _, mix = summary._charts
+        labels = [label for label, _ in self.cached_points(mix) if label]
+        self.assertEqual(labels, ['Labour'])
+        self.assertAlmostEqual(dict(self.cached_points(mix))['Labour'], estimate['totals']['labor'])
+
+    def test_empty_and_optional_only_estimates_have_no_invented_chart_values(self):
+        with connect() as conn:
+            only_optional = projects.calculate_project(conn, self.pid)
+            only_optional['project']['excluded_categories'] = '["Lighting"]'
+            for line in only_optional['lines']:
+                line['included_in_total'] = False
+            empty = projects.create_project(conn, {'name': 'Unpriced'})
+        for estimate in (empty, only_optional):
+            with self.subTest(name=estimate['project']['name']):
+                summary = self.workbook(estimate)[SUMMARY]
+                self.assertEqual(summary._charts, [])
+                self.assertIn('No included costs to chart.', summary['B11'].value)
+                self.assertTrue(summary['E10'].value.startswith("='Estimate Detail'!"))
