@@ -27,6 +27,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  brand.before(wrap);
  wrap.append(brand,tabs);
  if(inTenders){document.documentElement.dataset.workspace='tenders';brand.href='/tenders/';brand.removeAttribute('data-view');
+ document.querySelectorAll('.profile-back, .account-name-link').forEach(link=>{link.href='/tenders/profile';});
  const nav=document.querySelector('#main-navigation');nav.querySelectorAll('.nav-button').forEach(a=>a.remove());
  const pages=[['dashboard','Dashboard','⌂'],['opportunities','Opportunities','▣'],['open-awarded','Open-Awarded','☆'],['chase-up','Project Chase-up','☷'],['calendar','Tender Calendar','▤'],['projects','Projects','▦'],['builders','Builders','♙'],['reminders','Reminders','◷']];
  for(const [path,label,icon] of pages.reverse()){const a=document.createElement('a');a.className='nav-button';a.href='/tenders/'+path;a.innerHTML=`<span>${icon}</span> ${label}`;nav.prepend(a);}

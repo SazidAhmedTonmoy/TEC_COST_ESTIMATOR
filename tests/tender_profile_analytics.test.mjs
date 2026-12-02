@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const tender=readFileSync('tenders_frontend/src/components/tender-app.tsx','utf8');
 const profile=readFileSync('tenders_frontend/src/components/tender-profile.tsx','utf8');
-const css=readFileSync('tenders_frontend/src/tender-profile.css','utf8');
+const layout=readFileSync('assets/workspace-layout.css','utf8');
+const estimator=readFileSync('assets/index.html','utf8');
+const tenderEntry=readFileSync('tenders_frontend/src/main.tsx','utf8');
+const workspaceSwitch=readFileSync('assets/workspace_switch.js','utf8');
 const opportunities=readFileSync('tenders_frontend/src/components/opportunities.tsx','utf8');
 const analytics=readFileSync('conest_app/opportunity_analytics.py','utf8');
 
@@ -16,7 +19,19 @@ test('Tender Profile stays within the Tender workspace and preserves Opportuniti
   ['Dashboard','Opportunities','Open-Awarded','Project Chase-up','Tender Calendar','Projects','Builders','Reminders']);
  assert.doesNotMatch(tender,/href="\/\?workspace=tenders#\/profile"/);
  assert.match(tender,/className="workspace-tab is-active" href="\/tenders\/"/);
- assert.match(css,/#f4cf38/);
+ assert.match(profile,/href="\/\?workspace=tenders#\/users"/);
+ assert.match(profile,/href="\/\?workspace=tenders#\/settings"/);
+ assert.match(workspaceSwitch,/link.href='\/tenders\/profile'/);
+});
+
+test('both profiles use the shared responsive layout and the account identity opens the profile',()=>{
+ assert.match(estimator,/href="\/assets\/workspace-layout\.css[?"]/);
+ assert.match(tenderEntry,/import '..\/..\/assets\/workspace-layout\.css'/);
+ assert.match(layout,/\[data-workspace="tenders"\][^{]*\{[^}]*--flow-accent: #f4cf38/);
+ assert.match(layout,/@container \(max-width: 37rem\)/);
+ assert.match(estimator,/<a class="account-person account-name-link" href="#\/profile"[^>]*><span id="account-avatar"/);
+ assert.match(tender,/aria-label="My Profile" className="account-person"/);
+ assert.doesNotMatch(estimator+tender,/class(?:Name)?="profile-shortcut"/);
 });
 
 test('Tender-native profile saves against the same account endpoint and rotates CSRF correctly',()=>{

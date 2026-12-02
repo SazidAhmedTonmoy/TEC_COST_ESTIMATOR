@@ -1,0 +1,358 @@
+/* Shared shell and account views for Estimator, Tenders and their administration screens. */
+html[data-shell] {
+  --flow-page: #f4f7f9;
+  --flow-surface: #fff;
+  --flow-field: #f7fafb;
+  --flow-text: #172d39;
+  --flow-muted: #526976;
+  --flow-border: #c7d5dc;
+  --flow-accent: #087f75;
+  --flow-on-accent: #fff;
+  --flow-on-sidebar: #88e1d8;
+  --flow-accent-text: #08675f;
+  --flow-focus: #087f75;
+  --flow-tint: #e2f3f0;
+  --flow-gutter: clamp(.875rem, 2vw, 2rem);
+  --flow-panel-pad: clamp(1rem, 1.6vw, 1.5rem);
+  --flow-page-gap: 1rem;
+  --flow-heading-height: 5rem;
+  --flow-control-height: 2.75rem;
+}
+html[data-shell][data-theme="dark"] {
+  --flow-page: #0c1922;
+  --flow-surface: #172a34;
+  --flow-field: #10232e;
+  --flow-text: #e0ecf1;
+  --flow-muted: #adbfca;
+  --flow-border: #38535f;
+  --flow-accent: #18aba1;
+  --flow-on-accent: #092227;
+  --flow-accent-text: #86dfd6;
+  --flow-focus: #64d9d0;
+  --flow-tint: #153e40;
+}
+html[data-shell][data-workspace="tenders"] {
+  --flow-accent: #f4cf38;
+  --flow-on-accent: #202a30;
+  --flow-on-sidebar: #ffe27c;
+  --flow-accent-text: #725600;
+  --flow-tint: #fff4c5;
+  --flow-focus: #947000;
+}
+html[data-shell][data-workspace="tenders"][data-theme="dark"] {
+  --flow-accent-text: #ffe27c;
+  --flow-tint: #39351f;
+  --flow-focus: #f4cf38;
+}
+html[data-shell="estimator"] #authenticated-app {
+  --canvas: var(--flow-page);
+  --surface: var(--flow-surface);
+  --ink: var(--flow-text);
+  --muted: var(--flow-muted);
+  --line: var(--flow-border);
+  --teal: var(--flow-accent);
+  --teal-dark: var(--flow-accent-text);
+  --cyan: var(--flow-tint);
+  background: var(--flow-page);
+}
+html[data-shell="tenders"][data-workspace] {
+  --background: var(--flow-page);
+  --foreground: var(--flow-text);
+  --card: var(--flow-surface);
+  --card-foreground: var(--flow-text);
+  --muted: var(--flow-field);
+  --muted-foreground: var(--flow-muted);
+  --border: var(--flow-border);
+  --primary: var(--flow-accent);
+  --primary-foreground: var(--flow-on-accent);
+  --accent: var(--flow-tint);
+  --accent-foreground: var(--flow-accent-text);
+  --ring: var(--flow-focus);
+}
+html[data-shell="tenders"] :is(.text-primary, .op-journey-small-link, .op-card-route:hover,
+  .tender-multi-menu-head button, .tender-multi-footer button, .contact-screenshot-paste > svg) {
+  color: var(--flow-accent-text);
+}
+html[data-workspace="tenders"] :is(.primary-btn, .button.primary, [data-slot="button"].bg-primary),
+#authenticated-app > .sidebar .workspace-tabs .workspace-tab.is-active {
+  background: var(--flow-accent);
+  border-color: var(--flow-accent);
+  color: var(--flow-on-accent);
+}
+html[data-workspace="tenders"] :is(.primary-btn, .button.primary):hover {
+  background: color-mix(in srgb, var(--flow-accent) 90%, white);
+  color: var(--flow-on-accent);
+}
+#authenticated-app .brand strong, html[data-shell] .conest-brand strong {
+  font: 750 1rem/1.2 Inter, Aptos, 'Segoe UI', Arial, sans-serif;
+  letter-spacing: -.025em;
+}
+#authenticated-app .brand-mark, html[data-shell] .conest-brand .brand-mark {
+  font-size: 1rem; font-weight: 800; line-height: 1;
+}
+#authenticated-app > .sidebar .workspace-tabs .workspace-tab,
+html[data-shell] .conest-brand .workspace-tabs .workspace-tab {
+  font: 650 .75rem/1.25 Inter, Aptos, 'Segoe UI', Arial, sans-serif;
+}
+#authenticated-app #main-navigation .nav-button, html[data-shell] .tec-sidebar .nav-button > span:not(.nav-count) {
+  font-size: .875rem; font-weight: 650; line-height: 1.45;
+}
+#authenticated-app .portfolio-panel .project-tabs {
+  /* Contain the off-screen month label inside the horizontal tab scroller. */
+  position: relative;
+}
+#authenticated-app > main, .main-shell > :is(.page-content, .topbar) {
+  min-width: 0;
+  padding-inline: var(--flow-gutter);
+}
+#authenticated-app > main > .topbar, .main-shell > .topbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem 1rem;
+  height: auto;
+  min-height: var(--flow-heading-height);
+  padding-block: .875rem;
+  margin: 0;
+}
+#authenticated-app > main > .topbar { margin-bottom: var(--flow-page-gap); }
+.main-shell > .page-content { padding-top: var(--flow-page-gap); }
+#authenticated-app #view-title, .main-shell .topbar > .workspace-title {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  color: var(--flow-text);
+  font: 750 clamp(1.375rem, 1.1rem + .65vw, 1.75rem)/1.25 Inter, Aptos, 'Segoe UI', Arial, sans-serif;
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+}
+#authenticated-app .topbar-actions:has(#project-picker-wrap.hidden) { display: none; }
+#authenticated-app .account-name-link, #authenticated-app .profile-back { text-decoration: none; }
+#authenticated-app .account-name-link[aria-current="page"] strong, .conest-account .account-person[aria-current="page"] strong { color: var(--flow-on-sidebar); }
+#authenticated-app .profile-back {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  align-self: start;
+  justify-self: start;
+  width: fit-content;
+  min-height: var(--flow-control-height);
+  margin: 0 0 .75rem;
+  padding: .5rem .875rem;
+  border: 1px solid var(--flow-border);
+  border-radius: .5rem;
+  background: var(--flow-surface);
+  color: var(--flow-text);
+  font-size: .875rem;
+  font-weight: 650;
+}
+#authenticated-app .profile-back:is(:hover, :focus-visible), #profile-view .profile-admin-links a:is(:hover, :focus-visible) {
+  background: var(--flow-tint);
+  border-color: var(--flow-focus);
+  color: var(--flow-accent-text);
+}
+#authenticated-app :is(.account-name-link, .account-avatar, .profile-back):focus-visible,
+#profile-view :is(a, button, input, select):focus-visible {
+  outline: 2px solid var(--flow-focus);
+  outline-offset: 2px;
+}
+#profile-view.active, #profile-view.tender-profile {
+  display: grid;
+  align-content: start;
+  gap: var(--flow-page-gap);
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  font: 400 .875rem/1.5 Inter, Aptos, 'Segoe UI', Arial, sans-serif;
+  letter-spacing: normal;
+  color: var(--flow-text);
+}
+:is(#authenticated-app, #root) #profile-view > .panel {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: var(--flow-panel-pad);
+  background: var(--flow-surface);
+  border: 1px solid var(--flow-border);
+  border-radius: .875rem;
+  box-shadow: none;
+}
+#profile-view .panel > h2 {
+  margin: 0 0 1rem;
+  padding: 0;
+  color: var(--flow-text);
+  font-size: 1.125rem;
+  line-height: 1.4;
+  font-weight: 700;
+  letter-spacing: -.015em;
+}
+#profile-view .profile-admin-links, #profile-view :is(#my-team-details, .profile-team-list) {
+  display: grid;
+  gap: .75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#profile-view .profile-admin-links a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  min-width: 0;
+  padding: .875rem 1rem;
+  border: 1px solid var(--flow-border);
+  border-radius: .625rem;
+  background: var(--flow-field);
+  color: var(--flow-text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+#profile-view .profile-admin-links strong { font-size: .9375rem; font-weight: 700; }
+#profile-view .profile-admin-links small, #profile-view .helper-text,
+#profile-view .optional-label, #profile-view .profile-team-panel :is(p, li span) {
+  color: var(--flow-muted);
+  font-size: .8125rem;
+  font-weight: 400;
+  line-height: 1.5;
+}
+#profile-view .profile-admin-links small { display: block; margin-top: .125rem; }
+#profile-view .profile-admin-links a > :last-child { flex: none; }
+#profile-view .profile-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; margin: 0; }
+#profile-view .profile-photo-area {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr);
+  align-items: center;
+  align-content: center;
+  justify-content: start;
+  gap: .375rem 1.125rem;
+  padding: 0 0 1.25rem;
+  margin: 0;
+  text-align: start;
+  border: 0;
+  border-bottom: 1px solid var(--flow-border);
+  border-radius: 0;
+}
+#profile-view .profile-photo-area > strong { align-self: end; margin: 0; font-weight: 700; font-size: .9375rem; line-height: 1.4; }
+#profile-view .profile-photo-ring {
+  grid-row: 1 / span 2;
+  position: relative;
+  width: 5rem;
+  height: 5rem;
+  min-width: 0;
+  padding: 3px;
+  margin: 0;
+  border: 2px solid var(--flow-accent);
+  border-radius: 50%;
+  background: var(--flow-surface);
+  box-shadow: none;
+  cursor: pointer;
+}
+#profile-view :is(#profile-photo-preview,.profile-photo-preview) {
+  width: 100%; height: 100%; overflow: hidden; border-radius: 50%;
+  display: grid; place-items: center; background: var(--flow-tint);
+}
+#profile-view :is(#profile-photo-preview,.profile-photo-preview) img { width: 100%; height: 100%; object-fit: cover; }
+#profile-view .profile-photo-ring .avatar-initials { color: var(--flow-accent-text); font-size: 1.5rem; font-weight: 750; line-height: 1; }
+#profile-view .profile-photo-change {
+  position: absolute; right: -2px; bottom: -2px;
+  display: grid; place-items: center; width: 1.5rem; height: 1.5rem;
+  border: 2px solid var(--flow-surface); border-radius: 50%;
+  background: var(--flow-accent); color: var(--flow-on-accent); font-size: .875rem;
+}
+#profile-view .profile-photo-actions, #profile-view .profile-actions {
+  display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap;
+  gap: .5rem; padding: 0; margin: 0;
+}
+#profile-view .profile-photo-actions { align-self: start; }
+#profile-view .profile-photo-area [role="status"] { grid-column: 1 / -1; margin: 0; }
+#profile-view .profile-photo-area [role="status"]:empty { display: none; }
+#profile-view :is(.profile-photo-actions, .profile-actions) button {
+  min-height: var(--flow-control-height); padding: .5rem .875rem;
+  border: 1px solid var(--flow-border); border-radius: .5rem;
+  background: var(--flow-surface); color: var(--flow-text); box-shadow: none;
+  font: 650 .875rem/1.35 Inter, Aptos, 'Segoe UI', Arial, sans-serif;
+  letter-spacing: normal; cursor: pointer;
+}
+#profile-view .profile-actions button { background: var(--flow-accent); color: var(--flow-on-accent); border-color: var(--flow-accent); }
+#profile-view .profile-photo-actions button:enabled:hover { background: var(--flow-tint); border-color: var(--flow-focus); }
+#profile-view button:disabled { opacity: .6; cursor: default; }
+#profile-view .profile-fields {
+  display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: start;
+  gap: 1rem; margin: 0; padding: 0;
+}
+#profile-view .profile-fields > label {
+  min-width: 0; display: grid; align-content: start; gap: .375rem;
+  margin: 0; color: var(--flow-text); font-size: .875rem; font-weight: 650; line-height: 1.45;
+}
+#profile-view .profile-fields :is(input, select) {
+  display: block; width: 100%; min-width: 0; height: var(--flow-control-height); min-height: var(--flow-control-height);
+  padding: .5rem .75rem; margin: 0; border: 1px solid var(--flow-border); border-radius: .5rem;
+  background: var(--flow-field); color: var(--flow-text); box-shadow: none;
+  font: 400 .875rem/1.4 Inter, Aptos, 'Segoe UI', Arial, sans-serif; letter-spacing: normal;
+}
+#profile-view .profile-fields select { appearance: auto; }
+#profile-view .profile-fields :disabled { opacity: .76; }
+#profile-view .profile-fields small { margin: 0; }
+#profile-view .profile-security {
+  min-inline-size: 0; width: 100%; padding: 1rem; margin: 0;
+  background: transparent; border: 1px solid var(--flow-border); border-radius: .625rem;
+}
+#profile-view .profile-security legend { margin: 0; padding: 0 .375rem; color: var(--flow-text); font-size: .9375rem; font-weight: 700; }
+#profile-view .profile-security > p { margin: .875rem 0 0; }
+#profile-view .password-field { display: flex; align-items: center; position: relative; min-width: 0; }
+#profile-view .password-field input { padding-inline-end: 4rem; }
+#profile-view .password-field .key-toggle {
+  display: grid; place-items: center; position: absolute; inset: 0 .125rem 0 auto;
+  min-width: 3.25rem; height: 100%; min-height: 0; padding: 0 .5rem; margin: 0;
+  border: 0; border-radius: .5rem; background: transparent; color: var(--flow-accent-text); font-size: .8125rem; font-weight: 650;
+}
+#profile-view .team-card { min-width: 0; margin: 0; padding: 1rem; background: var(--flow-field); border: 1px solid var(--flow-border); border-radius: .625rem; }
+#profile-view .team-card h3 { margin: 0 0 .25rem; color: var(--flow-text); font-size: 1rem; font-weight: 700; line-height: 1.4; }
+#profile-view .team-card p { min-height: 0; margin: 0 0 .75rem; }
+#profile-view .team-card .member-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,11rem),1fr)); gap: 0 1rem; list-style: none; padding: 0; margin: 0; }
+#profile-view .member-list li { display: grid; align-content: start; gap: .25rem; padding: .625rem 0; border-top: 1px solid var(--flow-border); overflow-wrap: anywhere; }
+#profile-view .tender-profile-error, #profile-view .tender-profile-success { padding: .625rem .875rem; border-inline-start: 3px solid; }
+#profile-view .tender-profile-error { color: light-dark(#963537,#ffadb2); }
+#profile-view .tender-profile-success { display: flex; align-items: center; gap: .5rem; color: light-dark(#176547,#97e2ba); }
+@container (max-width: 54rem) {
+  #profile-view .profile-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@container (max-width: 37rem) {
+  #profile-view .profile-fields, #profile-view .profile-admin-links,
+  #profile-view :is(#my-team-details, .profile-team-list) { grid-template-columns: minmax(0,1fr); }
+  #profile-view .profile-fields :is(input, select) { font-size: 1rem; }
+}
+@container (max-width: 26rem) {
+  #profile-view .profile-photo-area { grid-template-columns: auto minmax(0,1fr); gap: .75rem; }
+  #profile-view .profile-photo-ring { grid-row: auto; width: 4rem; height: 4rem; }
+  #profile-view .profile-photo-area > strong { align-self: center; }
+  #profile-view .profile-photo-actions { grid-column: 1 / -1; }
+}
+@media (max-width: 820px) {
+  html[data-shell] { --flow-heading-height: 4.5rem; --flow-page-gap: .75rem; }
+  #authenticated-app.app-shell > .sidebar:not(.menu-open), .main-shell > .mobile-brand-bar {
+    display: grid !important; grid-template-columns: minmax(0,1fr) auto; grid-template-rows: auto auto;
+    align-items: center !important; gap: .625rem !important; min-height: 0 !important;
+    background: #102334; color: #e4edf2; padding: .625rem var(--flow-gutter) !important;
+  }
+  #authenticated-app > .sidebar:not(.menu-open) .workspace-brand, .main-shell > .mobile-brand-bar .conest-brand { display: contents !important; }
+  #authenticated-app > .sidebar:not(.menu-open) .brand, .main-shell .mobile-brand-bar .conest-brand > a {
+    grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: .625rem; min-height: var(--flow-control-height); padding: 0; margin: 0;
+  }
+  #authenticated-app > .sidebar:not(.menu-open) .brand-mark, .main-shell .mobile-brand-bar .brand-mark { width: 2.375rem; height: 2.375rem; }
+  #authenticated-app > .sidebar:not(.menu-open) .mobile-menu-button, .main-shell .mobile-brand-bar .mobile-menu {
+    grid-column: 2; grid-row: 1; position: static; display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+    min-width: 5.5rem; min-height: var(--flow-control-height); height: var(--flow-control-height); margin: 0; padding: .5rem .75rem;
+    border: 1px solid #597382; border-radius: .625rem; background: #102838; color: #e4edf2; font-size: .875rem; font-weight: 650;
+  }
+  #authenticated-app > .sidebar:not(.menu-open) .workspace-tabs, .main-shell .mobile-brand-bar .workspace-tabs {
+    grid-column: 1 / -1; grid-row: 2; display: grid !important; grid-template-columns: repeat(2, minmax(0,1fr));
+    gap: 3px; width: 100%; max-width: none; margin: 0; padding: 3px; border: 1px solid #405969; border-radius: .625rem; background: #0b1e2d;
+  }
+  #authenticated-app > .sidebar:not(.menu-open) .workspace-tab, .main-shell .mobile-brand-bar .workspace-tab { min-height: var(--flow-control-height); }
+  .main-shell .topbar .mobile-trigger { display: none; }
+}

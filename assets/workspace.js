@@ -27,7 +27,7 @@ function setAccount(user, token) {
   if(user.role==='admin' && workspaceState.filter==='team') workspaceState.filter='all';
   $('#account-name').textContent = user.name;
   if(typeof renderAccountAvatar==='function')renderAccountAvatar(user);
-  $('#account-role').textContent = `${user.job_title || (user.role === 'admin' ? 'Administrator' : 'Estimator')} · ${user.role === 'admin' ? 'Admin' : 'User'}`;
+  $('#account-role').textContent = [user.job_title, user.role === 'admin' ? 'Admin' : 'User'].filter(Boolean).join(' · ');
   $('.app-shell').classList.remove('hidden');
   $('#login-screen').classList.add('hidden');
   $$('.admin-only').forEach(element => element.classList.toggle('hidden',user.role !== 'admin' || Boolean(user.must_change_password)));
@@ -423,8 +423,7 @@ function renderProfile() {
   $('#profile-title').value=u.job_title; $('#profile-role').value=u.role==='admin'?'Admin':'User';
   $('#profile-homepage').value=u.preferred_homepage||'auto';
   $('#profile-homepage').disabled=false;
-  const defaultName=u.role==='admin'?'Estimator':!(u.team_ids||[]).length?'Tenders':'your team default';
-  $('#profile-homepage-note').textContent=`Auto uses ${defaultName}. Current starting workspace: ${u.homepage==='estimator'?'Estimator':'Tenders'}.`; 
+  $('#profile-homepage-note').textContent=`Currently opens ${u.homepage==='tenders'?'Tenders':'Estimator'}. Changes apply the next time you sign in.`;
   $('#password-setup-note').classList.toggle('hidden',!u.must_change_password);
   $('#profile-new-password').required=Boolean(u.must_change_password);
   $('#profile-current-password').required=Boolean(u.must_change_password);

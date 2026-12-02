@@ -38,7 +38,7 @@ SECTIONS = [
             'Open Help and search for a task such as “allocate quantities” or “builder contacts”.',
         ], 'Opening a project should not force you to recreate a search or filter.'),
         ('account', 'My Profile, photo and security', [
-            'Click your profile in the sidebar and edit your name, contact details and job title.',
+            'Select your name or photo in the sidebar and edit your name, contact details and job title.',
             'Upload a profile photo or select initials. Choose My homepage.',
             'Enter the current password when changing your username or password, then save.',
         ], 'A password change signs out other sessions.'),

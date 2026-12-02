@@ -1,4 +1,6 @@
-# TEC Flow — v3.8.22
+# TEC Flow — v3.8.23
+
+Select your name or photo in either workspace to open My Profile. The profile and administration pages follow the active workspace theme and adapt to the available screen width.
 
 Excel exports include saved formula results for read-only viewing and linked category detail views. Approved opportunities in the Tender Calendar show every deadline in Month and Week. Administrators can reach Manage Users and App Settings from My Profile.
 
@@ -167,7 +169,7 @@ mismatch. It does not by itself indicate a failed database migration. The workfl
 reports the expected and served versions and keeps the version check enabled;
 see **OPERATIONS.md → Deployment version mismatch**.
 
-The **UPDATED_ONLY** ZIP overlays the v3.8.21 source. It preserves your
+The **UPDATED_ONLY** ZIP overlays the v3.8.22 source. It preserves your
 host's `passenger_wsgi.py`; the installer delegates that existing entry point to
 the updated runtime without removing its interpreter or environment setup.
 Rebuilding the Estimator assets also removes the superseded generated bundle.

@@ -239,6 +239,9 @@ function setView(name, load = true, remember = true) {
   if (['users','settings'].includes(name) && state.user?.role !== 'admin') name = 'home';
   if(state.view !== name) { state.projectLoadRequest=(state.projectLoadRequest||0)+1; state.catalogDetailRequest=(state.catalogDetailRequest||0)+1; }
   state.view = name;
+  const profileLink = $(".account-name-link");
+  if (name === "profile") profileLink.setAttribute("aria-current", "page");
+  else profileLink.removeAttribute("aria-current");
   if(remember && typeof rememberPage==='function') rememberPage(name);
   $$(".nav-button").forEach((button) => button.classList.toggle("active", button.dataset.view === name));
   $$(".view").forEach((view) => view.classList.toggle("active", view.id === `${name}-view`));

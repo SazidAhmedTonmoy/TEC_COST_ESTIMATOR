@@ -45,7 +45,7 @@ Open **? Help** inside the website to search these instructions.
 
 ### My Profile, photo and security
 
-1. Click your profile in the sidebar and edit your name, contact details and job title.
+1. Select your name or photo in the sidebar and edit your name, contact details and job title.
 2. Upload a profile photo or select initials. Choose My homepage.
 3. Enter the current password when changing your username or password, then save.
 

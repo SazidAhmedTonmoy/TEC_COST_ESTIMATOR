@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
-import {ArrowRight,Camera,CheckCircle2,Eye,EyeOff,Save} from 'lucide-react';
+import {ArrowRight,Camera,CheckCircle2} from 'lucide-react';
 import {request} from '../lib/request';
 import {session} from '../main';
 import '../tender-profile.css';
@@ -17,6 +17,51 @@ const fields=(user:ProfileUser):Fields=>({
 });
 const initials=(name:string)=>name.trim().split(/\s+/).filter(Boolean).filter((_,index,all)=>index===0||index===all.length-1).map(part=>part[0]).join('').toUpperCase()||'?';
 
+function PasswordField({label,value,onChange,current=false}:{
+ label:string;value:string;onChange:(value:string)=>void;current?:boolean;
+}){
+ const [visible,setVisible]=useState(false);
+ useEffect(()=>{if(!value)setVisible(false);},[value]);
+ return <label>{label}<span className="password-field">
+  <input type={visible?'text':'password'} autoComplete={current?'current-password':'new-password'}
+   minLength={current?undefined:8} maxLength={256} value={value} onChange={event=>onChange(event.target.value)}/>
+  <button type="button" className="key-toggle" aria-pressed={visible} aria-label={`${visible?'Hide':'Show'} ${label.toLowerCase()}`}
+   onClick={()=>setVisible(!visible)}>{visible?'Hide':'Show'}</button>
+ </span></label>;
+}
+
+type ProfileTeam={id:number;name:string;members:{id:number;name:string;username:string;is_active:boolean}[]};
+
+function ProfileTeams({user}:{user:ProfileUser}){
+ const [teams,setTeams]=useState<ProfileTeam[]|null>(null);
+ const [error,setError]=useState('');
+ useEffect(()=>{
+  const controller=new AbortController();
+  async function load(){
+   try {
+    const response=await request('/api/teams',{signal:controller.signal});
+    if(!response.ok)throw new Error();
+    const result=await response.json();
+    if(!controller.signal.aborted)setTeams(result.teams);
+   } catch {if(!controller.signal.aborted)setError('Could not load team membership. Reopen your profile to try again.');}
+  }
+  void load();
+  return ()=>controller.abort();
+ },[user.id]);
+ return <section className="panel profile-panel profile-team-panel">
+  <h2>{user.role==='admin'?'Teams overview':'My team'}</h2>
+  <div className="profile-team-list">
+   {error?<p role="alert">{error}</p>:teams===null?<p role="status">Loading teams…</p>:teams.length?teams.map(team=>
+    <article className="team-card" key={team.id}><h3>{team.name}</h3><p>{team.members.filter(member=>member.is_active).length} active members</p>
+     <ul className="member-list">{team.members.length?team.members.map(member=>
+      <li key={member.id}><strong>{member.name}{member.id===user.id?' (you)':''}</strong><span>{member.username}{member.is_active?'':' · Inactive'}</span></li>
+     ):<li>No members yet</li>}</ul>
+    </article>
+   ):<p className="helper-text">You are not currently assigned to a team. Your administrator can update your membership.</p>}
+  </div>
+ </section>;
+}
+
 export default function TenderProfile({user,onUpdated,onDirtyChange}:{
  user:ProfileUser;onUpdated:(user:ProfileUser)=>void;onDirtyChange:(dirty:boolean)=>void;
 }){
@@ -25,7 +70,6 @@ export default function TenderProfile({user,onUpdated,onDirtyChange}:{
  const [currentPassword,setCurrentPassword]=useState('');
  const [newPassword,setNewPassword]=useState('');
  const [confirmPassword,setConfirmPassword]=useState('');
- const [showPasswords,setShowPasswords]=useState(false);
  const [photoData,setPhotoData]=useState<string|null>(null);
  const [removePhoto,setRemovePhoto]=useState(false);
  const [reading,setReading]=useState(false);
@@ -48,10 +92,10 @@ export default function TenderProfile({user,onUpdated,onDirtyChange}:{
  function choosePhoto(file?:File){
   if(!file)return;
   setSuccess('');setError('');
-  if(!['image/jpeg','image/png','image/webp'].includes(file.type)){
-   setError('Choose a JPG, PNG or WebP profile photo.');return;
+  if(!['image/jpeg','image/png','image/webp','image/gif','image/bmp'].includes(file.type)){
+   setError('Choose a JPG, PNG, WebP, GIF or BMP profile photo.');return;
   }
-  if(file.size>8*1024*1024){setError('Choose a photo smaller than 8 MB.');return;}
+  if(!file.size||file.size>8*1024*1024){setError('Choose a photo smaller than 8 MB.');return;}
   const reader=new FileReader();setReading(true);
   reader.onload=()=>{setPhotoData(String(reader.result||''));setRemovePhoto(false);setReading(false);};
   reader.onerror=()=>{setReading(false);setError('Could not read that image. Choose another photo.');};
@@ -86,49 +130,51 @@ export default function TenderProfile({user,onUpdated,onDirtyChange}:{
   finally{setSaving(false);}
  }
  const photo=photoData||(!removePhoto&&user.has_avatar?`/api/auth/profile/photo?v=${Number(user.avatar_version||0)}`:'');
- return <section className="tender-profile" aria-label="My Profile">
-  {user.role==='admin'&&!user.must_change_password&&<section className="panel tender-profile-admin" aria-labelledby="tender-admin-title">
+ return <section id="profile-view" className="tender-profile" aria-label="My Profile">
+  {user.role==='admin'&&!user.must_change_password&&<section className="panel profile-admin tender-profile-admin" aria-labelledby="tender-admin-title">
    <h2 id="tender-admin-title">Administration</h2>
-   <div><a href="/?workspace=estimator#/users"><span><strong>Manage Users</strong><small>Manage accounts, roles and teams.</small></span><ArrowRight size={16}/></a>
-   <a href="/?workspace=estimator#/settings"><span><strong>App Settings</strong><small>Manage estimate defaults and backups.</small></span><ArrowRight size={16}/></a></div>
+   <div className="profile-admin-links"><a href="/?workspace=tenders#/users"><span><strong>Manage Users</strong><small>Manage accounts, roles and teams.</small></span><ArrowRight size={16}/></a>
+   <a href="/?workspace=tenders#/settings"><span><strong>App Settings</strong><small>Manage estimate defaults and backups.</small></span><ArrowRight size={16}/></a></div>
   </section>}
-  <div className="panel tender-profile-panel">
-   <div className="tender-profile-heading"><span className="tender-profile-eyebrow">YOUR ACCOUNT</span><h2>My Profile</h2><p>Update your details and choose your preferred starting workspace.</p></div>
-   <form onSubmit={save}>
-    <div className="tender-profile-photo-area">
-     <div className="tender-profile-photo" aria-label="Profile photo">
-      {photo?<img src={photo} alt="Your profile"/>:<span>{initials(form.name||form.username)}</span>}
-      <button type="button" title="Change profile photo" aria-label="Change profile photo" disabled={saving||reading} onClick={()=>photoInput.current?.click()}><Camera size={16}/></button>
-     </div>
+  <section className="panel profile-panel tender-profile-panel" aria-labelledby="profile-account-title">
+   <h2 id="profile-account-title">Your account</h2>
+   <form className="profile-form" onSubmit={save}>
+    <div className="profile-photo-area">
+     <button type="button" className="profile-photo-ring tender-profile-photo" aria-label="Upload or change profile photo"
+      disabled={saving||reading} onClick={()=>photoInput.current?.click()}>
+      <span className="profile-photo-preview">{photo?<img src={photo} alt=""/>:<span className="avatar-initials">{initials(form.name||form.username)}</span>}</span>
+      <span className="profile-photo-change" aria-hidden="true"><Camera size={14}/></span>
+     </button>
      <strong>Profile photo</strong>
-     <div className="tender-profile-photo-actions">
+     <div className="profile-photo-actions">
       <button type="button" className="secondary-btn" disabled={saving||reading} onClick={()=>photoInput.current?.click()}>Upload / change photo</button>
       <button type="button" className="secondary-btn" disabled={saving||reading||!photo} onClick={()=>{setPhotoData(null);setRemovePhoto(true);setSuccess('');}}>Use initials</button>
      </div>
-     <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose profile photo" className="tender-profile-file" onChange={e=>choosePhoto(e.target.files?.[0])}/>
-     {reading&&<span className="tender-profile-hint" role="status">Reading photo…</span>}
+     <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" aria-label="Choose a profile photo" hidden onChange={e=>{choosePhoto(e.target.files?.[0]);e.target.value='';}}/>
+     {reading&&<span className="helper-text" role="status">Preparing photo preview…</span>}
     </div>
-    <div className="tender-profile-grid">
+    <div className="profile-fields tender-profile-grid">
      <label>Name<input required maxLength={120} autoComplete="name" value={form.name} onChange={e=>change('name',e.target.value)}/></label>
-     <label>Username<input required minLength={3} maxLength={64} autoComplete="username" value={form.username} onChange={e=>change('username',e.target.value)}/></label>
-     <label>Job title<input maxLength={120} value={form.job_title} onChange={e=>change('job_title',e.target.value)}/></label>
-     <label>Email <span>(optional)</span><input type="email" maxLength={254} autoComplete="email" value={form.email} onChange={e=>change('email',e.target.value)}/></label>
-     <label>Contact no. <span>(optional)</span><input type="tel" maxLength={50} autoComplete="tel" value={form.contact_number} onChange={e=>change('contact_number',e.target.value)}/></label>
+     <label>Username<input required minLength={3} maxLength={64} pattern="[A-Za-z0-9_.\-]+" autoComplete="username" value={form.username} onChange={e=>change('username',e.target.value)}/></label>
+     <label>Job title<input maxLength={120} autoComplete="organization-title" value={form.job_title} onChange={e=>change('job_title',e.target.value)}/></label>
+     <label><span>Email <small className="optional-label">(optional)</small></span><input type="email" maxLength={254} autoComplete="email" value={form.email} onChange={e=>change('email',e.target.value)}/></label>
+     <label><span>Contact no. <small className="optional-label">(optional)</small></span><input type="tel" placeholder="e.g. +61 4xx xxx xxx" maxLength={50} autoComplete="tel" value={form.contact_number} onChange={e=>change('contact_number',e.target.value)}/></label>
      <label>Role<input readOnly disabled value={user.role==='admin'?'Admin':'User'}/></label>
-     <label>My homepage<select value={form.homepage} onChange={e=>change('homepage',e.target.value)}><option value="auto">Use role / team default</option><option value="estimator">Estimator</option><option value="tenders">Tenders</option></select><span className="tender-profile-hint">Auto currently opens {user.homepage==='tenders'?'Tenders':'Estimator'}. Your selection applies the next time you open TEC Flow.</span></label>
+     <label>My homepage<select value={form.homepage} onChange={e=>change('homepage',e.target.value)}><option value="auto">Use role / team default</option><option value="estimator">Estimator</option><option value="tenders">Tenders</option></select><small className="helper-text">Currently opens {user.homepage==='tenders'?'Tenders':'Estimator'}. Changes apply the next time you sign in.</small></label>
     </div>
-    <fieldset className="tender-profile-password"><legend>Password &amp; Security</legend>
-     <div className="tender-profile-grid">
-      <label>Current password<div className="tender-profile-password-input"><input type={showPasswords?'text':'password'} autoComplete="current-password" value={currentPassword} onChange={e=>{setCurrentPassword(e.target.value);setSuccess('');}}/><button type="button" aria-label={showPasswords?'Hide passwords':'Show passwords'} onClick={()=>setShowPasswords(!showPasswords)}>{showPasswords?<EyeOff size={16}/>:<Eye size={16}/>}</button></div></label>
-      <label>New password<input type={showPasswords?'text':'password'} autoComplete="new-password" minLength={newPassword?8:undefined} value={newPassword} onChange={e=>{setNewPassword(e.target.value);setSuccess('');}}/></label>
-      <label>Confirm new password<input type={showPasswords?'text':'password'} autoComplete="new-password" value={confirmPassword} onChange={e=>{setConfirmPassword(e.target.value);setSuccess('');}}/></label>
+    <fieldset className="profile-security"><legend>Password &amp; Security</legend>
+     <div className="profile-fields">
+      <PasswordField label="Current password" current value={currentPassword} onChange={value=>{setCurrentPassword(value);setSuccess('');}}/>
+      <PasswordField label="New password" value={newPassword} onChange={value=>{setNewPassword(value);setSuccess('');}}/>
+      <PasswordField label="Confirm new password" value={confirmPassword} onChange={value=>{setConfirmPassword(value);setSuccess('');}}/>
      </div>
-     <p className="tender-profile-hint">Enter your current password when changing your username or password. Password changes sign out your other sessions.</p>
+     <p className="helper-text">Enter your current password when changing your username or password. Password changes sign out your other sessions.</p>
     </fieldset>
     {error&&<div className="tender-profile-error" role="alert">{error}</div>}
     {success&&<div className="tender-profile-success" role="status"><CheckCircle2 size={17}/>{success}</div>}
-    <div className="tender-profile-actions"><button className="primary-btn" type="submit" disabled={saving||reading}><Save size={16}/>{saving?'Saving…':'Save profile'}</button></div>
+    <div className="profile-actions"><button className="primary-btn" type="submit" disabled={saving||reading}>{saving?'Saving…':'Save profile'}</button></div>
    </form>
-  </div>
+  </section>
+  {!user.must_change_password&&<ProfileTeams user={user}/>}
  </section>;
 }
