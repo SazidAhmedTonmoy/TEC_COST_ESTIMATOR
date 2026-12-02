@@ -196,6 +196,16 @@ td { padding: 11px; border-bottom: 1px solid #e6ebef; text-align: right; vertica
 .detail-header { display: flex; align-items: start; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
 .detail-header h3 { margin: 5px 0; font-size: 20px; }
 .detail-header p { margin: 0; color: var(--muted); }
+.catalog-item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; }
+.catalog-item-id {
+  display: inline-flex; align-items: baseline; gap: .375rem; padding: .125rem .5rem;
+  border: 1px solid var(--line); border-radius: .375rem; background: var(--flow-field);
+  color: var(--muted); font-size: .75rem; line-height: 1.5; white-space: nowrap;
+}
+.catalog-item-id strong {
+  color: var(--flow-accent-text); font-family: ui-monospace, Consolas, monospace;
+  font-weight: 650; font-variant-numeric: tabular-nums; user-select: all;
+}
 .detail-meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-bottom: 18px; }
 .detail-meta div { padding: 10px; border-radius: 8px; background: #eef3f6; }
 .detail-meta span { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; }

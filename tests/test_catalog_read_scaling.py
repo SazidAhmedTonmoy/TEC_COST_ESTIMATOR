@@ -6,13 +6,26 @@ from unittest.mock import patch
 
 import test_hours_markup as fixtures
 from conest_app.database import connect
-from conest_app.catalog import create_manual_catalog_item, search_catalog, _source_summary, _specification
+from conest_app.catalog import (create_manual_catalog_item, get_catalog_item, search_catalog,
+                                update_manual_catalog_item, _source_summary, _specification)
 from conest_app.read_cache import catalog_read_cache
 
 
 class CatalogReadScalingTests(unittest.TestCase):
     setUp = fixtures.HoursMarkupTests.setUp
     tearDown = fixtures.HoursMarkupTests.tearDown
+
+    def test_detail_id_identifies_the_saved_version_after_edits(self):
+        item_id = self.data['catalog_id']
+        with connect() as db:
+            reference = get_catalog_item(db, item_id)['display_id']
+            self.assertEqual(reference, f'CAT-{item_id:06d}')
+            edited = update_manual_catalog_item(db, item_id, {'name': 'Revised LED batten'})
+            self.assertEqual(edited['display_id'], reference)
+            new_version = update_manual_catalog_item(db, item_id, {'create_version': True})
+            self.assertNotEqual(new_version['display_id'], reference)
+            for item in (edited, new_version):
+                self.assertEqual(get_catalog_item(db, item['id'])['display_id'], f"CAT-{item['id']:06d}")
 
     def seed(self, count=30):
         with connect() as db:

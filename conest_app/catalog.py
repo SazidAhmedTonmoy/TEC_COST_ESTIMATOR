@@ -383,6 +383,7 @@ def get_catalog_item(conn: sqlite3.Connection, catalog_item_id: int) -> dict[str
     if not row:
         return None
     item = dict(row)
+    item["display_id"] = f"CAT-{row['id']:06d}"
     item["components"] = [
         dict(component)
         for component in conn.execute(

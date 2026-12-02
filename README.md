@@ -1,4 +1,6 @@
-# TEC Flow — v3.8.24
+# TEC Flow — v3.8.25
+
+Catalog Explorer shows the selected item's Catalog ID beside its category and unit. Existing, imported and manually created items use their saved record numbers.
 
 On Build Estimate, select **Opportunities** to open the linked Tender opportunity. If several are linked, choose one from the list. The button is disabled for an unlinked estimate.
 
@@ -171,7 +173,7 @@ mismatch. It does not by itself indicate a failed database migration. The workfl
 reports the expected and served versions and keeps the version check enabled;
 see **OPERATIONS.md → Deployment version mismatch**.
 
-The **UPDATED_ONLY** ZIP applies to v3.8.23. It preserves your
+The **UPDATED_ONLY** ZIP applies to v3.8.24. It preserves your
 host's `passenger_wsgi.py`; the installer delegates that existing entry point to
 the updated runtime without removing its interpreter or environment setup.
 Rebuilding the Estimator assets also removes the superseded generated bundle.
@@ -188,7 +190,7 @@ the database to another path or host, configure the original key using
 
 ## Data compatibility
 
-- Application version: **3.8.24**
+- Application version: **3.8.25**
 - Estimator SQLite schema: **37**
 - Tender data: additive shared contact directory and selection tables.
 - Database migration for v3.8.3: automatic, idempotent import of existing Tender and Open-Awarded contacts; original source records are preserved during migration.

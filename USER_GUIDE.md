@@ -164,7 +164,7 @@ Open **? Help** inside the website to search these instructions.
 ### Catalog Explorer
 
 1. Open Catalog and search item titles, codes, components or categories.
-2. Inspect component material price, hours and installation type in the details panel.
+2. The **Catalog ID** beside the category and unit identifies the selected item. Editing keeps its ID. Saving a new version assigns a new ID. The details panel also shows component material prices, hours and installation type.
 3. Add to estimate for a project snapshot, Edit catalog item for the reusable record, or Save as new version when appropriate.
 4. Use Source history to trace imported sheets and workbook occurrences.
 

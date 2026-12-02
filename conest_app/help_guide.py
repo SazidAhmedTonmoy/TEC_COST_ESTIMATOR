@@ -119,7 +119,7 @@ SECTIONS = [
     ('catalog', 'Catalog, Light Price and imports', [
         ('catalog-library', 'Catalog Explorer', [
             'Open Catalog and search item titles, codes, components or categories.',
-            'Inspect component material price, hours and installation type in the details panel.',
+            'Find the Catalog ID beside the category and unit. Editing keeps the ID. Saving a new version assigns a new ID. The details panel also shows component material prices, hours and installation type.',
             'Add to estimate for a project snapshot, Edit catalog item for the reusable record, or Save as new version when appropriate.',
             'Use Source history to trace imported sheets and workbook occurrences.',
         ], 'Catalog prices may be historical; confirm current supplier pricing.'),
