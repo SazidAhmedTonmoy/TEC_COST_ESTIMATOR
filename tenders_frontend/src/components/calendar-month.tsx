@@ -101,16 +101,22 @@ export function CalendarEventButton({event,children,className}:{event:MonthCalen
   </>;
 }
 
-export function MonthCalendar({month,today,selectedDay,events,onSelectDate,label}:{
-  month:string;today:string;selectedDay:string;events:MonthCalendarEvent[];onSelectDate:(date:string)=>void;label:string;
+export function MonthCalendar({month,today,selectedDay,events,onSelectDate,label,weekStart,showAllEvents=false}:{
+  month:string;today:string;selectedDay:string;events:MonthCalendarEvent[];onSelectDate:(date:string)=>void;label:string;weekStart?:string;showAllEvents?:boolean;
 }){
-  const cells=useMemo(()=>monthCalendarCells(month),[month]);
+  const cells=useMemo(()=>{
+    if(!weekStart)return monthCalendarCells(month);
+    const start=Date.parse(weekStart+'T12:00:00Z');
+    return Array.from({length:7},(_,index)=>({
+      date:new Date(start+index*86400000).toISOString().slice(0,10),inMonth:true,weekend:index>=5,
+    }));
+  },[month,weekStart]);
   const byDate=useMemo(()=>{
     const result=new Map<string,MonthCalendarEvent[]>();
     for(const event of events){const values=result.get(event.date)||[];values.push(event);result.set(event.date,values)}
     return result;
   },[events]);
-  return <section className="flow-month-calendar" aria-label={label}>
+  return <section className={'flow-month-calendar'+(showAllEvents?' flow-calendar-expanded':'')+(weekStart?' flow-week-calendar':'')} aria-label={label}>
     <div className="flow-month-scroll">
       <div className="flow-month-weekdays">{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((day,index)=><span key={day} className={index>4?'is-weekend':''}><b>{day}</b>{index>4&&<small>Off day</small>}</span>)}</div>
       <div className="flow-month-grid">{cells.map(cell=>{
@@ -122,8 +128,8 @@ export function MonthCalendar({month,today,selectedDay,events,onSelectDate,label
             aria-pressed={cell.inMonth?cell.date===selectedDay:undefined} onClick={()=>onSelectDate(cell.date)}>{cell.date.slice(-2)}</button>
             {cell.date===today&&<span className="flow-month-today-label">Today</span>}
           </div>
-          <div className="flow-month-events">{entries.slice(0,2).map(event=><CalendarEventButton key={event.id} event={event}/>)}</div>
-          {entries.length>2&&<button type="button" className="flow-month-more" onClick={()=>onSelectDate(cell.date)} aria-label={`Show all ${entries.length} events on ${fullDate(cell.date)}`}>+{entries.length-2} more</button>}
+          <div className="flow-month-events">{(showAllEvents?entries:entries.slice(0,2)).map(event=><CalendarEventButton key={event.id} event={event}/>)}</div>
+          {!showAllEvents&&entries.length>2&&<button type="button" className="flow-month-more" onClick={()=>onSelectDate(cell.date)} aria-label={`Show all ${entries.length} events on ${fullDate(cell.date)}`}>+{entries.length-2} more</button>}
         </div>;
       })}</div>
     </div>

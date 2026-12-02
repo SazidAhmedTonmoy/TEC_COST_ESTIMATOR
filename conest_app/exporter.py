@@ -14,6 +14,8 @@ from openpyxl.worksheet.page import PageMargins
 
 from .estimate_report import (SUMMARY, CATEGORIES, DETAIL, PALETTE, add_estimate_report,
                               link, rate_ref)
+from .estimate_category_views import category_views
+from .estimate_preview import detail_values, save_workbook
 from .estimate_options import LIGHTING_CATEGORIES, primary_component
 from .estimate_sections import excluded_categories, section_key
 from .projects import calculate_project
@@ -115,7 +117,12 @@ def export_project(conn: sqlite3.Connection, project_id: int, output_path: str |
 
 def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
     project = data["project"]
-    lines = data["lines"]
+    # Keep each category contiguous even in imported or historical line orders.
+    grouped = {}
+    for item in data['lines']:
+        key = section_key(item.get('category_key') or item.get('category_snapshot'))
+        grouped.setdefault(key, []).append(item)
+    lines = [item for group in grouped.values() for item in group]
     has_fixed_labor = any(c.get("labor_pricing") == "fixed" for line in lines for c in line.get("components", []))
     output = Path(output_path)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -437,10 +444,11 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
     for col in (15, 16):
         detail.cell(detail_header_row, col)._style = detail.cell(detail_header_row, 14)._style
     detail.print_area=f'A1:P{optional_total_row}'
+    preview = {DETAIL: detail_values(project, line_parent_rows, total_row), SUMMARY: {}, CATEGORIES: {}}
     from .estimate_areas import excel
     if project.get('breakdown_enabled') and (data.get('area_names') or any(
             line.get('area_allocations') not in (None,'','[]',[]) for line,_ in line_parent_rows)):
-        excel(wb,line_parent_rows,data.get('area_names',[]))
+        excel(wb,line_parent_rows,data.get('area_names',[]),preview)
 
     for name in ('V','W','AD','AE','AF','AG','AH','AI','AJ','AK','AL'):
         detail.column_dimensions[name].hidden = True
@@ -451,13 +459,13 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
         cell.value = title
         cell._style = detail['F5']._style
         detail.column_dimensions[col].width = width
-    if not any(c.get('item_no') for line in lines for c in line.get('components',[])):
-        detail.column_dimensions['Z'].hidden = True
+        detail.column_dimensions[col].hidden = True
     for row in [parent for _,parent in line_parent_rows] + [total_row]:
         for col in ('AB','AC'):
             detail[f'{col}{row}'].number_format = money
-    add_estimate_report(summary, categories, data, line_parent_rows, total_row, money)
-    wb.save(output)
+    focus = category_views(detail, line_parent_rows, total_row, preview)
+    add_estimate_report(summary, categories, data, line_parent_rows, total_row, money, preview, focus)
+    save_workbook(wb, output, preview)
     return output
 
 

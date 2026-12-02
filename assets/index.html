@@ -10,7 +10,7 @@
   <meta name="application-name" content="TEC Flow">
   <meta name="description" content="TEC Flow — Electrical Estimating &amp; Tender Management Platform. From Opportunity to Award.">
   <link rel="icon" type="image/svg+xml" href="/assets/tec-mark.svg?v=3.8.2">
-  <link rel="stylesheet" href="/assets/styles.1cbfab00f62e.css">
+  <link rel="stylesheet" href="/assets/styles.7cbc2c2ca91c.css">
   <link rel="stylesheet" href="/assets/responsive-v3511.css?v=3.5.11">
 <link rel="stylesheet" href="/assets/workspace-transition.css?v=3.0-r5"><script src="/assets/workspace-transition.js?v=3.0-r5"></script><script src="/assets/startup-watchdog.js?v=3.0-r1" defer></script><link rel="stylesheet" href="/assets/help_shared.css?v=3.8.14">
   <link rel="stylesheet" href="/assets/mobile-v3512.css?v=3.7.9">
@@ -62,16 +62,14 @@
       <button class="mobile-menu-button" id="mobile-menu-button" type="button" aria-expanded="false" aria-controls="main-navigation account-controls">☰ <span>Menu</span></button>
       <nav id="main-navigation" aria-label="Main navigation">
         <a class="nav-button active" data-view="home" href="#/home"><span>⌂</span> Home</a>
-        <a class="nav-button" data-view="calendar" href="#/calendar"><span>▤</span> Calendar</a>
         <a class="nav-button" data-view="estimate" href="#/estimate"><span>▦</span> Estimate</a>
         <a class="nav-button" data-view="catalog" href="#/catalog"><span>⌕</span> Catalog</a>
         <a class="nav-button" data-view="light-prices" href="#/light-prices"><span>☼</span> Light Price</a>
+        <a class="nav-button" data-view="calendar" href="#/calendar"><span>▤</span> Estimate Calendar</a>
         <a class="nav-button" data-view="imports" href="#/imports"><span>⇧</span> Import</a>
-        <a class="nav-button admin-only" data-view="users" href="#/users"><span>♙</span> Manage Users</a>
-        <a class="nav-button admin-only" data-view="settings" href="#/settings"><span>⚙</span> App Settings</a>
       </nav>
       <button type="button" id="floating-estimate-total" class="floating-estimate-total hidden" title="Return to estimate totals"></button>
-      <div class="account-summary" id="account-controls"><div class="account-person"><a id="account-avatar" class="account-avatar" href="#/profile" aria-label="Open my profile"><span aria-hidden="true"></span></a><div class="account-person-text"><a class="account-name-link" href="#/profile" aria-label="Open my profile"><strong id="account-name"></strong></a><span id="account-role"></span></div></div><div class="account-actions"><button class="signout-button" id="logout-button" type="button"><span aria-hidden="true">↪</span> Sign out</button><button id="theme-toggle" type="button" class="theme-icon" aria-label="Switch to dark mode" title="Switch to dark mode" aria-pressed="false"><svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 13.2A9 9 0 0 1 10.8 3.2a9 9 0 1 0 10 10Z"/></svg><svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button></div></div>
+      <div class="account-summary" id="account-controls"><div class="account-person"><a id="account-avatar" class="account-avatar" href="#/profile" aria-label="Open my profile"><span aria-hidden="true"></span></a><div class="account-person-text"><a class="account-name-link" href="#/profile" aria-label="Open my profile"><strong id="account-name"></strong></a><span id="account-role"></span><a class="profile-shortcut" href="#/profile">My Profile</a></div></div><div class="account-actions"><button class="signout-button" id="logout-button" type="button"><span aria-hidden="true">↪</span> Sign out</button><button id="theme-toggle" type="button" class="theme-icon" aria-label="Switch to dark mode" title="Switch to dark mode" aria-pressed="false"><svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 13.2A9 9 0 0 1 10.8 3.2a9 9 0 1 0 10 10Z"/></svg><svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button></div></div>
     </aside>
     <button id="estimator-menu-backdrop" class="estimator-menu-backdrop" type="button" aria-label="Close navigation menu" hidden></button>
 
@@ -130,7 +128,7 @@
             <div id="project-board" class="project-board"></div>
             <div id="portfolio-value" class="portfolio-value"></div>
           </section>
-          <aside class="panel deadline-panel"><div class="panel-heading"><div><p class="eyebrow">Keep on Schedule</p><h2>Deadlines & reminders</h2></div></div><div id="deadline-agenda" aria-live="polite"></div><a id="open-calendar" class="button secondary" href="#/calendar">Open calendar</a></aside>
+          <aside class="panel deadline-panel"><div class="panel-heading"><div><p class="eyebrow">Keep on Schedule</p><h2>Deadlines & reminders</h2></div></div><div id="deadline-agenda" aria-live="polite"></div><a id="open-calendar" class="button secondary" href="#/calendar">Open Estimate Calendar</a></aside>
         </div>
       </section>
 
@@ -145,12 +143,20 @@
       </section>
 
       <section id="users-view" class="view">
+        <a class="profile-back" href="#/profile">← My Profile</a>
         <div class="split-heading"><div><p class="eyebrow">Team administration</p><h2>People and Access</h2><p>Create accounts, change roles and manage team membership. Admins have access to all projects.</p></div><button class="button primary" id="add-user">+ Add user</button></div>
         <section class="panel"><div class="table-scroll"><table class="data-table users-table"><thead><tr><th>Person</th><th>Username</th><th>Role</th><th>Team</th><th>Status</th><th>Actions</th></tr></thead><tbody id="user-rows"></tbody></table></div></section>
         <section class="panel teams-panel"><div class="panel-heading"><div><h2>Teams</h2><p class="helper-text">Each user belongs to one team. Team changes take effect immediately.</p></div><button class="button secondary" id="add-team">+ Add team</button></div><div id="team-cards" class="team-cards"></div></section>
       </section>
 
       <section id="profile-view" class="view">
+        <section class="panel profile-admin admin-only hidden" aria-labelledby="admin-tools-title">
+          <h2 id="admin-tools-title">Administration</h2>
+          <div class="profile-admin-links">
+            <a href="#/users"><span><strong>Manage Users</strong><small>Manage accounts, roles and teams.</small></span><span aria-hidden="true">→</span></a>
+            <a href="#/settings"><span><strong>App Settings</strong><small>Manage estimate defaults and backups.</small></span><span aria-hidden="true">→</span></a>
+          </div>
+        </section>
         <section class="panel profile-panel"><div class="panel-heading"><div><p class="eyebrow">Your account</p></div></div>
           <p id="password-setup-note" class="setup-note hidden">Choose a new password to finish setting up your account. Enter your starter password as the current password.</p>
           <form id="profile-form" class="settings-grid">
@@ -303,6 +309,7 @@
       </section>
 
       <section id="settings-view" class="view">
+        <a class="profile-back" href="#/profile">← My Profile</a>
         <section class="panel"><div class="panel-heading"><h2>Database backups</h2><div><button class="button secondary" id="refresh-backups">Refresh</button> <button class="button primary" id="create-backup">Back up now</button></div></div><p class="helper-text">The latest Catalog / Estimator and Tenders backups are kept separately. Daily backups are scheduled for 12:10 am server time; deployment installs the scheduled job. Back up now saves both databases. Download a copy to another device for protection against disk failure. Restoring replaces the whole database and signs everyone out.</p><div id="backup-list"></div></section>
         <div class="split-heading"><div><p class="eyebrow">Application defaults</p><h2>Settings</h2><p>These values are used when a new estimate is created. Each project can override them.</p></div></div>
         <section class="panel settings-panel">
@@ -464,6 +471,6 @@
 <dialog id="price-dialog" class="productivity-dialog"><div class="dialog-heading"><h2>Price history & source</h2><button class="button secondary" data-close="price-dialog">Close</button></div>
 <form id="price-source-form" class="inline-form"><label>Supplier<input id="price-supplier" maxlength="1000"></label><label>Quote date<input id="price-date" type="date"></label><label>Source / reference<input id="price-source" maxlength="1000" required></label><button class="button primary">Record current price source</button></form><div id="price-history-list"></div></dialog>
   
-  <script src="/assets/app.ffc94f53ed16.js" defer></script>
+  <script src="/assets/app.46f4ae12e890.js" defer></script>
 </body>
 </html>

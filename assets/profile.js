@@ -77,7 +77,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     readProfilePhoto(event.dataTransfer.files[0]);
   });
   document.addEventListener('click',event=>{
-    if(event.target.closest('.nav-button,.brand-home')&&state.view==='profile'&&(profilePhotoState.dirty||profilePhotoState.reading)&&!event.ctrlKey&&!event.metaKey){
+    if(event.target.closest('.nav-button,.brand-home,.profile-admin-links a')&&state.view==='profile'&&(profilePhotoState.dirty||profilePhotoState.reading)&&!event.ctrlKey&&!event.metaKey){
       if(profilePhotoState.busy||!confirm('Leave without saving your profile photo change?')){event.preventDefault();event.stopImmediatePropagation();}
       else clearProfilePhoto();
     }

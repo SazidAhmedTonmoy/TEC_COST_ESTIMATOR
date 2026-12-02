@@ -11,7 +11,9 @@ test('Tender Profile stays within the Tender workspace and preserves Opportuniti
  assert.match(tender,/import TenderProfile from '\.\/tender-profile'/);
  assert.match(tender,/onClick=\{\(\)=>go\('profile'\)\}/);
  assert.match(tender,/<TenderProfile user=\{session\.user\}/);
- assert.match(tender,/\['reminders','Reminders',Bell\],\['opportunities','Opportunities',FolderKanban\]/);
+ const nav=tender.split('const nav=[')[1].split('] as const;')[0];
+ assert.deepEqual([...nav.matchAll(/\['[^']+','([^']+)',/g)].map(match=>match[1]),
+  ['Dashboard','Opportunities','Open-Awarded','Project Chase-up','Tender Calendar','Projects','Builders','Reminders']);
  assert.doesNotMatch(tender,/href="\/\?workspace=tenders#\/profile"/);
  assert.match(tender,/className="workspace-tab is-active" href="\/tenders\/"/);
  assert.match(css,/#f4cf38/);

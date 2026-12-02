@@ -413,6 +413,19 @@ def project_totals(conn,project_id):
         return dict(totals)
 
 
+def component_amounts(component, material_qty, labour_qty, material_markup, hours_factor, labor_rate):
+    """Calculate one component from its effective quantities, costs and estimate rates."""
+    def factor(key):
+        value = component.get(key)
+        return 1.0 if value is None else max(0.0, float(value))
+    raw = material_qty * float(component.get('unit_material') or 0) * factor('material_factor')
+    material = raw * (1 + material_markup)
+    if component.get('labor_pricing') == 'fixed':
+        return raw, material, 0.0, labour_qty * float(component.get('unit_labor_price') or 0) * factor('labor_factor')
+    hours = labour_qty * float(component.get('unit_hours') or 0) * factor('labor_factor') * hours_factor
+    return raw, material, hours, hours * labor_rate
+
+
 def _calculate_rows(project, line_rows, component_rows, include_components=True):
     excluded = excluded_categories(project.get('excluded_categories'))
     material_markup = float(project["material_markup"])
@@ -453,15 +466,12 @@ def _calculate_rows(project, line_rows, component_rows, include_components=True)
             if component['id']==supply_id and line.get('supply_unit_cost_override') is not None:
                 component['unit_material']=line['supply_unit_cost_override']
                 component['material_factor']=1.0
-            scaled_qty = (1 if component.get("fixed_quantity") else line_qty) * float(component["quantity_per_unit"])
+            labor_qty = (1 if component.get("fixed_quantity") else line_qty) * float(component["quantity_per_unit"])
             component['supply_quantity_is_overridden']=component['id']==supply_id and line.get('supply_quantity_override') is not None
-            if component['supply_quantity_is_overridden']:scaled_qty=float(line['supply_quantity_override'])
-            raw_material = scaled_qty * float(component["unit_material"]) * float(component["material_factor"])
-            material = raw_material * (1 + material_markup)
-            labor_qty=(1 if component.get("fixed_quantity") else line_qty)*float(component["quantity_per_unit"])
+            scaled_qty = float(line['supply_quantity_override']) if component['supply_quantity_is_overridden'] else labor_qty
             fixed = component["labor_pricing"] == "fixed"
-            hours = 0.0 if fixed else labor_qty * float(component["unit_hours"]) * float(component["labor_factor"]) * hours_factor
-            labor = (labor_qty * float(component["unit_labor_price"]) * float(component["labor_factor"])) if fixed else hours * labor_rate
+            raw_material, material, hours, labor = component_amounts(component, scaled_qty, labor_qty,
+                                                                     material_markup, hours_factor, labor_rate)
             grand = material + labor
             component.update(
                 {

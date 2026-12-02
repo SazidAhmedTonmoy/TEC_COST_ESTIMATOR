@@ -33,3 +33,12 @@
 .tec-sidebar .account-person[aria-current=page] strong{color:#f4cf38}
 @media(max-width:900px){.tender-profile-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.tender-profile-panel{padding:18px 14px}.tender-profile-grid{grid-template-columns:1fr}.tender-profile-password{padding:12px}.tender-profile-photo-actions{width:100%}}
+
+.tender-profile-admin{padding:18px 22px;margin-bottom:16px}
+.tender-profile-admin h2{margin:0 0 12px;font-size:1.1rem}
+.tender-profile-admin>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px}
+.tender-profile-admin a{color:var(--foreground);background:var(--card);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border:1px solid var(--border);border-radius:10px;text-decoration:none}
+.tender-profile-admin a:hover,.tender-profile-admin a:focus-visible{border-color:var(--primary)}
+.tender-profile-admin small{display:block;color:var(--muted-foreground);margin-top:4px}
+
+.conest-account .profile-shortcut{font-weight:650;text-decoration:underline;text-underline-offset:3px}

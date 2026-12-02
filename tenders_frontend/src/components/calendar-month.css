@@ -85,3 +85,8 @@ html[data-theme="dark"] .flow-calendar-event.is-documents-pending:hover{
 
 /* Agenda rows use the same viewport-positioned preview as month events. */
 .flow-agenda-preview-anchor:hover,.flow-agenda-preview-anchor:focus-within{background:color-mix(in srgb,var(--foreground) 4%,var(--card));}
+
+.flow-calendar-expanded .flow-month-day{height:auto;padding-bottom:8px}
+.flow-week-calendar .flow-month-day{min-height:160px}
+.flow-week-calendar .flow-calendar-event{height:auto;min-height:25px}
+.flow-week-calendar .flow-event-title{white-space:normal;overflow-wrap:anywhere}

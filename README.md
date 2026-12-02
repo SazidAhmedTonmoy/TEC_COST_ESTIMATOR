@@ -1,4 +1,6 @@
-# TEC Flow — v3.8.21
+# TEC Flow — v3.8.22
+
+Excel exports include saved formula results for read-only viewing and linked category detail views. Approved opportunities in the Tender Calendar show every deadline in Month and Week. Administrators can reach Manage Users and App Settings from My Profile.
 
 Opportunity searches cover the whole register. Status cards narrow the matching results. If a user had no team when they created an opportunity, any active team member can manage that opportunity. Estimates support a project-wide D&C Factor after final mark-up. Schema 37 sets existing estimates to 0% on upgrade. New estimates inherit the App Settings default. The Excel estimate report displays builder names below the project title. Each category bar has a visible name and quoted price, and the cost chart breaks down supply materials, installation materials and labour. Its three main sheets link to the estimate’s own prices. Saved area breakdowns add their own sheets. Portable project JSON and saved revisions retain the estimate’s factor.
 
@@ -165,7 +167,7 @@ mismatch. It does not by itself indicate a failed database migration. The workfl
 reports the expected and served versions and keeps the version check enabled;
 see **OPERATIONS.md → Deployment version mismatch**.
 
-The **UPDATED_ONLY** ZIP overlays the v3.8.19 source. It preserves your
+The **UPDATED_ONLY** ZIP overlays the v3.8.21 source. It preserves your
 host's `passenger_wsgi.py`; the installer delegates that existing entry point to
 the updated runtime without removing its interpreter or environment setup.
 Rebuilding the Estimator assets also removes the superseded generated bundle.

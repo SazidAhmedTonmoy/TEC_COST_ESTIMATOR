@@ -152,7 +152,7 @@ Open **? Help** inside the website to search these instructions.
 1. Review included and optional totals, references, remarks and active Breakdown allocations.
 2. Choose **Export Excel**. **Estimate Summary** opens with the included estimate, material cost, labour cost and hours. Optional pricing appears separately when the estimate contains optional items.
 3. Read **Quoted value by category** to see each category name beside its quoted price on the bar chart. **Direct cost by type** shows supply materials, installation materials and labour before final mark-up and D&C. Supply includes fitting allowances and supply-only items. Installation materials covers the remaining material cost. Labour includes hourly and fixed-price work. When there are more than eight priced categories, the chart groups the balance after the largest seven. The table lists every category.
-4. Open **Category Breakdown** for every category and its optional pricing. Select a category to open its first item in **Estimate Detail**. Edit blue rates on the summary or quantities and unit prices in detail to recalculate the workbook. When Breakdown is active and areas have been recorded, edit allocated quantities on **Area Allocations**.
+4. Open **Category Breakdown** for every category and its optional pricing. Select a category to open its full item and component list below the frozen headings. **Edit in Estimate Detail** opens the original cells. Excel stores the displayed results for read-only viewing. Edit blue rates on the summary or quantities and unit prices in detail to recalculate the workbook. When Breakdown is active and areas have been recorded, edit allocated quantities on **Area Allocations**.
 5. Choose **Export project JSON** to transfer costing settings, including D&C, to another estimate. Edits made in Excel stay in that workbook.
 6. Use Share to generate a read-only project view according to its sharing settings.
 
@@ -279,8 +279,8 @@ individual builder submissions remain separate.
 
 ### Calendar, deadlines and reminders
 
-1. Open **Estimator → Calendar** for submission and review deadlines, or
-   **Tenders → Calendar** for Approved Opportunities and Project Chase-up.
+1. Open **Estimator → Estimate Calendar** for submission and review deadlines, or
+   **Tenders → Tender Calendar** for Approved Opportunities and Project Chase-up.
    **Open–Awarded → Calendar** shows awards and estimated starts.
 2. Use the month arrows, month picker or **Today**. A blue date badge marks today;
    the selected date is highlighted separately. Existing team and event colours
@@ -289,7 +289,7 @@ individual builder submissions remain separate.
 3. Hover over an event, or focus it with the keyboard, for its relevant details:
    project, builder, date, status and available team, cost, contact or follow-up
    information. Press **Escape** to dismiss the preview.
-4. Select a date or **+ more** to see that day's agenda below the month grid.
+4. Under **Approved opportunities**, Month and Week show every deadline. **Week** runs Monday to Sunday. Use Back, Next or the date picker to change weeks. Select a date for its agenda. In the other calendars, **+ more** opens the full day.
    Select an entry to access its project or follow-up details. Month / Agenda
    switches remain available in the Tender calendars.
 5. The Estimator monthly summary reads left to right: **Projects due this month,
@@ -351,7 +351,7 @@ When adding builder contacts in **New/Edit Opportunity**, the save buttons stay 
 
 ### Accounts, teams and editing access
 
-1. Administrators open Manage Users to add users, manage roles and team memberships.
+1. Administrators open **My Profile → Manage Users** to add users, manage roles and team memberships.
 2. One account may belong to multiple teams. Team assignment controls access to relevant estimate editing.
 3. Each team can have its own default homepage and Estimator usage setting.
 
@@ -361,7 +361,7 @@ Sign-in sessions expire after **12 hours by default**, including while you are u
 
 ### Application defaults and backups
 
-1. Open **App Settings** to set default currency, labour rate, crew size, mark-ups and **D&C Factor**. D&C starts at 0%. Changing the default affects new estimates. Set an existing estimate’s factor in **Rates and mark-ups**.
+1. Open **My Profile → App Settings** to set default currency, labour rate, crew size, mark-ups and **D&C Factor**. D&C starts at 0%. Changing the default affects new estimates. Set an existing estimate’s factor in **Rates and mark-ups**.
 2. Select Save defaults and check the settings in your next new project.
 3. New Estimator and Tender backup downloads are marked **Encrypted** and use `.db.enc`. Older downloads may be marked **Legacy unencrypted**.
 4. The server keeps the latest regular backup for each database. Download any recovery copies you need to retain separately.

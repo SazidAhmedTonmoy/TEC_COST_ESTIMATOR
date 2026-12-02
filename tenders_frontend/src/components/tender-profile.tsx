@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
-import {Camera,CheckCircle2,Eye,EyeOff,Save} from 'lucide-react';
+import {ArrowRight,Camera,CheckCircle2,Eye,EyeOff,Save} from 'lucide-react';
 import {request} from '../lib/request';
 import {session} from '../main';
 import '../tender-profile.css';
@@ -87,6 +87,11 @@ export default function TenderProfile({user,onUpdated,onDirtyChange}:{
  }
  const photo=photoData||(!removePhoto&&user.has_avatar?`/api/auth/profile/photo?v=${Number(user.avatar_version||0)}`:'');
  return <section className="tender-profile" aria-label="My Profile">
+  {user.role==='admin'&&!user.must_change_password&&<section className="panel tender-profile-admin" aria-labelledby="tender-admin-title">
+   <h2 id="tender-admin-title">Administration</h2>
+   <div><a href="/?workspace=estimator#/users"><span><strong>Manage Users</strong><small>Manage accounts, roles and teams.</small></span><ArrowRight size={16}/></a>
+   <a href="/?workspace=estimator#/settings"><span><strong>App Settings</strong><small>Manage estimate defaults and backups.</small></span><ArrowRight size={16}/></a></div>
+  </section>}
   <div className="panel tender-profile-panel">
    <div className="tender-profile-heading"><span className="tender-profile-eyebrow">YOUR ACCOUNT</span><h2>My Profile</h2><p>Update your details and choose your preferred starting workspace.</p></div>
    <form onSubmit={save}>

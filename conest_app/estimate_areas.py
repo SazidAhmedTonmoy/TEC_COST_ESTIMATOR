@@ -179,7 +179,7 @@ def save_breakdown(conn,pid,user,payload):
     return calculate_project(conn,pid)
 
 
-def excel(wb,line_parent_rows,area_names=None):
+def excel(wb,line_parent_rows,area_names,preview):
     from openpyxl.styles import Font,PatternFill,Alignment
     from openpyxl.utils import get_column_letter
     from openpyxl.worksheet.datavalidation import DataValidation
@@ -187,12 +187,15 @@ def excel(wb,line_parent_rows,area_names=None):
     ws=wb.create_sheet('AREA ALLOCATIONS');overview=wb.create_sheet('AREA SUMMARY')
     ws.append(['Area / floor / room','Item','Category','Quantity (edit here)','Material','Hours','Labour','Quoted','Included / Optional'])
     area_rows={};records=[];detail=wb['Estimate Detail']
+    source_values = preview[detail.title]
+    area_values = preview[ws.title] = {}
+    summary_values = preview[overview.title] = {}
     for name in area_names or []:area_rows.setdefault(name.casefold(),(name,[]))
     for line,parent in line_parent_rows:
         entries=parts(line);start=ws.max_row+1;end=start+len(entries)-1
         if allocations(line.get('area_allocations','[]')):detail.cell(parent,4,f"=SUM('AREA ALLOCATIONS'!D{start}:D{end})")
         if allocations(line.get('area_allocations','[]')):detail.cell(parent,4).comment=Comment('Quantity is linked to AREA ALLOCATIONS. Edit the area quantities there. Fixed-total components are distributed proportionally, once per item.','TEC')
-        for name,qty,_ in entries:
+        for name,qty,weight_value in entries:
             allocated=bool(allocations(line.get('area_allocations','[]')))
             row=ws.max_row+1;area_rows.setdefault(name.casefold(),(name,[]))[1].append(row)
             ws.append([name,(line['name_snapshot'] + (' | Ref: '+line['reference_name'] if line.get('reference_name') else '')),line['category_key'],qty,None,None,None,None,'Optional' if line.get('included_in_total') is False else 'Included'])
@@ -206,6 +209,10 @@ def excel(wb,line_parent_rows,area_names=None):
             ws.cell(row,9,f"=IF('Estimate Detail'!P{parent}=1,\"Included\",\"Optional\")")
             if not allocated:ws.cell(row,4,f"='Estimate Detail'!D{parent}")
             ws.cell(row,4).fill=PatternFill('solid',fgColor='FFF7E4')
+            area_values.update({f'B{row}':detail[f'B{parent}'].value, f'C{row}':detail[f'A{parent}'].value,
+                                f'D{row}':qty, f'I{row}':'Included' if source_values[f'P{parent}'] else 'Optional'})
+            for column,source in zip('EFGH','GIJL'):
+                area_values[f'{column}{row}'] = source_values[f'{source}{parent}'] * weight_value
     rule=DataValidation(type='decimal',operator='greaterThanOrEqual',formula1=0);rule.errorTitle='Invalid quantity';rule.error='Enter zero or a positive quantity.';rule.showErrorMessage=True;rule.errorStyle='stop';ws.add_data_validation(rule)
     if ws.max_row>1:rule.add(f'D2:D{ws.max_row}')
     overview.append(['Area / floor / room','Material','Hours','Labour','Quoted total','Optional material','Optional hours','Optional labour','Optional quoted'])
@@ -215,8 +222,12 @@ def excel(wb,line_parent_rows,area_names=None):
             for col,source in [(2,'E'),(3,'F'),(4,'G'),(5,'H')]:
                 n=ws.max_row
                 overview.cell(row,col+offset,f"=SUMPRODUCT(--('AREA ALLOCATIONS'!$A$2:$A${n}=$A{row}),--('AREA ALLOCATIONS'!$I$2:$I${n}=\"{status}\"),'AREA ALLOCATIONS'!${source}$2:${source}${n})")
+                letter = get_column_letter(col+offset)
+                summary_values[f'{letter}{row}'] = sum(area_values[f'{source}{r}'] for r in rows if area_values[f'I{r}']==status)
     last=overview.max_row;overview.append(['TOTAL'])
     for col in range(2,10):overview.cell(last+1,col,f'=SUM({get_column_letter(col)}2:{get_column_letter(col)}{last})' if last>1 else '=0')
+    for letter in 'BCDEFGHI':
+        summary_values[f'{letter}{last+1}'] = sum(summary_values[f'{letter}{r}'] for r in range(2,last+1))
     for sheet in (ws,overview):
         sheet.freeze_panes='D2' if sheet==ws else 'B2';sheet.auto_filter.ref=sheet.dimensions
         sheet.sheet_view.showGridLines=False
@@ -228,15 +239,21 @@ def excel(wb,line_parent_rows,area_names=None):
         for col in range(1,10):sheet.column_dimensions[get_column_letter(col)].width=32 if col==1 or (sheet==ws and col in (2,3)) else 19
         sheet.print_title_rows='1:1';sheet.page_setup.orientation='landscape';sheet.sheet_properties.pageSetUpPr.fitToPage=True;sheet.page_setup.fitToWidth=1;sheet.page_setup.fitToHeight=0
 
-    structured_excel(wb,records,list(area_names or []))
+    structured_excel(wb,records,list(area_names or []),preview)
 
 
-def structured_excel(wb,records,area_names):
+def structured_excel(wb,records,area_names,preview):
     """Formula-linked hierarchical workbook: AREA > CATEGORY > ITEM, common priced once."""
     from collections import OrderedDict
     from openpyxl.styles import Font,PatternFill,Alignment
     from openpyxl.utils import get_column_letter
     ws=wb.create_sheet('STRUCTURED BREAKDOWN')
+    cache = preview[ws.title] = {}
+    allocated = preview['AREA ALLOCATIONS']
+    def subtotal(row, children):
+        for letter in 'DEFGHJKL':
+            ws[f'{letter}{row}'] = '=SUM('+','.join(f'{letter}{r}' for r in children)+')' if children else '=0'
+            cache[f'{letter}{row}'] = sum(cache[f'{letter}{r}'] for r in children)
     ws.append(['Area / category / item','Item qty','Unit','Included material','Included hours','Included labour','Included quoted','Optional quoted','Cost treatment','Optional material','Optional hours','Optional labour'])
     ws.freeze_panes='D2';ws.sheet_view.showGridLines=False
     ws.row_dimensions[1].height=36
@@ -253,7 +270,7 @@ def structured_excel(wb,records,area_names):
     first=ws.max_row+1;area_rows=[]
     for area,categories in grouped.items():
         area_row=ws.max_row+1;area_rows.append(area_row)
-        ws.cell(area_row,1,area)
+        ws.cell(area_row,1,area).data_type = 's'
         cat_rows=[]
         for cat,items in categories.items():
             cat_row=ws.max_row+1;cat_rows.append(cat_row)
@@ -263,30 +280,27 @@ def structured_excel(wb,records,area_names):
                 row=ws.max_row+1;item_rows.append(row)
                 ws.cell(row,1,'        '+name+('  [Ref: '+reference+']' if reference else ''))
                 ws.cell(row,2,f"='AREA ALLOCATIONS'!D{source}")
-                ws.cell(row,3,uom)
+                ws.cell(row,3,uom).data_type = 's'
                 ws.cell(row,9,f"='AREA ALLOCATIONS'!I{source}")
+                cache[f'B{row}'] = allocated[f'D{source}']
+                cache[f'I{row}'] = allocated[f'I{source}']
                 for target,source_col,status in [(4,'E','Included'),(5,'F','Included'),(6,'G','Included'),(7,'H','Included'),(8,'H','Optional'),(10,'E','Optional'),(11,'F','Optional'),(12,'G','Optional')]:
                     ws.cell(row,target,f'=IF(I{row}="{status}",' + f"'AREA ALLOCATIONS'!{source_col}{source},0)")
+                    cache[f'{get_column_letter(target)}{row}'] = allocated[f'{source_col}{source}'] if cache[f'I{row}']==status else 0
                 ws.cell(row,1).alignment=Alignment(indent=2,vertical='center',wrap_text=True)
                 ws.row_dimensions[row].height=24
                 if ws.cell(row,9).value:
                     ws.cell(row,9).font=Font(name='Aptos',size=9,color='6D7284')
-            for col in (4,5,6,7,8,10,11,12):
-                letter=get_column_letter(col)
-                ws.cell(cat_row,col,'=SUM('+','.join(letter+str(r) for r in item_rows)+')' if item_rows else '=0')
+            subtotal(cat_row, item_rows)
             ws.cell(cat_row,1).font=Font(name='Aptos',bold=True,color='065F58')
             for cell in ws[cat_row]:cell.fill=PatternFill('solid',fgColor=colors['category'])
             ws.row_dimensions[cat_row].height=27
-        for col in (4,5,6,7,8,10,11,12):
-            letter=get_column_letter(col)
-            ws.cell(area_row,col,'=SUM('+','.join(letter+str(r) for r in cat_rows)+')' if cat_rows else '=0')
+        subtotal(area_row, cat_rows)
         for cell in ws[area_row]:cell.fill=PatternFill('solid',fgColor=colors['area']);cell.font=Font(name='Aptos',bold=True,color='FFFFFF')
         ws.row_dimensions[area_row].height=30
     row=ws.max_row+2
     ws.cell(row,1,'PROJECT TOTAL (COMMON COUNTED ONCE)')
-    for col in (4,5,6,7,8,10,11,12):
-        letter=get_column_letter(col)
-        ws.cell(row,col,'=SUM('+','.join(letter+str(r) for r in area_rows)+')' if area_rows else '=0')
+    subtotal(row, area_rows)
     for cell in ws[row]:cell.fill=PatternFill('solid',fgColor=colors['total']);cell.font=Font(name='Aptos',bold=True,color='FFFFFF')
     ws.row_dimensions[row].height=34
     ws.cell(row+2,1,'Note: Common to All Areas is priced once. Optional totals are shown separately from the included quoted total.')

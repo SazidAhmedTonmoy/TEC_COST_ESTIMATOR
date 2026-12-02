@@ -36,6 +36,53 @@ class EstimateReportTests(unittest.TestCase):
         self.addCleanup(book.close)
         return book
 
+    def test_read_only_values_complete_category_selection_and_hidden_inputs(self):
+        from openpyxl.utils import quote_sheetname
+        from conest_app import estimate_areas
+        with connect() as conn:
+            projects.update_project_line(conn,self.pid,self.records['second_line_id'],{'category_snapshot':"Power / LV's"})
+            estimate_areas.set_breakdown_enabled(conn,self.pid,self.records['owner'],{'enabled':True,'expected_revision':projects.calculate_project(conn,self.pid)['project']['revision']})
+            projects.update_project_line(conn,self.pid,self.records['line_id'],
+                                         {'area_allocations':[{'area':'L1','quantity':3},{'area':'L2','quantity':4}]})
+            estimate=projects.update_project(conn,self.pid,{'dc_factor':.04})
+        path=export_estimate(estimate,self.root/'preview.xlsx')
+        formulas=load_workbook(path)
+        saved=load_workbook(path,data_only=True)
+        self.addCleanup(saved.close)
+        self.addCleanup(formulas.close)
+        self.assertAlmostEqual(saved[SUMMARY]['B8'].value,estimate['totals']['quoted'])
+        self.assertAlmostEqual(saved[SUMMARY]['J8'].value,estimate['totals']['material'])
+        self.assertAlmostEqual(saved[SUMMARY]['O8'].value,estimate['totals']['labor'])
+        self.assertAlmostEqual(sum(saved[SUMMARY][f'S{r}'].value for r in range(25,28)),1)
+        self.assertTrue(saved[SUMMARY]['F17'].value)
+        self.assertTrue(saved['Category Breakdown']['W5'].value)
+        self.assertEqual(formulas[DETAIL]['G7'].data_type,'f')
+        for col in ('X','Y','Z','AA','AB','AC'):
+            self.assertTrue(formulas[DETAIL].column_dimensions[col].hidden,col)
+        views=formulas.worksheets[-2:]
+        for i,(sheet,line) in enumerate(zip(views,estimate['lines'])):
+            selection=f'A6:N{6+len(line["components"])}'
+            self.assertEqual(sheet.freeze_panes,'A6')
+            self.assertTrue(sheet.protection.sheet)
+            self.assertTrue(sheet['D6'].protection.locked)
+            self.assertFalse(formulas[DETAIL]['D6'].protection.locked)
+            self.assertEqual(str(sheet.sheet_view.selection[-1].sqref),selection)
+            self.assertEqual(formulas['Category Breakdown'][f'AB{8+i}'].value,
+                             f'{quote_sheetname(sheet.title)}!{selection}')
+            self.assertAlmostEqual(saved[sheet.title]['L6'].value,line['quoted_total'])
+            self.assertEqual(saved[sheet.title]['B7'].value,line['components'][0]['description'])
+            self.assertTrue(sheet['D3'].hyperlink.location.startswith("'Estimate Detail'!"))
+        areas=saved['AREA SUMMARY']
+        self.assertAlmostEqual(areas[f'E{areas.max_row}'].value,estimate['totals']['quoted'])
+        for sheet in formulas:
+            for cells in sheet.iter_rows():
+                for cell in cells:
+                    if cell.data_type=='f':
+                        value=saved[sheet.title][cell.coordinate]
+                        self.assertNotEqual(value.data_type,'e',f'{sheet.title}!{cell.coordinate}')
+                        if value.data_type!='str':
+                            self.assertIsNotNone(value.value,f'{sheet.title}!{cell.coordinate}')
+
     def cached_points(self, chart):
         series = chart.series[0]
         names = {point.idx: point.v for point in series.cat.strRef.strCache.pt}

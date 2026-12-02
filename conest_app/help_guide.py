@@ -110,7 +110,7 @@ SECTIONS = [
             'Review included and optional totals, references, remarks and active Breakdown allocations.',
             'Choose Export Excel. Estimate Summary shows the included estimate, material cost, labour cost and hours. Optional pricing is shown separately.',
             'Each bar in Quoted value by category identifies its category and the price of the included items. Direct cost by type shows supply materials, installation materials and labour before final mark-up and D&C. Both hourly and fixed-price labour are included.',
-            'Select a category in Category Breakdown to open its items in Estimate Detail. Edit blue rates, quantities and unit prices to recalculate the workbook. When area breakdowns are available, edit allocated quantities on Area Allocations.',
+            'Select a category in Category Breakdown to open its items and components at the top of a linked detail view. Choose Edit in Estimate Detail to change the source quantities. Edit blue rates, quantities and unit prices to recalculate the workbook. When area breakdowns are available, edit allocated quantities on Area Allocations.',
             'Export project JSON to transfer the estimate and its D&C Factor into TEC Flow. Excel edits apply to that workbook only.',
             'Use Share to generate a read-only project view according to its sharing settings.',
         ], 'Sharing or exporting does not give the recipient permission to edit the project.'),
@@ -193,8 +193,8 @@ SECTIONS = [
             'Open a group to examine its connected quotations.',
         ], 'Project value may use the highest builder quote; builder submissions remain separate.'),
         ('tender-calendar', 'Calendar, deadlines and reminders', [
-            'Open Calendar for upcoming submission deadlines, follow-ups and approved opportunities.',
-            'Switch Month / Agenda where available and move to the required date.',
+            'Open Tender Calendar for approved opportunity deadlines and Project Chase-up.',
+            'Under Approved opportunities, Month and Week show every deadline, including quote revisions. Select Week and use Back, Next or the date picker to move between Monday–Sunday weeks. Select a date for its agenda.',
             'Use Reminders to review due and completed follow-ups.',
         ], 'Notifications may require browser permission; in-app reminders do not.'),
         ('tender-import', 'Import and export tender registers', [
@@ -230,12 +230,12 @@ SECTIONS = [
     ]),
     ('admin', 'Teams, administration and safety', [
         ('users-teams', 'Accounts, teams and editing access', [
-            'Administrators open Manage Users to add users, manage roles and team memberships.',
+            'Administrators open My Profile → Manage Users to add users, manage roles and team memberships.',
             'One account may belong to multiple teams. Team assignment controls access to relevant estimate editing.',
             'Each team can have its own default homepage and Estimator usage setting.',
         ], 'Do not share admin credentials. Viewer access and edit access are different.'),
         ('app-settings', 'Application defaults and backups', [
-            'Administrators open App Settings to set default currency, labour rate, mark-ups, crew size and D&C Factor. The D&C default starts at 0% and applies to new estimates.',
+            'Administrators open My Profile → App Settings to set default currency, labour rate, mark-ups, crew size and D&C Factor. The D&C default starts at 0% and applies to new estimates.',
             'Choose Save defaults. Open a new estimate and check its costing settings before adding items.',
             'Use database backup/restore controls carefully; restoring a backup replaces newer data.',
         ], 'Your application has separate Estimator and Tender SQLite databases; protect both.'),

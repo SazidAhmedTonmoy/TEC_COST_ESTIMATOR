@@ -2689,3 +2689,12 @@ html[data-theme="dark"] .estimator-calendar-preview .calendar-preview-heading{ba
 html[data-theme="dark"] .estimator-calendar-preview .calendar-preview-heading.is-review{background:#7c5b10;color:white}
 @media(max-width:1100px){.estimator-calendar .calendar-metric>strong{font-size:19px}}
 @media(max-width:700px){.estimator-calendar{padding:12px}.estimator-calendar .estimator-calendar-toolbar{grid-template-columns:1fr auto;gap:10px}.estimator-calendar-toolbar h2{grid-column:1/-1;grid-row:1}.estimator-calendar-toolbar .inline-actions{grid-column:1;grid-row:2}.estimator-calendar-toolbar input{grid-column:2;grid-row:2;width:142px}.estimator-calendar-toolbar .calendar-toolbar-nav .button{padding-inline:9px}.estimator-calendar .calendar-grid{min-width:560px}.estimator-calendar .calendar-day{min-height:95px;padding:5px}.estimator-calendar .calendar-event{font-size:10px}.estimator-calendar-legend{gap:8px 14px}.estimator-calendar-legend>span:last-child{margin-left:0;width:100%;font-size:10px}.estimator-calendar .calendar-agenda-heading{align-items:flex-start}.estimator-calendar .calendar-agenda-heading .button{white-space:nowrap}.estimator-calendar .calendar-metric{padding:11px}}
+
+.profile-admin h2{margin:0 0 12px;font-size:1.1rem}
+.profile-admin-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px}
+.profile-admin-links a{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 17px;border:1px solid var(--line);border-radius:10px;background:var(--surface);text-decoration:none;color:var(--ink)}
+.profile-admin-links a:hover,.profile-admin-links a:focus-visible{border-color:var(--teal);background:var(--canvas)}
+.profile-admin-links small{display:block;color:var(--muted);margin-top:4px;line-height:1.5}
+.profile-back{display:inline-flex;align-items:center;min-height:40px;color:var(--teal-dark);font-weight:650}
+
+.account-person-text .profile-shortcut{display:inline-block;margin-top:2px;color:inherit;font-size:12px;font-weight:650;text-underline-offset:3px}

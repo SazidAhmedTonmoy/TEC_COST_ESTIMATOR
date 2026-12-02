@@ -20,8 +20,8 @@ from openpyxl.worksheet.hyperlink import Hyperlink
 from openpyxl.worksheet.page import PageMargins
 
 from .builders import read_builders
-from .estimate_options import LIGHTING_CATEGORIES, supply_component
-from .estimate_sections import excluded_categories, section_key
+from .estimate_preview import row_values
+from .estimate_sections import section_key
 
 
 SUMMARY = 'Estimate Summary'
@@ -119,38 +119,21 @@ def page(ws, widths):
     ws.oddFooter.right.text='&P / &N'
 
 
-def initial_costs(data, parents):
-    """Seeds the native chart cache; worksheet formulas own the editable results."""
-    quoted = {}
-    types=[0.,0.,0.]
-    optional=excluded_categories(data['project'].get('excluded_categories'))
-    for line,_ in parents:
-        category=section_key(line.get('category_key') or line.get('category_snapshot'))
-        quoted.setdefault(category, 0.0)
-        if not line.get('included_in_total',category not in optional):
-            continue
-        quoted[category]+=float(line.get('quoted_total') or 0)
-        material=float(line.get('total_material') or 0)
-        if category not in LIGHTING_CATEGORIES and line.get('work_type_snapshot')=='supply_only':
-            supply=material
-        elif 'supply_material' in line:
-            supply=float(line['supply_material'] or 0)
-        else:
-            parts=line.get('components') or []
-            primary=supply_component(category,parts)
-            supply=sum(float(c.get('total_material') or 0) for c in parts
-                       if primary is not None and (c is primary or c.get('is_supply_copy')))
-        types[0]+=supply
-        types[1]+=material-supply
-        types[2]+=float(line.get('total_labor') or 0)
-    ranked=sorted(((name,cost) for name,cost in quoted.items() if cost>0),
-                  key=lambda item:-item[1])
-    if len(ranked)>MAX_BARS:
-        ranked=ranked[:MAX_BARS-1]+[('Remaining categories',sum(v for _,v in ranked[MAX_BARS-1:]))]
-    return len(quoted),ranked,types
+def category_totals(parents, detail):
+    totals = {}
+    for line, parent in parents:
+        category = section_key(line.get('category_key') or line.get('category_snapshot'))
+        amounts = totals.setdefault(category, dict.fromkeys('BCDEFGH', 0.))
+        for col, source in zip('BCDEFGH', ('AD','AE','S','R','T','U','AK')):
+            amounts[col] += detail[f'{source}{parent}']
+    return totals
 
 
-def category_register(ws, parents, total, money, category_count, chart_slots):
+def category_register(ws, parents, total, money, groups, ranked, preview, focus):
+    category_count, chart_slots = len(groups), len(ranked)
+    cache, detail = preview[CATEGORIES], preview[DETAIL]
+    cache.update(D1=detail['A1'], G5=detail[f'L{total}'],
+                 H7='Optional price' if detail[f'AL{total}'] else '')
     page(ws,[43,21,24,20,16,21,24,21])
     write(ws,'A1','TEC FLOW  /  ESTIMATING',role='brand',end='C1')
     write(ws,'D1',f"='{SUMMARY}'!B3",role='mast',end='H1')
@@ -158,7 +141,7 @@ def category_register(ws, parents, total, money, category_count, chart_slots):
     ws.row_dimensions[2].height=25
     jump(ws,'A4',SUMMARY)
     jump(ws,'B4',DETAIL,end='C4')
-    write(ws,'A5','Select a category to open its first estimate item.',role='sub',end='D5')
+    write(ws,'A5','Select a category to see all its items and components.',role='sub',end='D5')
     write(ws,'E5','Included estimate',role='total_label',end='F5')
     write(ws,'G5',f"='{DETAIL}'!L{total}",role='total',end='H5',fmt=money)
     labels=('Category','Supply materials','Installation materials','Labour','Labour hours',
@@ -180,7 +163,11 @@ def category_register(ws, parents, total, money, category_count, chart_slots):
         return f'${col}${first}:${col}${last}'
 
     quiet_money = money.rsplit(';', 1)[0] + ';""'
-    for i,(_,parent) in enumerate(parents):
+    names = list(groups)
+    rank = {name:i for i,(name,amount) in enumerate(sorted(groups.items(), key=lambda pair:-pair[1]['G']),1)
+            if amount['G']>0}
+    seen = set()
+    for i,(line,parent) in enumerate(parents):
         row=first+i
         source=f"'{DETAIL}'!"
         name=f'{source}A{parent}'
@@ -188,12 +175,31 @@ def category_register(ws, parents, total, money, category_count, chart_slots):
         # EXACT treats punctuation, work codes and case as literal category text.
         ws[f'O{row}']=1 if i==0 else f'=IF(SUMPRODUCT(--EXACT($N${first}:N{row},N{row}))=1,MAX($O${first}:O{row-1})+1,0)'
         ws[f'P{row}']=parent
+        last_item = (parents[i+1][1] if i+1<len(parents) else total)-1
+        ws[f'Z{row}']=last_item
+        category = section_key(line.get('category_key') or line.get('category_snapshot'))
+        ws[f'AA{row}']=category
+        ws[f'AA{row}'].data_type='s'
+        ws[f'AB{row}']=focus[category]
+        register_name = names[i] if i < len(names) else ''
+        first_occurrence = category not in seen
+        seen.add(category)
+        row_values(cache, row, A=register_name, J=register_name, N=category,
+                   O=len(seen) if first_occurrence else 0, K=rank.get(register_name,0),
+                   **groups.get(register_name, dict.fromkeys('BCDEFGH','')))
+
         for destination,detail_col in zip('QRSTUV',('AD','AE','S','R','U','AK')):
             ws[f'{destination}{row}']=f'={source}{detail_col}{parent}'
+            cache[f'{destination}{row}']=detail[f'{detail_col}{parent}']
         match=f'MATCH({i+1},{col_range("O")},0)'
         ws[f'J{row}']=f'=IFERROR(INDEX({col_range("N")},{match}),"")'
         ws[f'K{row}']=f'=IF(OR(J{row}="",G{row}<=0),0,COUNTIF({col_range("G")},">"&G{row})+COUNTIF($G${first}:G{row},G{row}))'
-        name_link=f'HYPERLINK("#\'{DETAIL}\'!A"&INDEX({col_range("P")},{match}),J{row})'
+        # If an estimator changes the category structure inside Excel, navigate
+        # to the regrouped source rows instead of a previously exported view.
+        last_match = f'LOOKUP(2,1/EXACT({col_range("N")},J{row}),{col_range("Z")})'
+        source_range = f'"\'{DETAIL}\'!A"&INDEX({col_range("P")},{match})&":N"&{last_match}'
+        destination = f'IF($W$5,INDEX({col_range("AB")},{match}),{source_range})'
+        name_link = f'HYPERLINK("#"&{destination},J{row})'
         write(ws,f'A{row}',f'=IF(J{row}="","",{name_link})',role='nav')
         for col,data_col in [('B','Q'),('C','R'),('D','S'),('E','T'),('G','U'),('H','V')]:
             formula=f'SUMPRODUCT(--EXACT({col_range("N")},$J{row}),{col_range(data_col)})'
@@ -206,6 +212,8 @@ def category_register(ws, parents, total, money, category_count, chart_slots):
         formula=[f'AND($J{first}<>"",MOD(ROW(),2)=0)'],fill=PatternFill('solid',fgColor='EFF5F5')))
     # Direct cell ranges work in Excel and LibreOffice. The last bar pools
     # additional categories when a worksheet edit introduces a new priced scope.
+    ws['W5']=f'=SUMPRODUCT(--EXACT({col_range("N")},{col_range("AA")}))={len(parents)}'
+    cache.update(W4=len(rank), W5=True)
     ws['W4']=f'=COUNTIF({col_range("G")},">0")'
     for i in range(chart_slots):
         row=first+i
@@ -220,7 +228,8 @@ def category_register(ws, parents, total, money, category_count, chart_slots):
         ws[f'X{row}']='='+name
         ws[f'Y{row}']='='+value
         ws[f'Y{row}'].number_format = money
-    for col in 'IJKLMNOPQRSTUVWXY':
+        row_values(cache, row, X=ranked[i][0], Y=ranked[i][1])
+    for col in (*'IJKLMNOPQRSTUVWXYZ','AA','AB'):
         ws.column_dimensions[col].hidden=True
 
 
@@ -261,6 +270,8 @@ def category_bars(ws, categories, ranked, money):
         write(ws, f'B{row}', f'=IF({category}="","",{category})', end=f'E{row}')
         write(ws, f'J{row}', f'={source}Y{CATEGORY_START + i}', role='bold_number',
               end=f'K{row}', fmt=quiet_money)
+        bar = write(ws, f'F{row}', f'=IFERROR(REPT("▮",ROUND(18*J{row}/MAX($J${first}:$J${first+len(ranked)-1}),0)),"")', end=f'I{row}')
+        bar.font = Font(name='Calibri',size=12,color=PALETTE['teal'])
         ws.row_dimensions[row].height = row_height
 
     chart = BarChart()
@@ -299,6 +310,13 @@ def draw_charts(ws, categories, ranked, mix, money):
     if not any(value>0 for value in mix):
         write(ws,'M19','No included direct costs to chart.',role='sub',end='S21')
         return
+    # Protected readers may suppress drawings. These cells sit under the native
+    # chart and use its live legend and proportions when drawings are unavailable.
+    for i,(_,colour) in enumerate(COST_TYPES):
+        row, key = 17+i*2, 25+i
+        write(ws,f'M{row}',f'=IF(N{key}="","",N{key})',end=f'O{row}')
+        bar=write(ws,f'P{row}',f'=REPT("▮",ROUND(18*S{key},0))',end=f'S{row}')
+        bar.font=Font(name='Calibri',size=12,color=colour)
     donut=DoughnutChart()
     donut.holeSize=68
     donut.firstSliceAng=270
@@ -328,11 +346,17 @@ def project_notes(ws, project, first):
     return row - 1
 
 
-def add_estimate_report(ws, categories, data, parents, total, money):
+def add_estimate_report(ws, categories, data, parents, total, money, preview, focus):
     project=data['project']
     currency=project.get('currency') or 'AUD'
-    category_count,ranked,mix=initial_costs(data,parents)
-    category_register(categories,parents,total,money,category_count,len(ranked))
+    detail_cache = preview[DETAIL]
+    groups = category_totals(parents, detail_cache)
+    ranked = sorted(((name,amounts['G']) for name,amounts in groups.items() if amounts['G']>0),
+                    key=lambda pair:-pair[1])
+    if len(ranked)>MAX_BARS:
+        ranked = ranked[:MAX_BARS-1]+[('Remaining categories',sum(v for _,v in ranked[MAX_BARS-1:]))]
+    mix = [detail_cache[f'{col}{total}'] for col in ('AB','AC','J')]
+    category_register(categories,parents,total,money,groups,ranked,preview,focus)
     page(ws,[2.5]+[10]*18+[2.5])
     ws.sheet_view.zoomScale=85
     ws.sheet_properties.tabColor='0B777A'
@@ -434,3 +458,18 @@ def add_estimate_report(ws, categories, data, parents, total, money):
     if end <= 52:
         ws.page_setup.fitToHeight = 1
     ws.parent.active=0
+    cache = preview[SUMMARY]
+    direct = detail_cache[f'K{total}']
+    before_dc = detail_cache[f'V{total}']
+    quoted = detail_cache[f'L{total}']
+    cache.update(B8=quoted, J8=detail_cache[f'G{total}'], O8=mix[2],
+                 B10='Optional price' if detail_cache[f'AL{total}'] else '',
+                 E10=detail_cache[f'L{total+1}'], O10=detail_cache[f'I{total}'],
+                 P32=direct, P33=before_dc-direct, P34=before_dc*float(project.get('dc_factor') or 0),
+                 P36=quoted, B11='Open Category Breakdown for the included prices.' if quoted>0 else 'No included costs to chart.')
+    for row, (name, amount) in enumerate(ranked, 17):
+        row_values(cache,row,B=name,J=amount,F="▮"*int(18*amount/max(price for _,price in ranked)+.5))
+    for row, ((label,_),amount) in enumerate(zip(COST_TYPES,mix),25):
+        if any(mix):
+            row_values(cache,17+(row-25)*2,M=label if amount>0 else '',P='▮'*int(18*amount/direct+.5) if direct else '')
+        row_values(cache,row,M='●' if amount>0 else '',N=label if amount>0 else '',Q=amount,S=amount/direct if direct else 0)
