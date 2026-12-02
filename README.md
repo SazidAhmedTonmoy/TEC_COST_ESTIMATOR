@@ -1,6 +1,8 @@
 # TEC Flow — v3.8.24
 
-Select your name or photo in either workspace to open My Profile. The profile and administration pages follow the active workspace theme and adapt to the available screen width.
+On Build Estimate, select **Opportunities** to open the linked Tender opportunity. If several are linked, choose one from the list. The button is disabled for an unlinked estimate.
+
+Select your name or photo in either workspace to open My Profile. Use **Change Photo** or **Use initials** beneath your photo. The profile and administration pages follow the active workspace theme and adapt to the available screen width.
 
 Excel exports group every category on one editable Estimate Detail sheet. Select a category in Category Breakdown to highlight its items and components. Saved formula results are available in read-only previews. Approved opportunities in the Tender Calendar show every deadline in Month and Week. Administrators can reach Manage Users and App Settings from My Profile.
 
@@ -169,7 +171,7 @@ mismatch. It does not by itself indicate a failed database migration. The workfl
 reports the expected and served versions and keeps the version check enabled;
 see **OPERATIONS.md → Deployment version mismatch**.
 
-The **UPDATED_ONLY** ZIP overlays the v3.8.23 source. It preserves your
+The **UPDATED_ONLY** ZIP applies to v3.8.23. It preserves your
 host's `passenger_wsgi.py`; the installer delegates that existing entry point to
 the updated runtime without removing its interpreter or environment setup.
 Rebuilding the Estimator assets also removes the superseded generated bundle.
@@ -186,7 +188,7 @@ the database to another path or host, configure the original key using
 
 ## Data compatibility
 
-- Application version: **3.8.13**
+- Application version: **3.8.24**
 - Estimator SQLite schema: **37**
 - Tender data: additive shared contact directory and selection tables.
 - Database migration for v3.8.3: automatic, idempotent import of existing Tender and Open-Awarded contacts; original source records are preserved during migration.

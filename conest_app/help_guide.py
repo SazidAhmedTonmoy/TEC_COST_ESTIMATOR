@@ -39,7 +39,7 @@ SECTIONS = [
         ], 'Opening a project should not force you to recreate a search or filter.'),
         ('account', 'My Profile, photo and security', [
             'Select your name or photo in the sidebar and edit your name, contact details and job title.',
-            'Upload a profile photo or select initials. Choose My homepage.',
+            'Select Change Photo to upload a picture, or Use initials to display your initials. Save profile applies your choice.',
             'Enter the current password when changing your username or password, then save.',
         ], 'A password change signs out other sessions.'),
     ]),
@@ -53,10 +53,11 @@ SECTIONS = [
         ('new-project', 'Create and set up an estimate', [
             'Select New Project. Enter the project name, builders, team and submission deadline.',
             'Open the project, then set labour rate, working hours/day, crew size and mark-ups.',
-            'Use Manage project & activity to update its brief, team assignments and workflow.',
+            'Use Manage Project to update its brief, team assignments and workflow.',
+            'Select Opportunities to open the linked Tender opportunity. If several are linked, choose one from the list. The button is disabled when there are no links.',
         ], 'Changes to costing settings affect project calculations; check totals before exporting.'),
         ('project-progress', 'Project progress and deadlines', [
-            'Use the Progress dropdown beside Estimate Setup guide.',
+            'Use the Progress dropdown above the project name.',
             'Choose Not started, In progress, In review, Submitted or Closed as appropriate.',
             'In review requires a review deadline. Submitted represents an estimate that has been submitted.',
         ], 'Closed may mean discarded work; it is not automatically a completed estimate.'),
@@ -103,7 +104,7 @@ SECTIONS = [
         ], 'Check the revision date, label and totals before restoring.'),
         ('notes-activity', 'Notes, contributors and activity', [
             'Use Add Note to record assumptions, clarifications and decisions.',
-            'Use Manage project & activity to inspect the project journey, permissions and history.',
+            'Use Manage Project to inspect the project journey, permissions and history.',
             'Read activity and revisions before changing an estimate another colleague is editing.',
         ], 'Edits and notes are attributed to the signed-in account.'),
         ('estimate-export', 'Export Excel and share an estimate', [

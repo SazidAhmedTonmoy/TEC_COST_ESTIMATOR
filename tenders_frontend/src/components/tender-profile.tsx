@@ -145,9 +145,8 @@ export default function TenderProfile({user,onUpdated,onDirtyChange}:{
       <span className="profile-photo-preview">{photo?<img src={photo} alt=""/>:<span className="avatar-initials">{initials(form.name||form.username)}</span>}</span>
       <span className="profile-photo-change" aria-hidden="true"><Camera size={14}/></span>
      </button>
-     <strong>Profile photo</strong>
      <div className="profile-photo-actions">
-      <button type="button" className="secondary-btn" disabled={saving||reading} onClick={()=>photoInput.current?.click()}>Upload / change photo</button>
+      <button type="button" className="secondary-btn" disabled={saving||reading} onClick={()=>photoInput.current?.click()}>Change Photo</button>
       <button type="button" className="secondary-btn" disabled={saving||reading||!photo} onClick={()=>{setPhotoData(null);setRemovePhoto(true);setSuccess('');}}>Use initials</button>
      </div>
      <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" aria-label="Choose a profile photo" hidden onChange={e=>{choosePhoto(e.target.files?.[0]);e.target.value='';}}/>

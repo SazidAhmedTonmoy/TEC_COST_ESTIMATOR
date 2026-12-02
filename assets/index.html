@@ -10,13 +10,13 @@
   <meta name="application-name" content="TEC Flow">
   <meta name="description" content="TEC Flow — Electrical Estimating &amp; Tender Management Platform. From Opportunity to Award.">
   <link rel="icon" type="image/svg+xml" href="/assets/tec-mark.svg?v=3.8.2">
-  <link rel="stylesheet" href="/assets/styles.1cbfab00f62e.css">
+  <link rel="stylesheet" href="/assets/styles.6c51e4827a04.css">
   <link rel="stylesheet" href="/assets/responsive-v3511.css?v=3.5.11">
 <link rel="stylesheet" href="/assets/workspace-transition.css?v=3.0-r5"><script src="/assets/workspace-transition.js?v=3.0-r5"></script><script src="/assets/startup-watchdog.js?v=3.0-r1" defer></script><link rel="stylesheet" href="/assets/help_shared.css?v=3.8.14">
   <link rel="stylesheet" href="/assets/mobile-v3512.css?v=3.7.9">
   <link rel="stylesheet" href="/assets/spacing-v378.css?v=3.7.8">
   <link rel="stylesheet" href="/assets/ux-v3715.css?v=3.7.15">
-  <link rel="stylesheet" href="/assets/workspace-layout.css?v=3.8.23">
+  <link rel="stylesheet" href="/assets/workspace-layout.css?v=3.8.24">
 </head>
 <body class="app-loading">
   <div id="startup-screen" role="status" aria-live="polite"><div><div class="loader" aria-hidden="true"></div><p id="startup-message">Loading your workspace…</p><button class="button primary hidden" id="startup-retry" type="button">Try again</button></div></div>
@@ -91,8 +91,8 @@
             </div>
           </div>
           <div class="project-action-buttons">
-            <button class="button secondary" id="new-project-button">New project</button>
-            <button class="button secondary danger-text" id="delete-project-button">Delete project</button>
+            <button class="button secondary" id="new-project-button">New Project</button>
+            <button class="button secondary danger-text" id="delete-project-button">Delete Project</button>
             <button class="button secondary" id="share-project-button">Share</button><button class="button primary" id="export-button">Export Excel</button>
           </div>
         </div>
@@ -164,8 +164,7 @@
             <div id="profile-photo-area" class="profile-photo-area span-full">
               <button id="profile-photo-ring" class="profile-photo-ring" type="button" aria-label="Upload or change profile photo"><span id="profile-photo-preview"></span><span class="profile-photo-change" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></svg></span></button>
               <input id="profile-photo-file" class="avatar-file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" aria-label="Choose a profile photo" tabindex="-1">
-              <strong>Profile photo</strong>
-              <div class="profile-photo-actions"><button id="profile-upload-photo" class="button secondary small" type="button">Upload / change photo</button><button id="profile-remove-photo" class="button secondary small" type="button">Use initials</button></div>
+              <div class="profile-photo-actions"><button id="profile-upload-photo" class="button secondary small" type="button">Change Photo</button><button id="profile-remove-photo" class="button secondary small" type="button">Use initials</button></div>
               <p id="profile-photo-status" class="helper-text" role="status"></p>
             </div>
             <div class="profile-fields">
@@ -188,7 +187,7 @@
       </section>
 
       <section id="estimate-view" class="view">
-        <div class="estimate-ux-heading"><div id="estimate-save-state" class="estimate-save-state" role="status" aria-live="polite" data-status="idle"><span class="save-dot" aria-hidden="true"></span><span class="save-text">Choose a project to begin</span></div><div class="estimate-header-actions"><div id="estimate-header-progress"></div><button type="button" id="estimate-setup-guide-open" class="button secondary small" aria-haspopup="dialog" aria-controls="estimate-setup-guide">Estimate Setup guide</button></div></div>
+        <div class="estimate-ux-heading"><div id="estimate-save-state" class="estimate-save-state" role="status" aria-live="polite" data-status="idle"><span class="save-dot" aria-hidden="true"></span><span class="save-text">Choose a project to begin</span></div><div class="estimate-header-actions"><div id="estimate-header-progress"></div><button type="button" id="estimate-opportunities-button" class="button secondary" disabled title="Select an estimate to view its linked opportunities.">Opportunities</button></div></div>
         <div id="estimate-save-alert" class="estimate-save-alert hidden" role="alert"><span id="estimate-save-alert-message"></span><button id="estimate-retry-save" type="button" class="button secondary small">Retry saving</button></div>
         <div id="estimate-project-brief" class="estimate-project-brief"></div>
         <div id="collaboration-status" class="collaboration-status" aria-live="polite"></div>
@@ -346,7 +345,7 @@
       </fieldset>
       <label>Submission deadline<input id="new-project-deadline" type="date"></label>
       <label id="copy-zero-label" class="hidden"><span><input id="copy-zero-quantities" type="checkbox"> Start all estimate quantities at 0</span><small>Includes fixed-total quantities. Keeps unit prices and per-unit component allowances.</small></label>
-      <p class="helper-text">User-created projects are automatically shared with their team and sent to the admin review queue. Admins can assign teams in Manage project.</p>
+      <p class="helper-text">User-created projects are automatically shared with their team and sent to the admin review queue. Admins can assign teams in Manage Project.</p>
       <div class="dialog-actions"><button class="button secondary close-dialog" type="button">Cancel</button><button class="button primary" type="submit" id="project-form-submit">Create project</button></div>
     </form>
   </dialog>
@@ -470,10 +469,13 @@
 <p class="helper-text">Save a named copy before making changes. <strong>View</strong> shows a saved snapshot; <strong>Compare</strong> shows differences. Neither action changes the working estimate.</p>
 <form id="revision-form" class="inline-form"><label>Revision name<input id="revision-label" maxlength="100" required placeholder="Original / Revision 1 / Final Submission"></label><button class="button primary">Save current estimate</button></form>
 <div class="revision-workspace"><section id="revision-list" aria-label="Saved revisions"></section><section id="revision-comparison" role="region" aria-label="Revision details"></section></div></dialog>
-<dialog id="estimate-setup-guide" class="estimate-setup-guide" aria-labelledby="estimate-guide-title"><div class="dialog-heading"><div><p class="eyebrow">Guided estimating</p><h2 id="estimate-guide-title">Estimate Setup</h2></div><button type="button" class="button secondary small" data-guide-close>Close</button></div><div id="estimate-guide-progress" class="estimate-guide-progress" aria-label="Setup progress"></div><div id="estimate-guide-body" class="estimate-guide-body"></div><div class="estimate-guide-actions"><button type="button" class="button secondary" id="estimate-guide-back">Back</button><button type="button" class="button secondary" id="estimate-guide-next">Next</button><button type="button" class="button primary" id="estimate-guide-action">Open this step</button></div></dialog>
+  <dialog id="estimate-opportunities-dialog" aria-labelledby="estimate-opportunities-title">
+    <div class="dialog-heading"><h2 id="estimate-opportunities-title">Linked opportunities</h2><button type="button" class="button secondary small" data-close="estimate-opportunities-dialog">Close</button></div>
+    <ul id="estimate-opportunities-list"></ul>
+  </dialog>
 <dialog id="price-dialog" class="productivity-dialog"><div class="dialog-heading"><h2>Price history & source</h2><button class="button secondary" data-close="price-dialog">Close</button></div>
 <form id="price-source-form" class="inline-form"><label>Supplier<input id="price-supplier" maxlength="1000"></label><label>Quote date<input id="price-date" type="date"></label><label>Source / reference<input id="price-source" maxlength="1000" required></label><button class="button primary">Record current price source</button></form><div id="price-history-list"></div></dialog>
   
-  <script src="/assets/app.77fd84c58a35.js" defer></script>
+  <script src="/assets/app.6e85e725b19d.js" defer></script>
 </body>
 </html>

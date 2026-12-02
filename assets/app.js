@@ -259,6 +259,7 @@ function setView(name, load = true, remember = true) {
   $('#new-project-button').classList.toggle('hidden', name !== 'estimate' || Boolean(state.user?.must_change_password));
   if (name === 'home') { renderHome(); if (load) loadDashboard(false).catch(error => toast(error.message,true)); }
   if (name === 'calendar') { renderCalendar(); if (load) loadDashboard(false).then(renderCalendar).catch(error => toast(error.message,true)); }
+  if (name === 'estimate' && state.projectId) renderEstimateOpportunities(state.projectId, true);
   if (name === 'profile') renderProfile();
   if (load && name === 'users') loadUsers().catch(error => toast(error.message,true));
   if (load && name === "catalog") loadCatalog();
@@ -347,7 +348,7 @@ function renderProject() {
   for (const selector of ["#delete-project-button", "#export-button", "#floating-search-button", "#manual-item-button", "#toggle-project-settings"]) $(selector).disabled = !available;
   $$("#project-settings-form input, #project-settings-form button, #smart-search-form input, #smart-search-form button").forEach((field) => { field.disabled = !available; });
   $("#empty-estimate-title").textContent = available ? "Your estimate is empty" : "Create a project to begin";
-  $("#empty-estimate-description").textContent = available ? "Search above, or use the search button at the lower right to keep adding items." : "Use New project at the top. Your saved catalog is ready to reuse.";
+  $("#empty-estimate-description").textContent = available ? "Search above, or use the search button at the lower right to keep adding items." : "Use New Project at the top. Your saved catalog is ready to reuse.";
   const data = state.projectData || {
     project: {}, lines: [], scope_summary: [], totals: { material:0, hours:0, labor:0, quoted:0 },
   };
@@ -381,9 +382,10 @@ function renderProject() {
   if(project.id) refreshNoteBadge(project.id).catch(()=>{});
   if(available && !project.can_edit) {
     $$('#estimate-view input, #estimate-view textarea, #estimate-view select, #estimate-view button').forEach(field=>field.disabled=true);
-    $$('#estimate-view [data-revisions], #estimate-view [data-project-brief], #estimate-view [data-project-notes], #estimate-view [data-refresh-estimate], #estimate-view .toggle-details, #estimate-view .toggle-scope, #toggle-all-categories, #find-estimate-button, #estimate-find-input, #estimate-view [data-copy-project], #toggle-project-settings, #estimate-setup-guide-open').forEach(field=>field.disabled=false);
+    $$('#estimate-view [data-revisions], #estimate-view [data-project-brief], #estimate-view [data-project-notes], #estimate-view [data-refresh-estimate], #estimate-view .toggle-details, #estimate-view .toggle-scope, #toggle-all-categories, #find-estimate-button, #estimate-find-input, #estimate-view [data-copy-project], #toggle-project-settings').forEach(field=>field.disabled=false);
     $('#floating-search-button').disabled=true;
   }
+  renderEstimateOpportunities(project.id);
 }
 
 function showCategorySuggestions(field,showAll=false){

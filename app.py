@@ -465,6 +465,13 @@ class ConEstHandler(ProductivityHTTP, WorkspaceHTTP, BaseHTTPRequestHandler):
                     enabled = breakdown_enabled(conn, pid)
                 self._send_json({'success': True, 'enabled': enabled})
                 return
+            match = re.fullmatch(r"/api/projects/(\d+)/opportunities", path)
+            if match:
+                from conest_app.opportunity_journey import opportunities_for_estimate
+                from conest_app.tenders import get_store
+                items = opportunities_for_estimate(get_store(), int(match[1]))
+                self._send_json({"success": True, "items": items})
+                return
             match = re.fullmatch(r"/api/projects/(\d+)/highlights", path)
             if match:
                 # Light-weight viewer-safe poll. It returns no estimate pricing

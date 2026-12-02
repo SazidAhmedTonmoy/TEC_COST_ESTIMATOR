@@ -9,54 +9,93 @@ function setEstimateSaveState(status){
   el.title=mode==='error'?'Some changes were not saved. Check the form below, resolve the error and save again.':states[mode];
 }
 
-(() => {
-  const steps=[
-    {title:'Project details',desc:'Create or select a project, confirm its scope and builders, and check the submission date.',action:'Open project setup'},
-    {title:'Catalog items',desc:'Search reusable electrical assemblies, preview their components, and add selected items. Use Quick add when rates are already known.',action:'Find catalog items'},
-    {title:'Quantities and areas',desc:'Edit quantities in your estimate. Use Breakdown to allocate items by Area / Floor / Space; fix unallocated quantities before saving.',action:'Edit quantities'},
-    {title:'Cost review',desc:'Review hours, material and labour, the Included quoted total and separately excluded Optional costs.',action:'Review estimate totals'},
-    {title:'Save, revisions and export',desc:'Verify the Saved indicator, save a named revision before important changes, then export your quotation to Excel.',action:'Open revisions'}
-  ];
-  let stepIndex=0;
-  const dialog=document.getElementById('estimate-setup-guide');
-  if(!dialog)return;
-  const body=document.getElementById('estimate-guide-body');
-  const progress=document.getElementById('estimate-guide-progress');
-  const back=document.getElementById('estimate-guide-back');
-  const next=document.getElementById('estimate-guide-next');
-  const action=document.getElementById('estimate-guide-action');
-  const render=()=>{
-    const current=steps[stepIndex];
-    progress.innerHTML=steps.map((s,i)=>`<span class="guide-step-dot ${i===stepIndex?'active':''} ${i<stepIndex?'complete':''}" aria-label="Step ${i+1}: ${escapeHtml(s.title)}" ${i===stepIndex?'aria-current="step"':''}></span>`).join('');
-    body.innerHTML=`<p class="eyebrow">Step ${stepIndex+1} of ${steps.length}</p><h3>${escapeHtml(current.title)}</h3><p>${escapeHtml(current.desc)}</p>${!state.projectId&&stepIndex>0?'<p class="guide-notice">Create or select a project before adding or editing estimate items.</p>':''}`;
-    back.disabled=stepIndex===0;
-    next.textContent=stepIndex===steps.length-1?'Finish':'Next';
-    action.textContent=current.action;
-  };
-  document.getElementById('estimate-setup-guide-open')?.addEventListener('click',()=>{stepIndex=0;render();dialog.showModal()});
-  dialog.querySelectorAll('[data-guide-close]').forEach(button=>button.addEventListener('click',()=>dialog.close()));
-  back.addEventListener('click',()=>{stepIndex=Math.max(0,stepIndex-1);render()});
-  next.addEventListener('click',()=>{if(stepIndex===steps.length-1){dialog.close();return}stepIndex++;render()});
-  action.addEventListener('click',()=>{
-    const current=stepIndex;
-    dialog.close();
-    if(current===0){
-      if(state.projectData){setView('estimate');document.querySelector('#project-name')?.focus();}
-      else if(typeof openProjectForm==='function')openProjectForm();
-      return;
-    }
-    if(!state.projectId){
-      if(typeof toast==='function')toast('Create or choose an estimate project first',true);
-      if(typeof openProjectForm==='function')openProjectForm();
-      return;
-    }
-    setView('estimate');
-    const targets=['','#smart-search-input','#estimate-lines','#estimate-cost-separation','#metric-quoted'];
-    if(current===4){
-      if(typeof openRevisions==='function')openRevisions(state.projectId).catch(error=>toast(error.message,true));
-      return;
-    }
-    const el=document.querySelector(targets[current]);
-    if(el){el.scrollIntoView({behavior:'smooth',block:'center'});if(current===1)el.focus({preventScroll:true});}
-  });
-})();
+// A project can be the estimate for more than one opportunity. Keep the lookup
+// separate from pricing so editing a quantity never needs to read the Tender store.
+let estimateOpportunityLookup = null;
+
+function updateOpportunityButton(lookup) {
+  const button = document.getElementById('estimate-opportunities-button');
+  button.disabled = !lookup.items.length || lookup.loading;
+  button.title = lookup.message;
+  if (lookup.items.length > 1) {
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.setAttribute('aria-controls', 'estimate-opportunities-dialog');
+  } else {
+    button.removeAttribute('aria-haspopup');
+    button.removeAttribute('aria-controls');
+  }
+}
+
+async function renderEstimateOpportunities(projectId, refresh = false) {
+  const userId = state.user?.id;
+  const current = estimateOpportunityLookup;
+  if (current && current.projectId === projectId && current.userId === userId && !refresh) {
+    updateOpportunityButton(current);
+    return current;
+  }
+
+  const lookup = {projectId, userId, items: [], loading: Boolean(projectId && userId),
+    message: projectId ? 'Checking linked opportunities…' : 'Select an estimate to view its linked opportunities.'};
+  estimateOpportunityLookup = lookup;
+  updateOpportunityButton(lookup);
+  if (!lookup.loading) return lookup;
+  try {
+    const result = await api(`/api/projects/${projectId}/opportunities`);
+    if (!Array.isArray(result.items)) throw new Error('Missing opportunity links');
+    lookup.items = result.items;
+    lookup.message = lookup.items.length > 1 ? 'Choose a linked Tender opportunity.' :
+      lookup.items.length ? 'Open the linked Tender opportunity.' : 'No opportunity is linked to this estimate.';
+  } catch {
+    lookup.message = 'Could not check linked opportunities. Reopen the estimate to try again.';
+  } finally {
+    lookup.loading = false;
+    if (estimateOpportunityLookup === lookup) updateOpportunityButton(lookup);
+  }
+  return lookup;
+}
+
+async function openEstimateOpportunity(chosenId) {
+  // Verify the current relationship before leaving, including after another user unlinks it.
+  const selection = state.projectLoadRequest;
+  const lookup = await renderEstimateOpportunities(state.projectId, true);
+  if (selection !== state.projectLoadRequest || lookup !== estimateOpportunityLookup || lookup.projectId !== state.projectId ||
+      lookup.userId !== state.user?.id || state.view !== 'estimate') return;
+  const dialog = document.getElementById('estimate-opportunities-dialog');
+  const target = chosenId ? lookup.items.find(item => item.id === chosenId) :
+    lookup.items.length === 1 ? lookup.items[0] : null;
+  if (target) {
+    if (canLeaveEstimate()) location.assign('/tenders/opportunities?' + new URLSearchParams({opportunity: target.id}));
+    return;
+  }
+  if (!lookup.items.length) {
+    if (dialog.open) dialog.close();
+    toast(lookup.message);
+    return;
+  }
+  const list = document.getElementById('estimate-opportunities-list');
+  list.replaceChildren(...lookup.items.map(item => {
+    const row = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button secondary';
+    const name = document.createElement('strong');
+    name.textContent = item.name;
+    const context = document.createElement('small');
+    context.textContent = [item.region, item.due && dateLabel(item.due)].filter(Boolean).join(' · ');
+    button.append(name, context);
+    button.addEventListener('click', () => openEstimateOpportunity(item.id));
+    row.append(button);
+    return row;
+  }));
+  if (!dialog.open) dialog.showModal();
+}
+
+document.getElementById('estimate-opportunities-button').addEventListener('click', () => openEstimateOpportunity());
+function refreshVisibleEstimateOpportunities() {
+  if (state.view === 'estimate' && state.projectId && !document.hidden && !estimateOpportunityLookup?.loading) {
+    renderEstimateOpportunities(state.projectId, true);
+  }
+}
+window.addEventListener('focus', refreshVisibleEstimateOpportunities);
+window.addEventListener('online', refreshVisibleEstimateOpportunities);
+window.addEventListener('pageshow', event => { if (event.persisted) refreshVisibleEstimateOpportunities(); });

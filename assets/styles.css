@@ -2330,17 +2330,6 @@ html[data-theme="dark"] #estimate-lines .assembly-row.catalog-highlighted>td{bac
 .revision-diff-table td{vertical-align:top;overflow-wrap:anywhere;line-height:1.5;font-size:12px}
 .revision-diff-table td hr{border:0;border-top:1px solid var(--line);margin:7px 0}
 .revision-diff-table small{display:block;color:var(--muted)}
-.estimate-setup-guide{width:min(530px,calc(100vw - 24px));max-width:530px;max-height:min(88vh,740px);border-radius:17px;padding:24px;color:var(--ink);background:var(--surface);border:1px solid var(--line)}
-.estimate-setup-guide::backdrop{background:rgba(3,15,22,.75)}
-.estimate-guide-progress{display:flex;align-items:center;gap:7px;margin:20px 0}
-.guide-step-dot{height:7px;flex:1;border-radius:99px;background:#476070}
-.guide-step-dot.active{background:#0eb9b0}
-.guide-step-dot.complete{background:#3ea78c}
-.estimate-guide-body{background:rgba(32,110,122,.10);border:1px solid var(--line);border-radius:12px;padding:17px;min-height:165px}
-.estimate-guide-body h3{font-size:21px;margin:8px 0}
-.estimate-guide-body p{font-size:14px;line-height:1.6}
-.estimate-guide-body .guide-notice{color:#eab75a}
-.estimate-guide-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:20px}
 @media(max-width:700px){
  .estimate-save-state{font-size:12px;min-height:34px}
  .estimate-ux-heading{gap:8px}
@@ -2348,8 +2337,6 @@ html[data-theme="dark"] #estimate-lines .assembly-row.catalog-highlighted>td{bac
  .suggestion-entry{display:grid;grid-template-columns:minmax(0,1fr) auto}
  .suggestion-entry>.suggestion-item{min-width:0}
  .suggestion-quick-add{font-size:12px;max-width:78px;padding:8px 9px}
- .estimate-setup-guide{padding:17px}
- .estimate-guide-actions>.button{flex:1}
 }
 @media(prefers-reduced-motion:reduce){.estimate-save-state[data-status=saving] .save-dot{animation:none}}
 

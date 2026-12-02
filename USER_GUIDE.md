@@ -46,7 +46,7 @@ Open **? Help** inside the website to search these instructions.
 ### My Profile, photo and security
 
 1. Select your name or photo in the sidebar and edit your name, contact details and job title.
-2. Upload a profile photo or select initials. Choose My homepage.
+2. Select Change Photo to upload a picture, or Use initials to display your initials. Save profile applies your choice.
 3. Enter the current password when changing your username or password, then save.
 
 **Tip:** A password change signs out other sessions.
@@ -66,13 +66,14 @@ Open **? Help** inside the website to search these instructions.
 
 1. Select New Project. Enter the project name, builders, team and submission deadline.
 2. Open the project, then set labour rate, working hours/day, crew size and mark-ups.
-3. Use Manage project & activity to update its brief, team assignments and workflow.
+3. Use Manage Project to update its brief, team assignments and workflow.
+4. Select Opportunities to open the linked Tender opportunity. If several are linked, choose one from the list. The button is disabled when there are no links.
 
 **Tip:** Changes to costing settings affect project calculations; check totals before exporting.
 
 ### Project progress and deadlines
 
-1. Use the Progress dropdown beside Estimate Setup guide.
+1. Use the Progress dropdown above the project name.
 2. Choose Not started, In progress, In review, Submitted or Closed as appropriate.
 3. In review requires a review deadline. Submitted represents an estimate that has been submitted.
 
@@ -142,7 +143,7 @@ Open **? Help** inside the website to search these instructions.
 ### Notes, contributors and activity
 
 1. Use Add Note to record assumptions, clarifications and decisions.
-2. Use Manage project & activity to inspect the project journey, permissions and history.
+2. Use Manage Project to inspect the project journey, permissions and history.
 3. Read activity and revisions before changing an estimate another colleague is editing.
 
 **Tip:** Edits and notes are attributed to the signed-in account.

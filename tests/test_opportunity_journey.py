@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from conest_app import opportunities as op, tenders
 from conest_app.database import connect
-from conest_app.opportunity_journey import estimator_choices, link_estimator
+from conest_app.opportunity_journey import estimator_choices, link_estimator, opportunities_for_estimate
 from tests import test_opportunities as fixture
 
 
@@ -27,6 +27,30 @@ class JourneyTests(unittest.TestCase):
         self.assertEqual(journey['chaseUp']['updates'],0)
         self.assertEqual(journey['outcome']['label'],'Not recorded')
         self.assertEqual(journey['nextAction']['title'],'Make approval decision')
+
+    def test_estimate_opportunities_follow_current_explicit_links(self):
+        with connect() as db:
+            stamp = tenders.timestamp()
+            pid = db.execute('INSERT INTO projects(name,client,created_at,updated_at) VALUES(?,?,?,?)',
+                             ('Same name only', '', stamp, stamp)).lastrowid
+        self.create(project='Same name only')
+        linked = []
+        for name in ('West Annex', 'Harbour Fitout', 'Retired Works'):
+            item = self.create(project=name, location=name)
+            linked.append(link_estimator(self.store, {'id': item['id'], 'revision': item['revision'],
+                                                       'estimatorProjectId': pid}, self.creator)['opportunity'])
+        def names():
+            return [row['name'] for row in opportunities_for_estimate(self.store, pid)]
+
+        self.assertEqual(names(), ['Harbour Fitout', 'Retired Works', 'West Annex'])
+        with self.store.connect() as db:
+            db.execute("INSERT INTO opportunity_reset_entries(kind,record_key,retired_at) VALUES('opportunity',?,?)",
+                       (linked[2]['id'], stamp))
+        op.delete(self.store, {'id': linked[0]['id'], 'revision': linked[0]['revision']}, self.admin)
+        self.assertEqual(names(), ['Harbour Fitout'])
+        link_estimator(self.store, {'id': linked[1]['id'], 'revision': linked[1]['revision'],
+                                    'estimatorProjectId': None}, self.creator)
+        self.assertEqual(names(), [])
 
     def test_explicit_estimator_link_is_audited_revision_checked_and_can_unlink(self):
         pending=self.create(project='Estimate linkage')

@@ -103,7 +103,7 @@ export default function Opportunities({requestedId,onRequestHandled,onOpenChaseU
   const [quoteFilter,setQuoteFilter]=useState('all'),[closedFilter,setClosedFilter]=useState('all');
   const [quickView,setQuickView]=useState('all');
   const [analyticsView,setAnalyticsView]=useState(false);
-  const [teamView,setTeamView]=useState(false),[reload,setReload]=useState(0),[selectedId,setSelectedId]=useState<string|null>(null);
+  const [teamView,setTeamView]=useState(false),[reload,setReload]=useState(0),[selectedId,setSelectedId]=useState<string|null>(()=>new URLSearchParams(location.search).get('opportunity'));
   const [detail,setDetail]=useState<OpportunityDetail|null>(null),[detailLoading,setDetailLoading]=useState(false),[detailError,setDetailError]=useState('');
   const [detailTab,setDetailTab]=useState('overview'),[form,setForm]=useState<Draft|null>(null),[builderDraft,setBuilderDraft]=useState('');
   const [management,setManagement]=useState<Management|null>(null),[decision,setDecision]=useState<Decision|null>(null),[reason,setReason]=useState('');
@@ -226,6 +226,14 @@ export default function Opportunities({requestedId,onRequestHandled,onOpenChaseU
   },[]);
   useEffect(()=>{if(selectedId)void loadDetail(selectedId);else{detailRequest.current?.abort();setDetail(null)}return()=>detailRequest.current?.abort()},[selectedId,loadDetail]);
   useEffect(()=>{if(requestedId){setSelectedId(requestedId);setDetailTab('overview');onRequestHandled()}},[requestedId,onRequestHandled]);
+  function closeOpportunity(){
+    setSelectedId(null);
+    const address=new URL(location.href);
+    if(address.searchParams.has('opportunity')){
+      address.searchParams.delete('opportunity');
+      history.replaceState(history.state,'',address);
+    }
+  }
   function openItem(id:string){setSelectedId(id);setDetailTab('overview');setDetail(null);setActionError('');setActivityError('')}
   async function openLinkedProject(item:Opportunity){
     if(linkedProjectRequest.current)return;
@@ -313,7 +321,7 @@ export default function Opportunities({requestedId,onRequestHandled,onOpenChaseU
     toast.success(data.alreadyQuoted?'This quote is already in Project Chase-up':'Quote saved to Projects and Project Chase-up',submissionId?{action:{label:'Open chase-up',onClick:()=>onOpenChaseUp(submissionId)}}:undefined);
     if(submissionId)onOpenChaseUp(submissionId);
   }
-  async function saveDecision(e:React.FormEvent){e.preventDefault();if(!selected||!decision)return;const result=await mutate(decision==='delete'?'':'/decision',{id:selected.id,revision:selected.revision,decision,reason},decision==='delete'?'DELETE':'POST');if(result){if(decision==='delete'){setSelectedId(null);setDetail(null);toast.success('Opportunity deleted; activity retained')}else toast.success(decision==='pending'?'Opportunity sent for approval':decision==='review'?'Opportunity moved to In Review':decision==='approved'?'Opportunity approved':'Opportunity rejected');setDecision(null);setReason('')}}
+  async function saveDecision(e:React.FormEvent){e.preventDefault();if(!selected||!decision)return;const result=await mutate(decision==='delete'?'':'/decision',{id:selected.id,revision:selected.revision,decision,reason},decision==='delete'?'DELETE':'POST');if(result){if(decision==='delete'){closeOpportunity();setDetail(null);toast.success('Opportunity deleted; activity retained')}else toast.success(decision==='pending'?'Opportunity sent for approval':decision==='review'?'Opportunity moved to In Review':decision==='approved'?'Opportunity approved':'Opportunity rejected');setDecision(null);setReason('')}}
   async function loadOlderActivity(){
     if(!selected||!detail?.nextActivityCursor||activityPending.current)return;
     activityPending.current=true;setActivityLoading(true);setActivityError('');const id=selected.id;
@@ -357,7 +365,7 @@ export default function Opportunities({requestedId,onRequestHandled,onOpenChaseU
       {analyticsView&&<OpportunityAnalytics/>}
     </div>
 
-    <Sheet open={!!selectedId} onOpenChange={open=>{if(!open)setSelectedId(null)}}><SheetContent className="op-detail-sheet"><SheetHeader><div className="op-eyebrow">OPPORTUNITY</div><SheetTitle>{selected?.project||'Opportunity details'}</SheetTitle><SheetDescription>{selected?`${selected.region} · Created by ${selected.createdByName||'Workbook import'}`:'Loading project information'}</SheetDescription></SheetHeader>
+    <Sheet open={!!selectedId} onOpenChange={open=>{if(!open)closeOpportunity()}}><SheetContent className="op-detail-sheet"><SheetHeader><div className="op-eyebrow">OPPORTUNITY</div><SheetTitle>{selected?.project||'Opportunity details'}</SheetTitle><SheetDescription>{selected?`${selected.region} · Created by ${selected.createdByName||'Workbook import'}`:'Loading project information'}</SheetDescription></SheetHeader>
       {detailLoading&&!selected&&<div className="op-loading" role="status"><RefreshCw className="op-spin" size={20}/>Loading details…</div>}{detailError&&<div className="error-banner" role="alert">{detailError}<button onClick={()=>selectedId&&loadDetail(selectedId)}>Retry</button></div>}
       {selected&&<div className="op-detail-body"><div className="op-detail-status">{selected.deletedAt?<span className="op-status op-status-expired">Deleted · history retained</span>:<StatusBadge status={selected.status}/>}{detail?.journey?.outcome.key==='lost'&&<span className="op-status op-status-rejected">Final outcome · Lost</span>}<strong>{selected.budget?`Budget: ${selected.budget}`:<Money value={selected.value}/>}</strong></div>      {selected.status!=='rejected'&&selected.status!=='expired'&&<div className="op-docs-detail-row"><span>Project documents</span><DocumentAvailability item={selected} change={toggleDocuments} busy={busy}/></div>}
       {selected.status==='approved'&&isOpportunityQuoted(selected)&&<QuoteRevisions key={selected.id+'-'+selected.revision}

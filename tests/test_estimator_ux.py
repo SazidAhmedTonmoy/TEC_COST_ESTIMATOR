@@ -17,7 +17,7 @@ class EstimatorUx3718Tests(unittest.TestCase):
     def test_save_status_and_optional_cost_separation(self):
         html=(ROOT/'assets/index.html').read_text()
         js=(ROOT/'assets/app.js').read_text()
-        for key in ('estimate-save-state','estimate-optional-total','estimate-included-total','estimate-setup-guide'):
+        for key in ('estimate-save-state','estimate-optional-total','estimate-included-total','estimate-opportunities-button'):
             self.assertIn('id="'+key+'"',html)
         for status in ('saving','saved','dirty','error'):
             self.assertIn("setEstimateSaveState('"+status+"')",js)
@@ -51,7 +51,7 @@ class EstimatorUx3718Tests(unittest.TestCase):
         for name in assets:
             self.assertTrue((ROOT/'assets'/name).exists(),name)
         js=(ROOT/'assets'/next(n for n in assets if n.endswith('.js'))).read_text()
-        for feature in ('Show unallocated only','estimate-setup-guide','Changed estimate items','suggestion-quick-add'):
+        for feature in ('Show unallocated only','estimate-opportunities-button','Changed estimate items','suggestion-quick-add'):
             self.assertIn(feature,js)
 
 if __name__=='__main__':

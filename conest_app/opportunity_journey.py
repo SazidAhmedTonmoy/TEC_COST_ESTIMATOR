@@ -26,6 +26,22 @@ def _linked_estimate(item):
             'available': bool(row)}
 
 
+def opportunities_for_estimate(store, project_id):
+    """List live, explicitly linked records for the authenticated estimate view."""
+    from . import opportunities as op
+    op.initialize(store)
+    where, args = op._query({})
+    with store.connect() as db:
+        rows = db.execute(f"""
+            SELECT o.id, json_extract(o.body, '$.project') AS name, o.region, o.due
+            FROM opportunities o
+            WHERE {where} AND json_extract(o.body, '$.estimatorProjectId') = ?
+              AND json_type(o.body, '$.estimatorProjectId') = 'integer'
+            ORDER BY name COLLATE NOCASE, o.region, o.due, o.id
+        """, (*args, project_id))
+        return [dict(row) for row in rows]
+
+
 def linked_submission_map(db, items):
     ids = {sid for item in items for sid in item.get('submissionIds') or [] if isinstance(sid, str)}
     if not ids:

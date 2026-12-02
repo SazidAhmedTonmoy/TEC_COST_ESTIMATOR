@@ -34,6 +34,16 @@ test('both profiles use the shared responsive layout and the account identity op
  assert.doesNotMatch(estimator+tender,/class(?:Name)?="profile-shortcut"/);
 });
 
+test('both account forms keep the photo and its actions above the account fields',()=>{
+ for(const template of [estimator,profile]){
+  const photo=template.slice(template.indexOf('class="profile-photo-area')>=0?template.indexOf('class="profile-photo-area'):template.indexOf('className="profile-photo-area'));
+  assert.ok(photo.indexOf('profile-photo-ring')<photo.indexOf('profile-photo-actions'));
+  assert.ok(photo.indexOf('>Change Photo</button>')<photo.indexOf('>Use initials</button>'));
+  assert.ok(photo.indexOf('>Use initials</button>')<photo.indexOf('profile-fields'));
+  assert.doesNotMatch(photo,/<strong>Profile photo<\/strong>/i);
+ }
+});
+
 test('Tender-native profile saves against the same account endpoint and rotates CSRF correctly',()=>{
  assert.match(profile,/request\('\/api\/auth\/profile'/);
  assert.match(profile,/method:'PATCH'/);
