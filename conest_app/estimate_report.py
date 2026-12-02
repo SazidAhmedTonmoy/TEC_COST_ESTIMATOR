@@ -20,6 +20,7 @@ from openpyxl.worksheet.hyperlink import Hyperlink
 from openpyxl.worksheet.page import PageMargins
 
 from .builders import read_builders
+from .estimate_category_views import write_detail_targets
 from .estimate_preview import row_values
 from .estimate_sections import section_key
 
@@ -129,7 +130,7 @@ def category_totals(parents, detail):
     return totals
 
 
-def category_register(ws, parents, total, money, groups, ranked, preview, focus):
+def category_register(ws, parents, total, money, groups, ranked, preview):
     category_count, chart_slots = len(groups), len(ranked)
     cache, detail = preview[CATEGORIES], preview[DETAIL]
     cache.update(D1=detail['A1'], G5=detail[f'L{total}'],
@@ -141,7 +142,7 @@ def category_register(ws, parents, total, money, groups, ranked, preview, focus)
     ws.row_dimensions[2].height=25
     jump(ws,'A4',SUMMARY)
     jump(ws,'B4',DETAIL,end='C4')
-    write(ws,'A5','Select a category to see all its items and components.',role='sub',end='D5')
+    write(ws,'A5','Select a category to open its items in Estimate Detail.',role='sub',end='D5')
     write(ws,'E5','Included estimate',role='total_label',end='F5')
     write(ws,'G5',f"='{DETAIL}'!L{total}",role='total',end='H5',fmt=money)
     labels=('Category','Supply materials','Installation materials','Labour','Labour hours',
@@ -166,6 +167,7 @@ def category_register(ws, parents, total, money, groups, ranked, preview, focus)
     names = list(groups)
     rank = {name:i for i,(name,amount) in enumerate(sorted(groups.items(), key=lambda pair:-pair[1]['G']),1)
             if amount['G']>0}
+    write_detail_targets(ws, DETAIL, parents, first, total, cache)
     seen = set()
     for i,(line,parent) in enumerate(parents):
         row=first+i
@@ -174,13 +176,7 @@ def category_register(ws, parents, total, money, groups, ranked, preview, focus)
         ws[f'N{row}']=f'=IF({name}="","Other",{name})'
         # EXACT treats punctuation, work codes and case as literal category text.
         ws[f'O{row}']=1 if i==0 else f'=IF(SUMPRODUCT(--EXACT($N${first}:N{row},N{row}))=1,MAX($O${first}:O{row-1})+1,0)'
-        ws[f'P{row}']=parent
-        last_item = (parents[i+1][1] if i+1<len(parents) else total)-1
-        ws[f'Z{row}']=last_item
         category = section_key(line.get('category_key') or line.get('category_snapshot'))
-        ws[f'AA{row}']=category
-        ws[f'AA{row}'].data_type='s'
-        ws[f'AB{row}']=focus[category]
         register_name = names[i] if i < len(names) else ''
         first_occurrence = category not in seen
         seen.add(category)
@@ -194,12 +190,7 @@ def category_register(ws, parents, total, money, groups, ranked, preview, focus)
         match=f'MATCH({i+1},{col_range("O")},0)'
         ws[f'J{row}']=f'=IFERROR(INDEX({col_range("N")},{match}),"")'
         ws[f'K{row}']=f'=IF(OR(J{row}="",G{row}<=0),0,COUNTIF({col_range("G")},">"&G{row})+COUNTIF($G${first}:G{row},G{row}))'
-        # If an estimator changes the category structure inside Excel, navigate
-        # to the regrouped source rows instead of a previously exported view.
-        last_match = f'LOOKUP(2,1/EXACT({col_range("N")},J{row}),{col_range("Z")})'
-        source_range = f'"\'{DETAIL}\'!A"&INDEX({col_range("P")},{match})&":N"&{last_match}'
-        destination = f'IF($W$5,INDEX({col_range("AB")},{match}),{source_range})'
-        name_link = f'HYPERLINK("#"&{destination},J{row})'
+        name_link = f'HYPERLINK(INDEX({col_range("P")},{match}),J{row})'
         write(ws,f'A{row}',f'=IF(J{row}="","",{name_link})',role='nav')
         for col,data_col in [('B','Q'),('C','R'),('D','S'),('E','T'),('G','U'),('H','V')]:
             formula=f'SUMPRODUCT(--EXACT({col_range("N")},$J{row}),{col_range(data_col)})'
@@ -212,8 +203,7 @@ def category_register(ws, parents, total, money, groups, ranked, preview, focus)
         formula=[f'AND($J{first}<>"",MOD(ROW(),2)=0)'],fill=PatternFill('solid',fgColor='EFF5F5')))
     # Direct cell ranges work in Excel and LibreOffice. The last bar pools
     # additional categories when a worksheet edit introduces a new priced scope.
-    ws['W5']=f'=SUMPRODUCT(--EXACT({col_range("N")},{col_range("AA")}))={len(parents)}'
-    cache.update(W4=len(rank), W5=True)
+    cache['W4'] = len(rank)
     ws['W4']=f'=COUNTIF({col_range("G")},">0")'
     for i in range(chart_slots):
         row=first+i
@@ -229,7 +219,7 @@ def category_register(ws, parents, total, money, groups, ranked, preview, focus)
         ws[f'Y{row}']='='+value
         ws[f'Y{row}'].number_format = money
         row_values(cache, row, X=ranked[i][0], Y=ranked[i][1])
-    for col in (*'IJKLMNOPQRSTUVWXYZ','AA','AB'):
+    for col in 'IJKLMNOPQRSTUVWXYZ':
         ws.column_dimensions[col].hidden=True
 
 
@@ -346,7 +336,7 @@ def project_notes(ws, project, first):
     return row - 1
 
 
-def add_estimate_report(ws, categories, data, parents, total, money, preview, focus):
+def add_estimate_report(ws, categories, data, parents, total, money, preview):
     project=data['project']
     currency=project.get('currency') or 'AUD'
     detail_cache = preview[DETAIL]
@@ -356,7 +346,7 @@ def add_estimate_report(ws, categories, data, parents, total, money, preview, fo
     if len(ranked)>MAX_BARS:
         ranked = ranked[:MAX_BARS-1]+[('Remaining categories',sum(v for _,v in ranked[MAX_BARS-1:]))]
     mix = [detail_cache[f'{col}{total}'] for col in ('AB','AC','J')]
-    category_register(categories,parents,total,money,groups,ranked,preview,focus)
+    category_register(categories,parents,total,money,groups,ranked,preview)
     page(ws,[2.5]+[10]*18+[2.5])
     ws.sheet_view.zoomScale=85
     ws.sheet_properties.tabColor='0B777A'

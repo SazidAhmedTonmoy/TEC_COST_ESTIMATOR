@@ -9,7 +9,7 @@ from openpyxl import load_workbook
 
 from conest_app import projects
 from conest_app.database import connect, initialize
-from conest_app.estimate_report import DETAIL, SUMMARY
+from conest_app.estimate_report import CATEGORIES, DETAIL, SUMMARY
 from conest_app.exporter import export_estimate
 from support_estimate_data import seed
 
@@ -37,7 +37,6 @@ class EstimateReportTests(unittest.TestCase):
         return book
 
     def test_read_only_values_complete_category_selection_and_hidden_inputs(self):
-        from openpyxl.utils import quote_sheetname
         from conest_app import estimate_areas
         with connect() as conn:
             projects.update_project_line(conn,self.pid,self.records['second_line_id'],{'category_snapshot':"Power / LV's"})
@@ -55,23 +54,26 @@ class EstimateReportTests(unittest.TestCase):
         self.assertAlmostEqual(saved[SUMMARY]['O8'].value,estimate['totals']['labor'])
         self.assertAlmostEqual(sum(saved[SUMMARY][f'S{r}'].value for r in range(25,28)),1)
         self.assertTrue(saved[SUMMARY]['F17'].value)
-        self.assertTrue(saved['Category Breakdown']['W5'].value)
         self.assertEqual(formulas[DETAIL]['G7'].data_type,'f')
         for col in ('X','Y','Z','AA','AB','AC'):
             self.assertTrue(formulas[DETAIL].column_dimensions[col].hidden,col)
-        views=formulas.worksheets[-2:]
-        for i,(sheet,line) in enumerate(zip(views,estimate['lines'])):
-            selection=f'A6:N{6+len(line["components"])}'
-            self.assertEqual(sheet.freeze_panes,'A6')
-            self.assertTrue(sheet.protection.sheet)
-            self.assertTrue(sheet['D6'].protection.locked)
-            self.assertFalse(formulas[DETAIL]['D6'].protection.locked)
-            self.assertEqual(str(sheet.sheet_view.selection[-1].sqref),selection)
-            self.assertEqual(formulas['Category Breakdown'][f'AB{8+i}'].value,
-                             f'{quote_sheetname(sheet.title)}!{selection}')
-            self.assertAlmostEqual(saved[sheet.title]['L6'].value,line['quoted_total'])
-            self.assertEqual(saved[sheet.title]['B7'].value,line['components'][0]['description'])
-            self.assertTrue(sheet['D3'].hyperlink.location.startswith("'Estimate Detail'!"))
+        self.assertEqual(formulas.sheetnames, [SUMMARY, CATEGORIES, DETAIL, 'AREA ALLOCATIONS',
+                                              'AREA SUMMARY', 'STRUCTURED BREAKDOWN'])
+        self.assertEqual(formulas[DETAIL].freeze_panes, 'A6')
+        self.assertEqual(formulas[DETAIL]['D3'].hyperlink.location, f"'{CATEGORIES}'!A1")
+        start = 6
+        for index, line in enumerate(estimate['lines']):
+            register_row = 8 + index
+            end = start + len(line['components'])
+            self.assertEqual(saved[CATEGORIES][f'A{register_row}'].value, line['category_key'])
+            self.assertIn('HYPERLINK(INDEX($P$', formulas[CATEGORIES][f'A{register_row}'].value)
+            self.assertEqual(saved[CATEGORIES][f'P{register_row}'].value, f"#'{DETAIL}'!A{start}:N{end}")
+            self.assertEqual(saved[DETAIL][f'A{start}'].value, line['category_key'])
+            self.assertAlmostEqual(saved[DETAIL][f'L{start}'].value, line['quoted_total'])
+            self.assertEqual(saved[DETAIL][f'B{start+1}'].value, line['components'][0]['description'])
+            self.assertFalse(formulas[DETAIL][f'D{start}'].protection.locked)
+            self.assertEqual(formulas[DETAIL].row_dimensions[end].outlineLevel, 1)
+            start = end + 1
         areas=saved['AREA SUMMARY']
         self.assertAlmostEqual(areas[f'E{areas.max_row}'].value,estimate['totals']['quoted'])
         for sheet in formulas:
@@ -82,6 +84,38 @@ class EstimateReportTests(unittest.TestCase):
                         self.assertNotEqual(value.data_type,'e',f'{sheet.title}!{cell.coordinate}')
                         if value.data_type!='str':
                             self.assertIsNotNone(value.value,f'{sheet.title}!{cell.coordinate}')
+
+    def test_interleaved_categories_link_to_whole_blocks_on_one_detail_sheet(self):
+        with connect() as conn:
+            estimate = projects.calculate_project(conn, self.pid)
+        original = estimate['lines'][0]
+        power = "Power / LV's [A]?"
+        labels = [power, 'Lighting', power, power.lower(), '', 'Lighting']
+        estimate['lines'] = [
+            dict(original, category_key=name, category_snapshot=name, display_name=f'Item {i}',
+                 components=original['components'][:i % 3])
+            for i, name in enumerate(labels)
+        ]
+        path = export_estimate(estimate, self.root / 'categories.xlsx')
+        with path.open('rb') as stream:
+            book = load_workbook(stream, data_only=True)
+        self.addCleanup(book.close)
+        self.assertEqual(book.sheetnames, [SUMMARY, CATEGORIES, DETAIL])
+        register, detail = book[CATEGORIES], book[DETAIL]
+        # Original input is interleaved. Within each exported block, items retain their original order.
+        groups = [(power, [0, 2]), ('Lighting', [1, 5]), (power.lower(), [3]), ('Other', [4])]
+        first_row, helper_row = 6, 8
+        for index, (category, items) in enumerate(groups):
+            self.assertEqual(register[f'A{8+index}'].value, category)
+            end = first_row + sum(1 + max(1, i % 3) for i in items) - 1
+            for i in items:
+                self.assertEqual(detail[f'A{first_row}'].value, category)
+                self.assertEqual(detail[f'B{first_row}'].value.splitlines()[0], f'Item {i}')
+                self.assertEqual(register[f'P{helper_row}'].value, f"#'{DETAIL}'!A{first_row}:N{end}")
+                self.assertEqual(register[f'Z{helper_row}'].value, end)
+                first_row += 1 + max(1, i % 3)
+                helper_row += 1
+        self.assertEqual(detail[f'A{first_row}'].value, 'INCLUDED ESTIMATE TOTAL')
 
     def cached_points(self, chart):
         series = chart.series[0]

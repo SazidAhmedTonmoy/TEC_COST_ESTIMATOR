@@ -110,7 +110,7 @@ SECTIONS = [
             'Review included and optional totals, references, remarks and active Breakdown allocations.',
             'Choose Export Excel. Estimate Summary shows the included estimate, material cost, labour cost and hours. Optional pricing is shown separately.',
             'Each bar in Quoted value by category identifies its category and the price of the included items. Direct cost by type shows supply materials, installation materials and labour before final mark-up and D&C. Both hourly and fixed-price labour are included.',
-            'Select a category in Category Breakdown to open its items and components at the top of a linked detail view. Choose Edit in Estimate Detail to change the source quantities. Edit blue rates, quantities and unit prices to recalculate the workbook. When area breakdowns are available, edit allocated quantities on Area Allocations.',
+            'Select a category in Category Breakdown to highlight its items and components in Estimate Detail. Use Category breakdown above the column headings to return to the list. Edit blue rates, quantities and unit prices to recalculate the workbook. When area breakdowns are available, edit allocated quantities on Area Allocations.',
             'Export project JSON to transfer the estimate and its D&C Factor into TEC Flow. Excel edits apply to that workbook only.',
             'Use Share to generate a read-only project view according to its sharing settings.',
         ], 'Sharing or exporting does not give the recipient permission to edit the project.'),

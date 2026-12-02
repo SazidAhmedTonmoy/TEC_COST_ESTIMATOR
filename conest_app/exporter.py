@@ -14,7 +14,6 @@ from openpyxl.worksheet.page import PageMargins
 
 from .estimate_report import (SUMMARY, CATEGORIES, DETAIL, PALETTE, add_estimate_report,
                               link, rate_ref)
-from .estimate_category_views import category_views
 from .estimate_preview import detail_values, save_workbook
 from .estimate_options import LIGHTING_CATEGORIES, primary_component
 from .estimate_sections import excluded_categories, section_key
@@ -463,8 +462,7 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
     for row in [parent for _,parent in line_parent_rows] + [total_row]:
         for col in ('AB','AC'):
             detail[f'{col}{row}'].number_format = money
-    focus = category_views(detail, line_parent_rows, total_row, preview)
-    add_estimate_report(summary, categories, data, line_parent_rows, total_row, money, preview, focus)
+    add_estimate_report(summary, categories, data, line_parent_rows, total_row, money, preview)
     save_workbook(wb, output, preview)
     return output
 
