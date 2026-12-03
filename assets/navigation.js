@@ -1,7 +1,7 @@
 /* Hash addresses work on the existing Python server without rewrite rules.
    Native anchors retain Ctrl/Cmd-click, middle-click and Open in new tab. */
 const pageNavigation={request:0,applying:0};
-const pageNames=new Set(['home','estimate','calendar','catalog','users','imports','settings','profile','light-prices']);
+const pageNames=new Set(['home','estimate','takeoff','calendar','catalog','users','imports','settings','profile','light-prices']);
 function pageAddress(view,id){
   return `#/${view}${['estimate','catalog','light-prices'].includes(view)&&Number.isSafeInteger(Number(id))&&Number(id)>0?`/${Number(id)}`:''}`;
 }

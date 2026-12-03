@@ -245,7 +245,7 @@ function setView(name, load = true, remember = true) {
   if(remember && typeof rememberPage==='function') rememberPage(name);
   $$(".nav-button").forEach((button) => button.classList.toggle("active", button.dataset.view === name));
   $$(".view").forEach((view) => view.classList.toggle("active", view.id === `${name}-view`));
-  const titles = { 'light-prices':'Light Price', home: 'Home', calendar: 'Estimate Calendar', users: 'Manage Users', profile: 'My Profile', estimate: "Build Estimate", catalog: "Catalog Explorer", imports: "Import Files", settings: "Application Settings" };
+  const titles = { 'light-prices':'Light Price', home: 'Home', calendar: 'Estimate Calendar', users: 'Manage Users', profile: 'My Profile', estimate: "Build Estimate", takeoff: 'Takeoff', catalog: "Catalog Explorer", imports: "Import Files", settings: "Application Settings" };
   $("#view-title").textContent = titles[name] || "TEC Flow";
   $("#export-button").classList.toggle("hidden", name !== "estimate");
   $("#share-project-button").classList.toggle("hidden", name !== "estimate");

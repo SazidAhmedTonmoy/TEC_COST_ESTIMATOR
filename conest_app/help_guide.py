@@ -46,6 +46,7 @@ SECTIONS = [
     ('estimator', 'Estimator workspace', [
         ('estimate-home', 'Estimator Home and Project Board', [
             'Use Home for project status, assigned activity, deadlines and the Project Board.',
+            'Recent shows submission deadlines from 14 days before today through 15 days after today, using Sydney dates. Choose a month for Selected month. Clear the month to return to Recent.',
             'Search all accessible projects with the top search box, regardless of selected month or status.',
             'Open an estimate from its project card; use Details & actions for additional project operations.',
             'Administrators can review team activity with selectable week or month.',
@@ -111,7 +112,7 @@ SECTIONS = [
             'Review included and optional totals, references, remarks and active Breakdown allocations.',
             'Choose Export Excel. Estimate Summary shows the included estimate, material cost, labour cost and hours. Optional pricing is shown separately.',
             'Each bar in Quoted value by category identifies its category and the price of the included items. Direct cost by type shows supply materials, installation materials and labour before final mark-up and D&C. Both hourly and fixed-price labour are included.',
-            'Select a category in Category Breakdown to highlight its items and components in Estimate Detail. Use Category breakdown above the column headings to return to the list. Edit blue rates, quantities and unit prices to recalculate the workbook. When area breakdowns are available, edit allocated quantities on Area Allocations.',
+            'Select a category in Category Breakdown to select its full range in Estimate Detail, from the first item through the last component. Use Category breakdown above the column headings to return to the list. Edit blue rates, quantities and unit prices to recalculate the workbook. When area breakdowns are available, edit allocated quantities on Area Allocations.',
             'Export project JSON to transfer the estimate and its D&C Factor into TEC Flow. Excel edits apply to that workbook only.',
             'Use Share to generate a read-only project view according to its sharing settings.',
         ], 'Sharing or exporting does not give the recipient permission to edit the project.'),

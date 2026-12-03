@@ -1,5 +1,5 @@
 /* Project board, account administration and deadline calendar. */
-const workspaceState = { teamSummary: null, teamSummaryKey: '', teamSummaryFetched: 0, teamSummaryPending: null, teamSummaryPendingKey: '', teamSummaryRequest: 0, teamSummaryError: '', summaryMode: 'month', summaryPeriod: '', boardMonth: '', filter: 'month', reminderRows: [], boardView: 'cards', boardSort: 'newest', users: [], teams: [], notesProjectId: null, notesRequest: 0, noteCounts: {}, noteStatusRequests: {}, noteReadPending: {}, notesSyncBusy: false, teamId: null, briefId: null, userId: null, month: new Date(new Date().getFullYear(), new Date().getMonth(), 1), briefRequest: 0, calendarDay: '' };
+const workspaceState = { teamSummary: null, teamSummaryKey: '', teamSummaryFetched: 0, teamSummaryPending: null, teamSummaryPendingKey: '', teamSummaryRequest: 0, teamSummaryError: '', summaryMode: 'month', summaryPeriod: '', boardMonth: '', filter: 'recent', reminderRows: [], boardView: 'cards', boardSort: 'newest', users: [], teams: [], notesProjectId: null, notesRequest: 0, noteCounts: {}, noteStatusRequests: {}, noteReadPending: {}, notesSyncBusy: false, teamId: null, briefId: null, userId: null, month: new Date(new Date().getFullYear(), new Date().getMonth(), 1), briefRequest: 0, calendarDay: '' };
 const statusNames = { draft: 'Not started', in_progress: 'In progress', in_review: 'In review', submitted: 'Submitted', closed: 'Closed' };
 
 function localDateKey(date = new Date()) {
@@ -19,7 +19,7 @@ function projectStatus(project) {
 function setAccount(user, token) {
   const changedUser=state.user?.id!==user.id;
   state.user = user; state.csrfToken = token;
-  if(changedUser){workspaceState.teamSummary=null;workspaceState.teamSummaryKey='';workspaceState.teamSummaryFetched=0;workspaceState.teamSummaryPending=null;workspaceState.teamSummaryPendingKey='';workspaceState.teamSummaryError='';workspaceState.teamSummaryRequest++;workspaceState.summaryMode='month';workspaceState.summaryPeriod='';workspaceState.boardMonth='';workspaceState.filter='month';workspaceState.reminderRows=[];workspaceState.boardView='cards';workspaceState.boardSort='newest';
+  if(changedUser){workspaceState.teamSummary=null;workspaceState.teamSummaryKey='';workspaceState.teamSummaryFetched=0;workspaceState.teamSummaryPending=null;workspaceState.teamSummaryPendingKey='';workspaceState.teamSummaryError='';workspaceState.teamSummaryRequest++;workspaceState.summaryMode='month';workspaceState.summaryPeriod='';workspaceState.boardMonth='';workspaceState.filter='recent';workspaceState.searchAllActive=false;workspaceState.filterBeforeSearch=null;$('#project-search').value='';workspaceState.reminderRows=[];workspaceState.boardView='cards';workspaceState.boardSort='newest';
     try{const saved=localStorage.getItem('conest-project-sort-v31-'+user.id);if(['recent','name','name-desc','deadline','deadline-desc','newest','cost-high','cost-low'].includes(saved))workspaceState.boardSort=saved;}catch(_){}
     try{const saved=localStorage.getItem('conest-project-view-'+user.id);if(['cards','list'].includes(saved))workspaceState.boardView=saved;}catch(_){}
   }
@@ -108,10 +108,16 @@ function renderHome() {
   $('#portfolio-value').textContent = values.size ? 'Active estimate value: '+[...values].map(([currency,value])=>`${currency} ${fmtMoney(value,currency)}`).join(' · ') : '';
 }
 /* Team-level counts only; no person cards, names or individual workload API. */
-function sydneyISOWeek(){
-  const pieces=new Intl.DateTimeFormat('en-GB',{timeZone:'Australia/Sydney',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+const sydneyDayFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit'
+});
+function sydneyCalendarDate(now = new Date()) {
+  const pieces = sydneyDayFormat.formatToParts(now);
   const part=name=>Number(pieces.find(p=>p.type===name)?.value||0);
-  const thursday=new Date(Date.UTC(part('year'),part('month')-1,part('day')));
+  return new Date(Date.UTC(part('year'),part('month')-1,part('day')));
+}
+function sydneyISOWeek(){
+  const thursday=sydneyCalendarDate();
   thursday.setUTCDate(thursday.getUTCDate()+4-(thursday.getUTCDay()||7));
   const year=thursday.getUTCFullYear(),jan4=new Date(Date.UTC(year,0,4));
   jan4.setUTCDate(jan4.getUTCDate()+4-(jan4.getUTCDay()||7));
@@ -171,39 +177,67 @@ function renderSchedule(){
   $('#deadline-agenda').innerHTML=due.length?due.slice(0,5).map(render).join('')+(due.length>5?`<details class="schedule-more"><summary>${due.length-5} more deadlines</summary>${due.slice(5).map(render).join('')}</details>`:''):'<p class="board-empty">You’re up to date. No pending deadlines.</p>';
 }
 
-function homeMetricProjects(projects, filter, month) {
-  if(filter==='month')return projects.filter(p=>(p.submission_deadline||'').slice(0,7)===month);
-  if(filter==='team')return projects.filter(p=>p.is_assigned);
-  return projects;
+function projectBoardPeriod(month, now = new Date()) {
+  const start = month ? new Date(month + '-01T00:00:00Z') : sydneyCalendarDate(now);
+  const end = new Date(start);
+  if (month) {
+    end.setUTCMonth(end.getUTCMonth() + 1, 0);
+  } else {
+    start.setUTCDate(start.getUTCDate() - 14);
+    end.setUTCDate(end.getUTCDate() + 15);
+  }
+  return {start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10)};
 }
-function renderHomeMetrics() {
-  const projects=homeMetricProjects(state.projects,workspaceState.filter,workspaceState.boardMonth||sydneyMonth());
+
+function setProjectBoardFilter(filter) {
+  if (filter === 'recent') workspaceState.boardMonth = '';
+  workspaceState.filter = filter;
+  workspaceState.searchAllActive = false;
+  workspaceState.filterBeforeSearch = null;
+  $('#project-search').value = '';
+  renderProjectBoard();
+}
+
+function renderHomeMetrics(projects, scopeLabel) {
   const metrics = Object.entries(statusNames).map(([key,label]) => [label,projects.filter(p=>p.status===key).length,key]);
   $('#home-metrics').innerHTML = metrics.map(([label,value,filter]) => `<button class="metric home-metric ${filter==='new'?'accent':''}" type="button" data-filter="${filter}"><span>${label}</span><strong>${value}</strong><small>${filter==='new'?'Open to review new team projects':filter==='draft'?'Ready to begin':filter==='in_progress'?'Estimates being prepared':filter==='in_review'?'Review before the deadline':filter==='closed'?'Closed / not submitted':'Submitted estimate'}</small></button>`).join('');
   $('#home-metrics').classList.add('five-metrics');
-  $('#home-metrics').setAttribute('aria-label',workspaceState.filter==='month'?`Projects for ${workspaceState.boardMonth||sydneyMonth()}`:workspaceState.filter==='team'?'My team project statistics':'All time project statistics');
+  $('#home-metrics').setAttribute('aria-label', scopeLabel);
 }
 
 function renderProjectBoard() {
   const term = $('#project-search').value.trim().toLowerCase();
-  const filter = ['all','month','team',...Object.keys(statusNames)].includes(workspaceState.filter)?workspaceState.filter:'all';
-  workspaceState.filter=filter;
-  renderHomeMetrics();
-  const boardMonth=workspaceState.boardMonth||sydneyMonth();
-  $('#project-board-month').value=boardMonth;
-  const monthButton=$('#project-tabs [data-filter=\"month\"]');
-  if(monthButton){monthButton.textContent=boardMonth===sydneyMonth()?'This month':'Selected month';monthButton.title='Submission deadlines in '+boardMonth;}
+  const month = workspaceState.boardMonth;
+  const periodFilter = month ? 'month' : 'recent';
+  const filter = ['all', periodFilter, 'team', ...Object.keys(statusNames)].includes(workspaceState.filter)
+    ? workspaceState.filter : 'all';
+  workspaceState.filter = filter;
+  const period = projectBoardPeriod(month);
+  const periodLabel = 'Submission deadlines ' + dateLabel(period.start) + ' – ' + dateLabel(period.end) + ' (Sydney)';
+  let scopedProjects = state.projects;
+  let scopeLabel = 'All time project statistics';
+  if (filter === periodFilter) {
+    scopedProjects = state.projects.filter(p => p.submission_deadline >= period.start && p.submission_deadline <= period.end);
+    scopeLabel = periodLabel;
+  } else if (filter === 'team') {
+    scopedProjects = state.projects.filter(p => p.is_assigned);
+    scopeLabel = 'My team project statistics';
+  }
+  renderHomeMetrics(scopedProjects, scopeLabel);
+  $('#project-board-month').value = month;
+  $('#project-board-reset-month').classList.toggle('hidden', !month);
+  const periodButton = $('#project-period-filter');
+  periodButton.dataset.filter = periodFilter;
+  periodButton.textContent = month ? 'Selected month' : 'Recent';
+  periodButton.title = periodLabel;
+  periodButton.dataset.rangeStart = period.start;
   const board=$('#project-board');board.dataset.view=workspaceState.boardView;$('#project-view-style').value=workspaceState.boardView;
-  $$('#project-tabs button').forEach(b=>{b.classList.toggle('active',b.dataset.filter===filter);b.setAttribute('aria-pressed',String(b.dataset.filter===filter));});
+  $$('#project-tabs [data-filter]').forEach(b=>{b.classList.toggle('active',b.dataset.filter===filter);b.setAttribute('aria-pressed',String(b.dataset.filter===filter));});
   $('#project-search-scope')?.classList.toggle('hidden',!term);
-  const projects = state.projects.filter(p=>{
-    if (!(p.name+' '+builderText(p)+' '+(p.created_by_name||'')+' '+teamNames(p)+' '+(p.contributors||[]).map(c=>c.name).join(' ')).toLowerCase().includes(term)) return false;
-    // A search always covers every accessible project, regardless of active board filters.
-    if (term) return true;
-    if (filter==='month') return (p.submission_deadline||'').slice(0,7)===boardMonth;
-    if (filter==='team') return p.is_assigned;
-    if (statusNames[filter]) return p.status===filter;
-    return true;
+  const projects = (term ? state.projects : scopedProjects).filter(p => {
+    if (!term) return !statusNames[filter] || p.status === filter;
+    const searchable = [p.name, builderText(p), p.created_by_name, teamNames(p), ...(p.contributors || []).map(c => c.name)];
+    return searchable.join(' ').toLowerCase().includes(term);
   });
   const sort=workspaceState.boardSort;
   $('#project-sort').value=sort;
@@ -515,7 +549,11 @@ async function refreshBoard() {
     if(session.user.must_change_password){setView('profile',false);return;}
     const result=await api('/api/projects');
     if(uid!==state.user?.id)return;
-    if(JSON.stringify(state.projects)===JSON.stringify(result.projects))return;
+    if (JSON.stringify(state.projects) === JSON.stringify(result.projects)) {
+      if (state.view === 'home' && workspaceState.filter === 'recent' &&
+          $('#project-period-filter').dataset.rangeStart !== projectBoardPeriod('').start) renderProjectBoard();
+      return;
+    }
     state.projects=result.projects;renderProjectSelect();
     if(state.view==='home')renderHome();
     if(state.view==='calendar')renderCalendar();
@@ -740,7 +778,7 @@ function bindWorkspaceEvents() {
       workspaceState.searchAllActive=true;
       workspaceState.filter='all';
     }else if(!searching && workspaceState.searchAllActive){
-      workspaceState.filter=workspaceState.filterBeforeSearch||'month';
+      workspaceState.filter=workspaceState.filterBeforeSearch||'recent';
       workspaceState.searchAllActive=false;
       workspaceState.filterBeforeSearch=null;
     }
@@ -756,11 +794,12 @@ function bindWorkspaceEvents() {
     workspaceState.summaryPeriod=event.target.value;renderTeamSummary();loadTeamSummary(true).catch(()=>{});
   });
   $('#project-board-month').addEventListener('change',event=>{
-    if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(event.target.value))return;
-    workspaceState.boardMonth=event.target.value;workspaceState.filter='month';
-    $('#project-search').value='';workspaceState.searchAllActive=false;workspaceState.filterBeforeSearch=null;
-    renderProjectBoard();
+    const month = event.target.value;
+    if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return;
+    workspaceState.boardMonth = month;
+    setProjectBoardFilter(month ? 'month' : 'recent');
   });
+  $('#project-board-reset-month').addEventListener('click', () => setProjectBoardFilter('recent'));
   $('#project-sort').addEventListener('change',event=>{
     const value=event.target.value;if(!['recent','name','name-desc','deadline','deadline-desc','newest','cost-high','cost-low'].includes(value))return;
     workspaceState.boardSort=value;
@@ -828,8 +867,6 @@ function bindWorkspaceEvents() {
     const refresh=event.target.closest('[data-refresh-estimate]');
     if(refresh) loadProject(Number(refresh.dataset.refreshEstimate),{force:true}).catch(error=>toast(error.message,true));
     const filter=event.target.closest('[data-filter]');
-    if(filter) { workspaceState.filter=filter.dataset.filter;
-      $('#project-search').value='';workspaceState.searchAllActive=false;workspaceState.filterBeforeSearch=null;
-      renderProjectBoard(); }
+    if (filter) setProjectBoardFilter(filter.dataset.filter);
   });
 }

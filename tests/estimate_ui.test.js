@@ -3,10 +3,13 @@ const ROOT=path.join(__dirname,'..');
 const read=name=>fs.readFileSync(path.join(ROOT,'assets',name),'utf8');
 const elements=new Map();
 function element(key){if(!elements.has(key)){
- const classes=new Set();elements.set(key,{value:'',innerHTML:'',dataset:{},disabled:false,classList:{toggle(name,on){if(on===undefined){if(classes.has(name)){classes.delete(name);return false;}classes.add(name);return true;}if(on)classes.add(name);else classes.delete(name);return on;},contains(name){return classes.has(name);},add(name){classes.add(name);},remove(name){classes.delete(name);}},setAttribute(){},querySelectorAll(){return [];}});
+ const classes=new Set(), listeners=new Map();elements.set(key,{addEventListener(name,fn){listeners.set(name,fn);},emit(name){listeners.get(name)({target:this,currentTarget:this});},value:'',innerHTML:'',dataset:{},disabled:false,classList:{toggle(name,on){if(on===undefined){if(classes.has(name)){classes.delete(name);return false;}classes.add(name);return true;}if(on)classes.add(name);else classes.delete(name);return on;},contains(name){return classes.has(name);},add(name){classes.add(name);},remove(name){classes.delete(name);}},setAttribute(){},querySelectorAll(){return [];}});
  }return elements.get(key);}
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-const boardCtx={console,Date,Map,Set,document:{addEventListener(){}},$:(s)=>element(s),$$:()=>[],
+// 3 December in Sydney, still 2 December in UTC.
+const instant = '2026-12-02T13:30:00Z';
+class Clock extends Date { constructor(...args){ super(...(args.length ? args : [instant])); } }
+const boardCtx={console,Date:Clock,Map,Set,setInterval(){},window:{addEventListener(){}},document:{addEventListener(){}},$:(s)=>element(s),$$:()=>[],
  state:{user:{id:1,role:'admin'},projects:[]},sydneyMonth:()=> '2026-11',escapeHtml:esc,fmtMoney:n=>String(n||0),
  projectOutcome:()=>'',teamNames:()=>'',builderText:()=>'',dateLabel:s=>s||'',isOverdue:()=>false,projectStatus:()=>'',inReviewQueue:()=>false};
 vm.createContext(boardCtx);
@@ -26,6 +29,50 @@ assert.equal(element('#project-search-scope').classList.contains('hidden'),false
 element('#project-search').value='';
 vm.runInContext('renderProjectBoard()',boardCtx);
 assert.doesNotMatch(element('#project-board').innerHTML,/Backlog from October/,'Clearing search must restore normal filtering');
+
+const period = (month, iso) => JSON.parse(JSON.stringify(boardCtx.projectBoardPeriod(month, new Date(iso))));
+assert.deepEqual(period('', instant), {start:'2026-11-19',end:'2026-12-18'});
+assert.deepEqual(period('', '2026-12-31T13:00:00Z'), {start:'2026-12-18',end:'2027-01-16'});
+assert.deepEqual(period('', '2026-10-03T16:30:00Z'), {start:'2026-09-20',end:'2026-10-19'});
+assert.deepEqual(period('2028-02', instant), {start:'2028-02-01',end:'2028-02-29'});
+
+boardCtx.state.projects = ['2026-11-18','2026-11-19','2026-12-03','2026-12-18','2026-12-19',''].map((date,i) => ({
+  id:i+1,name:'Deadline '+(date || 'missing'),status:'submitted',submission_deadline:date,currency:'AUD'
+}));
+vm.runInContext('bindWorkspaceEvents();setProjectBoardFilter("recent")',boardCtx);
+const boardIds = () => [...element('#project-board').innerHTML.matchAll(/data-open-project="(\d+)"/g)].map(m=>Number(m[1])).sort();
+const month = element('#project-board-month'), tab = element('#project-period-filter');
+const search = element('#project-search'), reset = element('#project-board-reset-month');
+assert.deepEqual(boardIds(), [2,3,4]);
+assert.equal(tab.textContent, 'Recent');
+assert.equal(month.value, '');
+assert.equal(reset.classList.contains('hidden'), true);
+assert.match(element('#home-metrics').innerHTML, /Submitted<\/span><strong>3<\/strong>/);
+month.value='2026-12';month.emit('change');
+assert.deepEqual(boardIds(), [3,4,5]);
+assert.equal(tab.textContent, 'Selected month');
+assert.equal(reset.classList.contains('hidden'), false);
+month.value='2026-11';month.emit('change');
+assert.deepEqual(boardIds(), [1,2]);
+search.value='missing';search.emit('input');
+assert.deepEqual(boardIds(), [6]);
+search.value='';search.emit('input');
+assert.deepEqual(boardIds(), [1,2]);
+reset.emit('click');
+assert.equal(month.value, '');
+assert.equal(tab.textContent, 'Recent');
+assert.deepEqual(boardIds(), [2,3,4]);
+month.value='2026-11';month.emit('change');month.value='';month.emit('change');
+assert.equal(tab.textContent, 'Recent');
+assert.deepEqual(boardIds(), [2,3,4]);
+
+const shell = read('index.html');
+assert.match(shell, /data-view="estimate"[^<]*>[\s\S]*?<\/a>\s*<a [^>]*data-view="takeoff" href="#\/takeoff"/);
+const takeoff = shell.match(/<section id="takeoff-view"[^>]*>([\s\S]*?)<\/section>/)[1];
+assert.equal(takeoff.replace(/<[^>]+>/g,'').trim(),'Under Development');
+boardCtx.location = {hash:'#/takeoff'};
+vm.runInContext(read('navigation.js'), boardCtx);
+assert.equal(vm.runInContext('currentPageRoute().view',boardCtx),'takeoff');
 
 const estimateCtx={console,Date,Map,Set,document:{addEventListener(){}},$:(s)=>element(s),$$:()=>[],
  state:{projectId:3,projectData:{project:{id:3,currency:'AUD',can_edit:true},lines:[]},view:'estimate'},

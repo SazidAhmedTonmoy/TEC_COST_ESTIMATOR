@@ -60,14 +60,22 @@ class EstimateReportTests(unittest.TestCase):
         self.assertEqual(formulas.sheetnames, [SUMMARY, CATEGORIES, DETAIL, 'AREA ALLOCATIONS',
                                               'AREA SUMMARY', 'STRUCTURED BREAKDOWN'])
         self.assertEqual(formulas[DETAIL].freeze_panes, 'A6')
+        register_view = formulas[CATEGORIES].sheet_view
+        self.assertEqual(register_view.pane.activePane, 'bottomLeft')
+        self.assertEqual({s.pane: s.activeCell for s in register_view.selection},
+                         {'topRight': 'B1', 'bottomLeft': 'A8', 'bottomRight': 'B8'})
+        selection, = formulas[DETAIL].sheet_view.selection
+        self.assertEqual((selection.pane, selection.activeCell, str(selection.sqref)), ('bottomLeft', 'A6', 'A6'))
         self.assertEqual(formulas[DETAIL]['D3'].hyperlink.location, f"'{CATEGORIES}'!A1")
         start = 6
         for index, line in enumerate(estimate['lines']):
             register_row = 8 + index
             end = start + len(line['components'])
             self.assertEqual(saved[CATEGORIES][f'A{register_row}'].value, line['category_key'])
-            self.assertIn('HYPERLINK(INDEX($P$', formulas[CATEGORIES][f'A{register_row}'].value)
-            self.assertEqual(saved[CATEGORIES][f'P{register_row}'].value, f"#'{DETAIL}'!A{start}:N{end}")
+            self.assertTrue(formulas[CATEGORIES][f'A{register_row}'].value.startswith('=HYPERLINK('))
+            name = saved[CATEGORIES][f'P{register_row}'].value.removeprefix('#')
+            self.assertEqual(list(formulas.defined_names[name].destinations), [(DETAIL, f'$A${start}:$N${end}')])
+            self.assertEqual(saved[CATEGORIES][f'Z{register_row}'].value, end)
             self.assertEqual(saved[DETAIL][f'A{start}'].value, line['category_key'])
             self.assertAlmostEqual(saved[DETAIL][f'L{start}'].value, line['quoted_total'])
             self.assertEqual(saved[DETAIL][f'B{start+1}'].value, line['components'][0]['description'])
@@ -90,12 +98,15 @@ class EstimateReportTests(unittest.TestCase):
             estimate = projects.calculate_project(conn, self.pid)
         original = estimate['lines'][0]
         power = "Power / LV's [A]?"
-        labels = [power, 'Lighting', power, power.lower(), '', 'Lighting']
+        emergency = 'Emergency & Exit Lighting'
+        labels = [power, emergency, power, power.lower(), '', emergency]
         estimate['lines'] = [
             dict(original, category_key=name, category_snapshot=name, display_name=f'Item {i}',
                  components=original['components'][:i % 3])
             for i, name in enumerate(labels)
         ]
+        # Put the second category across several screens and follow it from both directions.
+        estimate['lines'][1]['components'] = original['components'] * 24
         path = export_estimate(estimate, self.root / 'categories.xlsx')
         with path.open('rb') as stream:
             book = load_workbook(stream, data_only=True)
@@ -103,18 +114,32 @@ class EstimateReportTests(unittest.TestCase):
         self.assertEqual(book.sheetnames, [SUMMARY, CATEGORIES, DETAIL])
         register, detail = book[CATEGORIES], book[DETAIL]
         # Original input is interleaved. Within each exported block, items retain their original order.
-        groups = [(power, [0, 2]), ('Lighting', [1, 5]), (power.lower(), [3]), ('Other', [4])]
+        groups = [(power, [0, 2]), (emergency, [1, 5]), (power.lower(), [3]), ('Other', [4])]
+        blocks = {}
+        sizes = [1 + max(1, len(line['components'])) for line in estimate['lines']]
         first_row, helper_row = 6, 8
         for index, (category, items) in enumerate(groups):
             self.assertEqual(register[f'A{8+index}'].value, category)
-            end = first_row + sum(1 + max(1, i % 3) for i in items) - 1
+            end = first_row + sum(sizes[i] for i in items) - 1
+            name = register[f'P{helper_row}'].value.removeprefix('#')
+            self.assertEqual(list(book.defined_names[name].destinations),
+                             [(DETAIL, f'$A${first_row}:$N${end}')])
+            blocks[category] = (first_row, end)
             for i in items:
                 self.assertEqual(detail[f'A{first_row}'].value, category)
                 self.assertEqual(detail[f'B{first_row}'].value.splitlines()[0], f'Item {i}')
-                self.assertEqual(register[f'P{helper_row}'].value, f"#'{DETAIL}'!A{first_row}:N{end}")
+                if i != items[0]:
+                    self.assertEqual(register[f'P{helper_row}'].value, f"#'{DETAIL}'!A{first_row}:N{end}")
                 self.assertEqual(register[f'Z{helper_row}'].value, end)
-                first_row += 1 + max(1, i % 3)
+                first_row += sizes[i]
                 helper_row += 1
+        for category in (power.lower(), emergency, power, emergency):
+            first_item, last_component = blocks[category]
+            self.assertEqual(detail[f'A{first_item}'].value, category)
+            self.assertTrue(detail[f'B{last_component}'].value)
+            self.assertEqual(detail.row_dimensions[last_component].outlineLevel, 1)
+            self.assertNotEqual(detail[f'A{last_component+1}'].value, category)
+        self.assertGreater(blocks[emergency][1] - blocks[emergency][0], 24)
         self.assertEqual(detail[f'A{first_row}'].value, 'INCLUDED ESTIMATE TOTAL')
 
     def cached_points(self, chart):

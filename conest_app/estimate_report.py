@@ -142,7 +142,7 @@ def category_register(ws, parents, total, money, groups, ranked, preview):
     ws.row_dimensions[2].height=25
     jump(ws,'A4',SUMMARY)
     jump(ws,'B4',DETAIL,end='C4')
-    write(ws,'A5','Select a category to open its items in Estimate Detail.',role='sub',end='D5')
+    write(ws,'A5','Select a category to highlight all its items and components in Estimate Detail.',role='sub',end='D5')
     write(ws,'E5','Included estimate',role='total_label',end='F5')
     write(ws,'G5',f"='{DETAIL}'!L{total}",role='total',end='H5',fmt=money)
     labels=('Category','Supply materials','Installation materials','Labour','Labour hours',
@@ -152,6 +152,12 @@ def category_register(ws, parents, total, money, groups, ranked, preview):
         write(ws,f'{get_column_letter(i)}7',label if i<8 else f'=IF({has_optional},"Optional price","")',role='head')
     ws.row_dimensions[7].height=32
     ws.freeze_panes='B8'
+    # Category links are in the lower-left pane. Give each frozen pane a valid selection.
+    ws.sheet_view.pane.activePane = 'bottomLeft'
+    first_cells = {'topRight': 'B1', 'bottomLeft': 'A8', 'bottomRight': 'B8'}
+    for selection in ws.sheet_view.selection:
+        selection.activeCell = first_cells[selection.pane]
+        selection.sqref = selection.activeCell
     ws.print_title_rows='7:7'
     ws.print_area=f'A1:H{max(8,7+category_count)}'
     if not parents:
@@ -190,8 +196,9 @@ def category_register(ws, parents, total, money, groups, ranked, preview):
         match=f'MATCH({i+1},{col_range("O")},0)'
         ws[f'J{row}']=f'=IFERROR(INDEX({col_range("N")},{match}),"")'
         ws[f'K{row}']=f'=IF(OR(J{row}="",G{row}<=0),0,COUNTIF({col_range("G")},">"&G{row})+COUNTIF($G${first}:G{row},G{row}))'
-        name_link = f'HYPERLINK(INDEX({col_range("P")},{match}),J{row})'
-        write(ws,f'A{row}',f'=IF(J{row}="","",{name_link})',role='nav')
+        # Excel follows the outer hyperlink directly, including when revisiting the detail sheet.
+        target = f'IFERROR(INDEX({col_range("P")},{match}),"#A{row}")'
+        write(ws, f'A{row}', f'=HYPERLINK({target},J{row}&"")', role='nav')
         for col,data_col in [('B','Q'),('C','R'),('D','S'),('E','T'),('G','U'),('H','V')]:
             formula=f'SUMPRODUCT(--EXACT({col_range("N")},$J{row}),{col_range(data_col)})'
             write(ws,f'{col}{row}',f'=IF($J{row}="","",{formula})',

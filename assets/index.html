@@ -10,7 +10,7 @@
   <meta name="application-name" content="TEC Flow">
   <meta name="description" content="TEC Flow — Electrical Estimating &amp; Tender Management Platform. From Opportunity to Award.">
   <link rel="icon" type="image/svg+xml" href="/assets/tec-mark.svg?v=3.8.2">
-  <link rel="stylesheet" href="/assets/styles.370c994de63c.css">
+  <link rel="stylesheet" href="/assets/styles.811599fd7ccb.css">
   <link rel="stylesheet" href="/assets/responsive-v3511.css?v=3.5.11">
 <link rel="stylesheet" href="/assets/workspace-transition.css?v=3.0-r5"><script src="/assets/workspace-transition.js?v=3.0-r5"></script><script src="/assets/startup-watchdog.js?v=3.0-r1" defer></script><link rel="stylesheet" href="/assets/help_shared.css?v=3.8.14">
   <link rel="stylesheet" href="/assets/mobile-v3512.css?v=3.7.9">
@@ -64,6 +64,7 @@
       <nav id="main-navigation" aria-label="Main navigation">
         <a class="nav-button active" data-view="home" href="#/home"><span>⌂</span> Home</a>
         <a class="nav-button" data-view="estimate" href="#/estimate"><span>▦</span> Estimate</a>
+        <a class="nav-button" data-view="takeoff" href="#/takeoff"><span aria-hidden="true">⌖</span> Takeoff</a>
         <a class="nav-button" data-view="catalog" href="#/catalog"><span>⌕</span> Catalog</a>
         <a class="nav-button" data-view="light-prices" href="#/light-prices"><span>☼</span> Light Price</a>
         <a class="nav-button" data-view="calendar" href="#/calendar"><span>▤</span> Estimate Calendar</a>
@@ -117,13 +118,17 @@
             <div class="panel-heading"><div><p class="eyebrow">Project overview</p><h2>Project Board</h2></div><div class="project-board-tools"><label class="project-sort-label" title="Sort projects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4"/></svg><select id="project-sort" aria-label="Sort projects"><option value="newest" selected>Newest created</option><option value="recent">Latest updated</option><option value="name">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="deadline">Deadline ascending</option><option value="deadline-desc">Deadline descending</option><option value="cost-high">Total cost: High to low</option><option value="cost-low">Total cost: Low to high</option></select></label><label class="project-view-label" title="Project view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg><select id="project-view-style" aria-label="Project view style"><option value="cards">Cards</option><option value="list">List</option></select></label></div></div>
             <div class="project-tabs" id="project-tabs" role="group" aria-label="Filter projects">
               <button type="button" data-filter="all">All projects</button>
-              <button type="button" data-filter="month" class="active" title="Submission deadlines this month (Sydney)">This month</button>
+              <button type="button" id="project-period-filter" data-filter="recent" class="active" aria-pressed="true" title="Submission deadlines from 14 days ago to 15 days ahead (Sydney)">Recent</button>
               <button type="button" data-filter="draft">Not started</button>
               <button type="button" data-filter="in_progress">In progress</button>
               <button type="button" data-filter="in_review">In review</button>
               <button type="button" data-filter="submitted">Submitted</button><button type="button" data-filter="closed">Closed</button>
               <button type="button" class="user-only" data-filter="team">My team</button>
-              <label for="project-board-month" class="project-month-picker"><span class="sr-only">Choose submission deadline month</span><input id="project-board-month" type="month" aria-label="Choose Project Board month" title="Filter by submission deadline month"></label>
+              <div class="project-month-picker">
+                <label for="project-board-month" class="sr-only">Choose submission deadline month</label>
+                <input id="project-board-month" type="month" title="Filter by submission deadline month">
+                <button id="project-board-reset-month" class="hidden" type="button" aria-label="Clear month and show Recent projects" title="Clear month and show Recent projects">×</button>
+              </div>
             </div>
             <p id="project-search-scope" class="project-search-scope hidden" role="status">Searching across all accessible projects, regardless of month or status.</p>
             <div id="project-board" class="project-board"></div>
@@ -263,6 +268,10 @@
             <p id="empty-estimate-description">Search for an assembly above, or use the search button at the lower right.</p>
           </div>
         </section>
+      </section>
+
+      <section id="takeoff-view" class="view" aria-label="Takeoff">
+        <div class="panel empty-state"><h2>Under Development</h2></div>
       </section>
 
       <section id="catalog-view" class="view">
@@ -476,6 +485,6 @@
 <dialog id="price-dialog" class="productivity-dialog"><div class="dialog-heading"><h2>Price history & source</h2><button class="button secondary" data-close="price-dialog">Close</button></div>
 <form id="price-source-form" class="inline-form"><label>Supplier<input id="price-supplier" maxlength="1000"></label><label>Quote date<input id="price-date" type="date"></label><label>Source / reference<input id="price-source" maxlength="1000" required></label><button class="button primary">Record current price source</button></form><div id="price-history-list"></div></dialog>
   
-  <script src="/assets/app.ca1b77ce67bc.js" defer></script>
+  <script src="/assets/app.371e2ce59c20.js" defer></script>
 </body>
 </html>

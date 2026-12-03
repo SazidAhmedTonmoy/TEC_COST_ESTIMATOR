@@ -1,5 +1,6 @@
 """Internal links from the category register to the editable Estimate Detail sheet."""
 from openpyxl.utils import quote_sheetname
+from openpyxl.workbook.defined_name import DefinedName
 
 from .estimate_sections import section_key
 
@@ -24,7 +25,18 @@ def write_detail_targets(register, detail_title, parents, first, total, cache):
         if next_category is not None:
             end = f'IF(EXACT(N{row},N{row+1}),Z{row+1},{end})'
         register[f'Z{row}'] = f'={end}'
-        register[f'P{row}'] = f'="#{detail}!A"&ROW({detail}!A{parent})&":N"&Z{row}'
+        address = f'"#{detail}!A"&ROW({detail}!A{parent})&":N"&Z{row}'
+        cached_address = f'#{detail}!A{parent}:N{block_end}'
+        previous_line = parents[index - 1][0] if index else {}
+        previous_category = section_key(previous_line.get('category_key') or previous_line.get('category_snapshot'))
+        if index == 0 or previous_category != category:
+            # A concrete workbook name is also navigable in read-only spreadsheet viewers.
+            # Keep the live address when editing a category in Excel changes its bounds.
+            name = f'TEC_Category_{row}'
+            register.parent.defined_names.add(DefinedName(name, attr_text=f'{detail}!$A${parent}:$N${block_end}'))
+            address = f'IF(Z{row}=ROW({detail}!N{block_end}),"#{name}",{address})'
+            cached_address = f'#{name}'
+        register[f'P{row}'] = '=' + address
         cache[f'Z{row}'] = block_end
-        cache[f'P{row}'] = f'#{detail}!A{parent}:N{block_end}'
+        cache[f'P{row}'] = cached_address
         next_parent, next_category = parent, category

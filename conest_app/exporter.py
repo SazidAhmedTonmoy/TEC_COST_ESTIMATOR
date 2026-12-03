@@ -415,6 +415,10 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
     detail.column_dimensions["B"].width = 49
     detail.column_dimensions["C"].width = 21
     detail.freeze_panes = f"A{detail_header_row + 1}"
+    # The active cell belongs in the scrollable pane below the five frozen rows.
+    selection = detail.sheet_view.selection[0]
+    selection.activeCell = detail.freeze_panes
+    selection.sqref = detail.freeze_panes
     detail.print_title_rows = f"${detail_header_row}:${detail_header_row}"
     detail.sheet_properties.tabColor = TEAL
 

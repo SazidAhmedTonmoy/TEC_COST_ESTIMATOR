@@ -1,4 +1,4 @@
-# TEC Flow — v3.8.25
+# TEC Flow — v3.8.26
 
 Catalog Explorer shows the selected item's Catalog ID beside its category and unit. Existing, imported and manually created items use their saved record numbers.
 
@@ -6,7 +6,9 @@ On Build Estimate, select **Opportunities** to open the linked Tender opportunit
 
 Select your name or photo in either workspace to open My Profile. Use **Change Photo** or **Use initials** beneath your photo. The profile and administration pages follow the active workspace theme and adapt to the available screen width.
 
-Excel exports group every category on one editable Estimate Detail sheet. Select a category in Category Breakdown to highlight its items and components. Saved formula results are available in read-only previews. Approved opportunities in the Tender Calendar show every deadline in Month and Week. Administrators can reach Manage Users and App Settings from My Profile.
+The Estimator Project Board opens on Recent. It includes submission deadlines from 14 days before today through 15 days after today in Sydney. Selecting a month shows that full calendar month. Takeoff appears below Estimate and currently displays **Under Development**.
+
+Excel exports group every category on one editable Estimate Detail sheet. Select a category in Category Breakdown to highlight its full range, from the first item through the last component. Saved formula results are available in read-only previews. Approved opportunities in the Tender Calendar show every deadline in Month and Week. Administrators can reach Manage Users and App Settings from My Profile.
 
 Opportunity searches cover the whole register. Status cards narrow the matching results. If a user had no team when they created an opportunity, any active team member can manage that opportunity. Estimates support a project-wide D&C Factor after final mark-up. Schema 37 sets existing estimates to 0% on upgrade. New estimates inherit the App Settings default. The Excel estimate report displays builder names below the project title. Each category bar has a visible name and quoted price, and the cost chart breaks down supply materials, installation materials and labour. Its three main sheets link to the estimate’s own prices. Saved area breakdowns add their own sheets. Portable project JSON and saved revisions retain the estimate’s factor.
 
@@ -173,7 +175,7 @@ mismatch. It does not by itself indicate a failed database migration. The workfl
 reports the expected and served versions and keeps the version check enabled;
 see **OPERATIONS.md → Deployment version mismatch**.
 
-The **UPDATED_ONLY** ZIP applies to v3.8.24. It preserves your
+The **UPDATED_ONLY** ZIP applies to v3.8.25. It preserves your
 host's `passenger_wsgi.py`; the installer delegates that existing entry point to
 the updated runtime without removing its interpreter or environment setup.
 Rebuilding the Estimator assets also removes the superseded generated bundle.
@@ -190,7 +192,7 @@ the database to another path or host, configure the original key using
 
 ## Data compatibility
 
-- Application version: **3.8.25**
+- Application version: **3.8.26**
 - Estimator SQLite schema: **37**
 - Tender data: additive shared contact directory and selection tables.
 - Database migration for v3.8.3: automatic, idempotent import of existing Tender and Open-Awarded contacts; original source records are preserved during migration.

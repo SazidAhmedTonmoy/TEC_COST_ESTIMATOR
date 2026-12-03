@@ -56,9 +56,10 @@ Open **? Help** inside the website to search these instructions.
 ### Estimator Home and Project Board
 
 1. Use Home for project status, assigned activity, deadlines and the Project Board.
-2. Search all accessible projects with the top search box, regardless of selected month or status.
-3. Open an estimate from its project card; use Details & actions for additional project operations.
-4. Administrators can review team activity with selectable week or month.
+2. **Recent** shows submission deadlines from 14 days before today through 15 days after today, using Sydney dates. Choosing a month switches to **Selected month** and shows the whole calendar month. Clear the month to return to **Recent**.
+3. Search all accessible projects with the top search box, regardless of selected month or status.
+4. Open an estimate from its project card. Use Details & actions for additional project operations.
+5. Administrators can review team activity by week or month.
 
 **Tip:** Closed estimates are not counted as submitted/completed estimates.
 
@@ -153,7 +154,7 @@ Open **? Help** inside the website to search these instructions.
 1. Review included and optional totals, references, remarks and active Breakdown allocations.
 2. Choose **Export Excel**. **Estimate Summary** opens with the included estimate, material cost, labour cost and hours. Optional pricing appears separately when the estimate contains optional items.
 3. Read **Quoted value by category** to see each category name beside its quoted price on the bar chart. **Direct cost by type** shows supply materials, installation materials and labour before final mark-up and D&C. Supply includes fitting allowances and supply-only items. Installation materials covers the remaining material cost. Labour includes hourly and fixed-price work. When there are more than eight priced categories, the chart groups the balance after the largest seven. The table lists every category.
-4. Open **Category Breakdown** for every category and its optional pricing. Select a category to highlight its items and components on the shared **Estimate Detail** sheet. Use **Category breakdown** above the column headings to return to the list. Excel stores the displayed results for read-only viewing. Edit blue rates on the summary or quantities and unit prices in detail to recalculate the workbook. When Breakdown is active and areas have been recorded, edit allocated quantities on **Area Allocations**.
+4. Open **Category Breakdown** for every category and its optional pricing. Select a category to highlight its full range on the shared **Estimate Detail** sheet, from the first item through the last component. Use **Category breakdown** above the column headings to return to the list. Excel stores the displayed results for read-only viewing. Edit blue rates on the summary or quantities and unit prices in detail to recalculate the workbook. When Breakdown is active and areas have been recorded, edit allocated quantities on **Area Allocations**.
 5. Choose **Export project JSON** to transfer costing settings, including D&C, to another estimate. Edits made in Excel stay in that workbook.
 6. Use Share to generate a read-only project view according to its sharing settings.
 
