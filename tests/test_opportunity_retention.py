@@ -93,13 +93,19 @@ class OpportunityRetentionTests(unittest.TestCase):
 
     def notice(self, identifier, target_kind, target_id, actor=None):
         actor = actor or self.actor
-        with self.store.connect() as db:
+        with self.store.connect(write=True) as db:
+            due = ''
+            key = 'retention-test:' + identifier
+            if target_kind == 'submission':
+                due = '2099-12-01T10:00'
+                schedule = self.store._new_reminder(db, target_id, due, identifier, actor_id=actor['id'])
+                key = f"reminder:{schedule['id']}:{due}:upcoming"
             db.execute('''INSERT INTO tender_notifications
-                (id,user_id,kind,target_kind,target_id,title,message,created_at,event_key)
-                VALUES(?,?,?,?,?,?,?,?,?)''',
+                (id,user_id,kind,target_kind,target_id,title,message,created_at,event_key,due)
+                VALUES(?,?,?,?,?,?,?,?,?,?)''',
                 (identifier, actor['id'], 'reminder' if target_kind == 'submission' else 'updated',
                  target_kind, target_id, identifier, 'Keep the original notification row',
-                 tenders.timestamp(), 'retention-test:' + identifier))
+                 tenders.timestamp(), key, due))
         return identifier
 
     def test_reset_hides_every_register_view_and_export_without_removing_rows(self):

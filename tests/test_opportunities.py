@@ -358,14 +358,33 @@ class OpportunityTests(unittest.TestCase):
             'region': 'NSW', 'due': '2026-10-30',
         })['id']
         with self.store.connect(write=True) as db:
-            reminder = self.store.insert_reminder(
-                db, submission_id, '2026-10-21T10:00', 'Call the builder')
+            reminder = self.store._new_reminder(
+                db, submission_id, '2026-10-21T10:00', 'Call the builder',
+                actor_id=self.member['id'], author=self.member['name'])
         moment = datetime(2026, 10, 21, 0, 0, tzinfo=timezone.utc)
         op.process_due(self.store, force=True, now=moment)
         first = op.notifications(self.store, {'pageSize': 100}, self.member)
         reminders = [r for r in first['items']
                      if r['kind'] == 'reminder' and r['submissionId'] == submission_id]
-        self.assertTrue(reminders)
+        self.assertEqual(len(reminders), 1)
+        receipt_id = reminders[0]['id']
+        filters = {'kind': 'reminders', 'q': 'Active reminder notification fixture'}
+        # Simulate a receipt already broadcast to a peer by an older release.
+        with self.store.connect(write=True) as db:
+            recipients = db.execute('SELECT user_id FROM tender_notifications WHERE target_id=? AND kind=?',
+                                    (submission_id,'reminder')).fetchall()
+            self.assertEqual([r[0] for r in recipients], [self.member['id']])
+            db.execute('''INSERT INTO tender_notifications
+                (id,user_id,kind,target_kind,target_id,title,message,due,created_at,event_key)
+                SELECT ?,?,kind,target_kind,target_id,title,message,due,created_at,event_key
+                FROM tender_notifications WHERE id=?''', ('old-peer-receipt', self.admin['id'], receipt_id))
+        peer_inbox = op.notifications(self.store, filters, self.admin)
+        self.assertEqual(peer_inbox['total'], 0)
+        self.assertEqual(op.notifications(self.store, filters, self.member)['total'], 1)
+        op.mark_read(self.store, {'all': True}, self.admin)
+        with self.store.connect() as db:
+            self.assertIsNone(db.execute('SELECT read_at FROM tender_notifications WHERE id=?', ('old-peer-receipt',)).fetchone()[0])
+        self.assertEqual(op.notifications(self.store, {}, self.admin)['unread'], 0)
         op.mark_read(self.store, {'ids': [r['id'] for r in reminders]}, self.member)
         op.process_due(self.store, force=True, now=moment)
         with self.store.connect() as db:
@@ -392,8 +411,8 @@ class OpportunityTests(unittest.TestCase):
             })['id']
             targets.append(submission_id)
             with self.store.connect(write=True) as db:
-                self.store.insert_reminder(db, submission_id,
-                                           '2026-10-21T10:00', 'Legacy follow-up')
+                self.store._new_reminder(db, submission_id, '2026-10-21T10:00', 'Legacy follow-up',
+                                         actor_id=self.member['id'], author=self.member['name'])
         op.process_due(self.store, force=True,
                        now=datetime(2026, 10, 21, 0, 0, tzinfo=timezone.utc))
         notifications = op.notifications(self.store, {'pageSize': 100}, self.member)

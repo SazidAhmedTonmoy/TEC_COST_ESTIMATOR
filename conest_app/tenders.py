@@ -26,6 +26,35 @@ class ValidationError(Exception):
         super().__init__(message)
         self.status = status
 
+def reminder_owner_id(reminder):
+    """Accept recorded account IDs, including decimal strings in older records."""
+    value = reminder.get('createdBy')
+    if type(value) is int and value > 0:
+        return value
+    if isinstance(value, str) and re.fullmatch(r'[1-9][0-9]{0,18}', value):
+        return int(value)
+    return None
+
+
+def reminder_view(data, user_id, include_project_schedules=False):
+    """Project the shared snapshot per request, without modifying the generation cache."""
+    mine, others = [], []
+    for reminder in data['reminders']:
+        if user_id is not None and reminder_owner_id(reminder) == user_id:
+            mine.append(reminder)
+        elif include_project_schedules:
+            others.append(reminder)
+    result = {**data, 'reminders': mine}
+    if include_project_schedules:
+        result['otherProjectSchedules'] = others
+    return result
+
+
+def require_reminder_owner(reminder, actor_id, *, project_admin=False):
+    if not project_admin and (actor_id is None or reminder_owner_id(reminder) != actor_id):
+        raise ValidationError('You can only manage reminders you created.', 403)
+
+
 def text(value, name, required=False, limit=20000):
     if value is None:
         value = ''
@@ -866,7 +895,7 @@ class Store:
             if item!=before:
                 db.execute('UPDATE submissions SET body=?,revision=revision+? WHERE id=?',(json.dumps(item,ensure_ascii=False),0 if fresh else 1,row['id']))
 
-    def add_chase(self, b):
+    def add_chase(self, b, *, project_admin=False):
         sid = text(b.get('submissionId'), 'Submission ID', True, 100)
         note = text(b.get('note'), 'Chase-up note', True)
         chase_date = date_value(b.get('date'), required=True)
@@ -889,6 +918,7 @@ class Store:
                 if reminder['submission_id'] != sid:
                     raise ValidationError('Reminder belongs to a different tender.')
                 r = json.loads(reminder['body'])
+                require_reminder_owner(r, b.get('_actor_id'), project_admin=project_admin)
                 self._complete_reminder(db,r)
             c = {'id':str(uuid.uuid4()),'submissionId':sid,'date':chase_date,'note':note,'method':method,'author':author,'authorId':b.get('_actor_id'),'createdAt':timestamp(),'revision':0}
             db.execute('INSERT INTO chases VALUES(?,?,?)',(c['id'],sid,json.dumps(c,ensure_ascii=False)))
@@ -909,12 +939,13 @@ class Store:
         # _new_reminder() so ownership and recurrence are recorded.
         return Store._new_reminder(db,sid,due,note)
 
-    def save_reminder(self, b):
+    def save_reminder(self, b, *, project_admin=False):
         identifier = text(b.get('id'), 'Reminder ID', limit=100)
         with self.connect(write=True) as db:
             if identifier:
                 row = self.find(db, 'reminders', identifier)
                 item = json.loads(row['body'])
+                require_reminder_owner(item, b.get('_actor_id'), project_admin=project_admin)
                 submission = json.loads(self.find(db,'submissions',row['submission_id'])['body'])
                 if closed_for_chase(submission):
                     raise ValidationError('Chase-ups are stopped for Closed or Lost quotations.',409)
@@ -950,11 +981,12 @@ class Store:
                 recurring = b.get('repeatEvery14Days',False)
                 if type(recurring) is not bool:
                     raise ValidationError('Invalid 14-day recurrence option.')
-                # A manually chosen date replaces any pending system-generated
-                # first-chase series, preventing duplicate chase-up schedules.
+                # Replace the scheduler's own first-chase series or an unowned legacy one.
                 for row in db.execute('SELECT id,body FROM reminders WHERE submission_id=?',(sid,)).fetchall():
                     previous = json.loads(row['body'])
                     if not previous.get('automatic') or previous.get('done') or previous.get('cancelled'):
+                        continue
+                    if reminder_owner_id(previous) not in (None, b.get('_actor_id')):
                         continue
                     previous.update(done=True,cancelled=True,cancelledReason='Replaced by manual schedule',
                                     cancelledAt=timestamp(),revision=previous.get('revision',0)+1)
@@ -967,13 +999,12 @@ class Store:
             self.activity(db,b.get('_actor_id'),b.get('author'),'Updated reminder' if identifier else 'Scheduled follow-up',submission)
         return {'ok':True}
 
-    def delete_reminder(self, b, user):
+    def delete_reminder(self, b, user, *, personal=False):
         identifier = text(b.get('id'),'Reminder ID',True,100)
         with self.connect(write=True) as db:
             row = self.find(db,'reminders',identifier)
             item = json.loads(row['body'])
-            if user['role'] != 'admin' and item.get('createdBy') != user['id']:
-                raise ValidationError('Only the schedule author or an administrator can delete it.',403)
+            require_reminder_owner(item, user['id'], project_admin=user['role']=='admin' and not personal)
             if type(b.get('revision')) is not int or b['revision'] != item.get('revision',0):
                 raise ValidationError('This schedule changed. Refresh before deleting.',409)
             sid = row['submission_id']

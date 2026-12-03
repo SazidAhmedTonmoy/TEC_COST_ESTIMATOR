@@ -375,9 +375,8 @@ def _notify(db, recipient_ids, event_key, kind, item, message, created_at=None):
 def notify_recorded_chase(db, submission, chase, users):
     """Write inbox receipts in the same transaction as the recorded chase-up.
 
-    Tender submissions and their reminders are shared across the authenticated
-    workspace. Use the same active recipients and per-user read receipts; never
-    replay imported chase history. The event key prevents duplicate receipts.
+    Recorded chase-ups are shared workspace activity. Per-user receipts are
+    independent of the personal reminder inbox. The event key prevents duplicates.
     """
     note = chase['note']
     excerpt = note[:500] + ('…' if len(note) > 500 else '')
@@ -1090,8 +1089,12 @@ def process_due(store, force=False, now=None):
                     _record_time_event(store, db, item, users, kind, 'Opportunity deadline reminder', message, instant)
             # Tender reminders belong in the same inbox; opening the bell must
             # never mark the underlying reminder as completed.
+            active_users = {user['id'] for user in users}
             for row in db.execute('SELECT body FROM reminders').fetchall():
                 reminder = json.loads(row[0])
+                owner = tenders.reminder_owner_id(reminder)
+                if owner not in active_users:
+                    continue
                 if reminder.get('done') or reminder.get('cancelled') or not reminder.get('due'):
                     continue
                 due = datetime.fromisoformat(reminder['due']).replace(tzinfo=ZoneInfo('Australia/Sydney'))
@@ -1106,15 +1109,12 @@ def process_due(store, force=False, now=None):
                     continue  # Never notify about a Closed/Lost builder quotation.
                 stage = 'overdue' if remaining < 0 else 'upcoming'
                 key = f'reminder:{reminder["id"]}:{reminder["due"]}:{stage}'
-                # Reminders are shared in the existing Tender workspace; use
-                # per-user rows/read receipts rather than one global read flag.
-                for person in users:
-                    db.execute('''INSERT OR IGNORE INTO tender_notifications
-                        (id,user_id,kind,target_kind,target_id,title,message,due,created_at,event_key)
-                        VALUES(?,?,?,?,?,?,?,?,?,?)''', (str(uuid.uuid4()), person['id'], 'reminder', 'submission',
-                            reminder['submissionId'], submission.get('project', 'Tender reminder'),
-                            ('Overdue reminder: ' if remaining < 0 else 'Upcoming reminder: ') + reminder.get('note', 'Follow up'),
-                            reminder['due'], instant.isoformat(), key))
+                db.execute('''INSERT OR IGNORE INTO tender_notifications
+                    (id,user_id,kind,target_kind,target_id,title,message,due,created_at,event_key)
+                    VALUES(?,?,?,?,?,?,?,?,?,?)''', (str(uuid.uuid4()), owner, 'reminder', 'submission',
+                        reminder['submissionId'], submission.get('project', 'Tender reminder'),
+                        ('Overdue reminder: ' if remaining < 0 else 'Upcoming reminder: ') + reminder.get('note', 'Follow up'),
+                        reminder['due'], instant.isoformat(), key))
         store._opportunity_sweep_at = time.monotonic()
     finally:
         store._opportunity_sweep_lock.release()
@@ -1125,7 +1125,15 @@ def _visible_notifications_sql():
     # retired opportunity cannot reappear after the reset snapshot was taken.
     return (active_sql('notification', 'tender_notifications.id') +
             " AND (target_kind!='opportunity' OR " +
-            active_sql('opportunity', 'tender_notifications.target_id') + ')')
+            active_sql('opportunity', 'tender_notifications.target_id') + ''')
+            AND (kind != 'reminder' OR EXISTS (
+                SELECT 1 FROM reminders r WHERE r.submission_id = tender_notifications.target_id
+                  AND json_type(r.body,'$.createdBy') IN ('integer','text')
+                  AND CAST(json_extract(r.body,'$.createdBy') AS TEXT) = CAST(tender_notifications.user_id AS TEXT)
+                  AND tender_notifications.event_key IN (
+                      'reminder:' || r.id || ':' || tender_notifications.due || ':upcoming',
+                      'reminder:' || r.id || ':' || tender_notifications.due || ':overdue')
+            ))''')
 
 
 def notifications(store, filters, user):

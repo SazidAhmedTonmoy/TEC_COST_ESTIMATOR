@@ -9,8 +9,8 @@ const startup={};
 vm.runInNewContext(ts.transpile(fs.readFileSync('tenders_frontend/src/lib/startup.ts','utf8'),{module:ts.ModuleKind.CommonJS}),{exports:startup});
 const successBody={user:{id:1,name:'Startup test',role:'admin',must_change_password:false},csrf_token:'test-token',
   data:{submissions:[],chases:[],reminders:[],teams:[],settings:{author:'Startup test',defaultDays:7}}};
-function transport(fetch,timeout=90000){
-  const window={};
+function transport(fetch,timeout=90000,pathname){
+  const window={location:{pathname}};
   vm.runInNewContext(bootstrapCode,{window,fetch,AbortController,setTimeout:(fn)=>setTimeout(fn,timeout),clearTimeout});
   return window;
 }
@@ -93,4 +93,16 @@ test('A safe error reference is retained while exception paths and markup are su
   }
   const problem=startup.startupProblem({status:500,ok:false,data:{error_reference:'/srv/private',error_code:'<script>'}});
   assert.equal(problem.reference,undefined);assert.equal(problem.code,undefined);
+});
+
+test('Opening Reminders requests the personal bootstrap on desktop and deep links',async()=>{
+  for(const [page,expected] of [
+    ['/tenders/reminders','/api/tenders/bootstrap'],
+    ['/tenders/reminders/','/api/tenders/bootstrap'],
+    ['/tenders/chase-up','/api/tenders/bootstrap?projectSchedules=1'],
+    ['/tenders/calendar','/api/tenders/bootstrap?projectSchedules=1']
+  ]){
+    const window=transport(async url=>{assert.equal(url,expected);return json(successBody)},90000,page);
+    assert.equal((await window.__tenderBoot).status,200);
+  }
 });

@@ -257,7 +257,7 @@ Existing Tender and Open-Awarded contacts become available automatically after t
 2. The first automatic chase-up is set for **9:00 am Sydney time on the first Wednesday after the 14-day period**, with **Repeat every 14 days** enabled. This only applies to quotes with a recorded actual submission date; older quotes without one are unchanged.
 3. In **Schedule a chase-up**, choose the next date and time and optionally tick **Repeat automatically every 14 days until Closed or Lost**. Scheduled series advance automatically each fortnight until stopped or deleted.
 4. If builder outcome becomes **Unsuccessful**, TEC quote status automatically changes to **Closed**, and all pending follow-ups are cancelled. **Closed** and **Lost** quotes cannot be chased or scheduled; other builders on the same project are unaffected.
-5. In the **Reminders** or quotation schedule list, the **schedule author or admin** can select Delete and confirm. Removing an automatic first-chase series prevents it from being recreated automatically.
+5. You can delete your own schedules in **Reminders**. Administrators can also delete a schedule from the quotation. Removing an automatic first-chase series prevents it from being recreated automatically.
 6. In the **Chase-up Calendar**, select any date to view that day's agenda in the panel beneath the calendar, including when there are no events.
 
 **Tip:** Chase-up history retains its author; do not overwrite a colleague’s record to add a new contact.
@@ -297,7 +297,7 @@ individual builder submissions remain separate.
 5. The Estimator monthly summary reads left to right: **Projects due this month,
    Labour allowance, Total labour price, Total material cost, Total estimate /
    quoted value**. These figures cover that month's submission deadlines.
-6. Use **Reminders** to review due and completed follow-ups.
+6. Open **Reminders** to see follow-ups you created. The filters, sidebar count and reminder alerts use your own schedules, including when you sign in as an administrator. To see everyone’s schedules for a tender, open **Project Chase-up** or **Tender Calendar → Project Chase-up**. Older schedules without a recorded creator are available there.
 
 Open the notification bell for new recorded chase-ups, opportunity updates and reminders. Search by the author’s name, project or message, or choose **Chase-ups** to see newly recorded follow-ups. Selecting **View chase-up** opens the tender. Missing notifications for authenticated chase-ups recorded within the last 30 days are recovered automatically; imported history is excluded. Notifications remain individually read/unread; reading one does not complete a reminder.
 

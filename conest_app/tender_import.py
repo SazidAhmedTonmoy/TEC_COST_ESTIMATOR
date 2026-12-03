@@ -10,7 +10,7 @@ from xml.etree import ElementTree as ET
 from datetime import date, datetime
 from pathlib import Path
 from zipfile import ZipFile, BadZipFile
-from .tenders import ValidationError, TEXT_FIELDS, date_value, text, timestamp, normalize_fields, project_key, submission_month
+from .tenders import require_reminder_owner, ValidationError, TEXT_FIELDS, date_value, text, timestamp, normalize_fields, project_key, submission_month
 
 MAX_BYTES = 15 * 1024 * 1024
 MAX_ROWS = 20000
@@ -269,8 +269,12 @@ def import_workbook(store, filename, content, actor, expected=None):
             updates={k:v for k,v in fields.items() if old is None or (old.get(k)!=v and (k not in base or base[k]!=v))}
             baselines[hk]={**base,**fields}
             if not updates: continue
+            if kind == 'reminders' and old:
+                require_reminder_owner(old, actor['id'], project_admin=actor.get('role') == 'admin')
             counts[('followups' if kind=='chases' else 'reminders')+('Added' if old is None else 'Updated')]+=1
             item={**(old or {'id':identifier,'createdAt':timestamp()}),**updates}
+            if kind == 'reminders' and old is None:
+                item.update(createdBy=actor['id'], createdByName=actor['name'])
             if kind=='chases':
                 item['revision']=(old or {}).get('revision',0)+(1 if old else 0)
                 if old:

@@ -25,7 +25,7 @@ test('Selecting a Chase-up Calendar date reveals the lower agenda',()=>{
  assert.match(styles,/\.calendar-day\.is-selected/);
 });
 test('Schedule author or admin can request delete with confirmation',()=>{
- assert.match(app,/session\.user\.role==='admin'\|\|r\.createdBy===session\.user\.id/);
+ assert.match(app,/session\.user\.role==='admin'\|\|ownsReminder\(r,userId\)/);
  assert.match(app,/confirm\(`Delete the/);
  assert.match(app,/method:'DELETE'/);
  assert.match(server,/path=='\/api\/tenders\/reminders' and h\.command=='DELETE'/);

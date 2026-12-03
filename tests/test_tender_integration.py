@@ -82,6 +82,80 @@ class TenderIntegrationTests(unittest.TestCase):
         cookie=self.cookie;self.cookie=''
         status,data=self.request('GET','/api/tenders/data');self.assertEqual(status,401)
         self.cookie=cookie
+    def test_reminders_are_personal_on_reads_writes_and_export(self):
+        from io import BytesIO
+        from openpyxl import load_workbook
+
+        url = '/api/tenders/'
+        admin_session = self.cookie, self.csrf
+        with http_helpers.connect() as db:
+            name = db.execute('SELECT name FROM users WHERE id=?', (self.user_id,)).fetchone()[0]
+            peer = http_helpers.accounts.create_user(db, {
+                'username': 'reminder_member', 'name': name, 'password': 'test-password-only-231',
+            })
+            db.execute('UPDATE users SET must_change_password=0 WHERE id=?', (peer['id'],))
+        def ok(method, path, body=None):
+            status, result = self.request(method, url + path, body)
+            self.assertEqual(status, 200, result if status != 200 else None)
+            return result
+
+        sid = ok('POST', 'submissions', {'project': 'Shared reminder tender', 'builder': 'Builder One',
+                                        'status': 'Open', 'builderStatus': 'In Progress'})['submission']['id']
+        def add(note, forged_owner):
+            result = ok('POST', 'reminders', {'submissionId': sid, 'due': '2026-10-01T09:00', 'note': note,
+                                              'createdBy': forged_owner, '_actor_id': forged_owner})
+            self.assertNotIn('otherProjectSchedules', result)
+            self.assertEqual(len(result['reminders']), 1)
+            return result['reminders'][0]
+
+        a = add('First user follow-up', peer['id'])
+        self.assertEqual(a['createdBy'], self.user_id)
+        self.cookie, self.csrf = '', ''
+        status, _ = self.request('POST', '/api/auth/login', {'username': peer['username'], 'password': 'test-password-only-231'})
+        self.assertEqual(status, 200)
+        peer_session = self.cookie, self.csrf
+        b = add('Second user follow-up', self.user_id)
+        self.assertEqual(b['createdBy'], peer['id'])
+
+        # A legacy name match cannot give either session ownership. Numeric IDs
+        # stored as strings still identify the same account.
+        import json
+        store = tenders.get_store()
+        with store.connect(write=True) as db:
+            legacy = store._new_reminder(db, sid, a['due'], 'Historic shared entry', author=name)
+            db.execute('UPDATE reminders SET body=? WHERE id=?', (json.dumps({**a, 'createdBy': str(self.user_id)}), a['id']))
+
+        for credentials, mine, other in ((admin_session, a, b), (peer_session, b, a), (admin_session, a, b)):
+            self.cookie, self.csrf = credentials
+            for data in (ok('GET', 'data'), ok('GET', 'bootstrap')['data']):
+                self.assertEqual([r['id'] for r in data['reminders'] if r['submissionId'] == sid], [mine['id']])
+                self.assertNotIn('otherProjectSchedules', data)
+            project_data = ok('GET', 'data?projectSchedules=1')
+            self.assertEqual({r['id'] for r in project_data['otherProjectSchedules'] if r['submissionId'] == sid},
+                             {other['id'], legacy['id']})
+            workbook = load_workbook(BytesIO(ok('POST', 'export.xlsx', {'ids': [sid]})), read_only=True)
+            try:
+                ids = [row[0] for row in workbook['Scheduled'].iter_rows(min_row=6, values_only=True)]
+                self.assertEqual(ids, [mine['id']])
+            finally:
+                workbook.close()
+            for method, path, payload in (
+                ('POST', 'reminders', {'id': other['id'], 'done': True}),
+                ('POST', 'reminders', {'id': other['id'], 'due': '2027-01-01T09:00'}),
+                ('POST', 'chases', {'submissionId': sid, 'date': '2026-10-01', 'note': 'Call', 'completeReminder': other['id']}),
+                ('DELETE', 'reminders', {'id': other['id'], 'revision': 0}),
+            ):
+                with self.subTest(account=mine['createdBy'], path=path, method=method):
+                    self.assertEqual(self.request(method, url + path, payload)[0], 403)
+            self.assertFalse(ok('GET', 'data')['reminders'][0]['done'])
+
+        done = ok('POST', 'reminders', {'id': a['id'], 'done': True})
+        self.assertEqual([(r['id'], r['done']) for r in done['reminders']], [(a['id'], True)])
+        self.cookie, self.csrf = peer_session
+        self.assertEqual(self.request('POST', url + 'reminders?projectSchedules=1', {'id': a['id'], 'done': False})[0], 403)
+        self.assertFalse(next(r for r in ok('GET', 'data')['reminders'] if r['id'] == b['id'])['done'])
+        self.assertEqual(ok('DELETE', 'reminders', {'id': b['id'], 'revision': 0})['reminders'], [])
+
     def test_tender_delete_permissions_and_sqlite_conversion(self):
         with tempfile.TemporaryDirectory() as tmp:
             old=Path(tmp)/'tec_tenders.sqlite3';new=old.with_suffix('.db')

@@ -136,6 +136,15 @@ class Chase381Tests(unittest.TestCase):
         self.assertEqual(len([r for r in schedules if not r['done']]),1)
         self.assertTrue(next(r for r in schedules if r['id']==automatic['id'])['cancelled'])
 
+    def test_another_user_can_schedule_without_cancelling_the_creators_series(self):
+        submission = self.add(submitted='2026-11-03')
+        peer_id = self.admin['id'] + 1
+        self.store.save_reminder({'submissionId': submission['id'], 'due': '2026-11-30T15:00',
+                                  '_actor_id': peer_id, 'author': 'Second scheduler'})
+        pending = [r for r in self.store.delta(submission['id'])['reminders'] if not r['done']]
+        self.assertEqual({r['createdBy'] for r in pending}, {self.admin['id'], peer_id})
+        self.assertTrue(next(r for r in pending if r['createdBy']==self.admin['id'])['automatic'])
+
     def test_author_or_admin_may_delete_schedule_but_others_cannot(self):
         s=self.add(submitted='2026-11-01')
         automatic=self.store.delta(s['id'])['reminders'][0]

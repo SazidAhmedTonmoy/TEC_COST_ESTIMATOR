@@ -88,6 +88,14 @@ class TenderImportTests(unittest.TestCase):
         self.assertEqual(result['counts']['followupsUpdated'],1);self.assertEqual(result['counts']['remindersAdded'],1)
         again=self.run_import(blob,True)
         self.assertEqual(again['counts']['followupsUpdated'],0);self.assertEqual(again['counts']['remindersAdded'],0)
+        owner = next(r for r in self.store.all_data()['reminders'] if r['id']=='new-reminder')
+        self.assertEqual((owner['createdBy'], owner['createdByName']), (ACTOR['id'], ACTOR['name']))
+        other = {'id': ACTOR['id'] + 1, 'name': ACTOR['name'], 'role': 'user'}
+        self.assertEqual(import_workbook(self.store, 'update.xlsx', blob, other)['counts']['remindersUpdated'], 0)
+        d['reminders'][0]['note'] = 'Changed by a different account'
+        with self.assertRaises(ValidationError) as error:
+            import_workbook(self.store, 'update.xlsx', self.export(d), other)
+        self.assertEqual(error.exception.status, 403)
     def test_bad_dates_and_negative_values(self):
         for value in (-1,float('nan')):
             d=copy.deepcopy(self.data);d['submissions'][0]['value']=value

@@ -197,7 +197,7 @@ SECTIONS = [
         ('tender-calendar', 'Calendar, deadlines and reminders', [
             'Open Tender Calendar for approved opportunity deadlines and Project Chase-up.',
             'Under Approved opportunities, Month and Week show every deadline, including quote revisions. Select Week and use Back, Next or the date picker to move between Monday–Sunday weeks. Select a date for its agenda.',
-            'Use Reminders to review due and completed follow-ups.',
+            'Open Reminders to review your own follow-ups and due count. Open Project Chase-up or the Tender Calendar for the shared schedule.',
         ], 'Notifications may require browser permission; in-app reminders do not.'),
         ('tender-import', 'Import and export tender registers', [
             'Use Import Excel in Tenders to preview and merge new or changed submission rows.',

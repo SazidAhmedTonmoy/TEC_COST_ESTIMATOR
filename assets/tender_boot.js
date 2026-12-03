@@ -7,7 +7,9 @@
   pending=(async()=>{
    let response;
    try{
-    response=await fetch('/api/tenders/bootstrap',{signal:controller.signal,cache:'no-store',credentials:'same-origin',headers:{Accept:'application/json'}});
+    const page=window.location?.pathname;
+    const url=page && page.split('/')[2]!=='reminders' ? '/api/tenders/bootstrap?projectSchedules=1' : '/api/tenders/bootstrap';
+    response=await fetch(url,{signal:controller.signal,cache:'no-store',credentials:'same-origin',headers:{Accept:'application/json'}});
     // Authentication failures go straight to the existing sign-in screen.
     if(response.status===401)return {status:401,ok:false,data:null,format:'json'};
     const jsonType=/\bjson\b/i.test(response.headers.get('Content-Type')||'');

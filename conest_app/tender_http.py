@@ -2,6 +2,7 @@
 import gzip
 import json
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 from . import tenders, accounts
 from .accounts import AccessError
 from .browser_ocr_assets import OCR_PREFIX, OCR_MIME
@@ -55,6 +56,11 @@ def route(h,path):
                 send(h,asset.read_bytes(),mimetypes.guess_type(name)[0] or 'application/octet-stream',cache='public, max-age=31536000, immutable')
             else:h._send_file(ROOT/'tenders_web/index.html')
             return
+        project_schedules = parse_qs(urlsplit(h.path).query).get('projectSchedules') == ['1']
+
+        def response_data(data):
+            return tenders.live_teams(tenders.reminder_view(data, h.user['id'], project_schedules))
+
         if path=='/api/tenders/bootstrap' and h.command=='GET':
             h._guard('/api/auth/session')
             payload={'user':h.user,'csrf_token':accounts.csrf_token(h.session_token)}
@@ -62,7 +68,7 @@ def route(h,path):
                 try:
                     data={k:v for k,v in tenders.get_store().all_data().items() if k not in ('report','projectSummary')}
                     data['settings']={**data['settings'],'author':h.user['name']};data['teams']=tenders.submission_teams()
-                    payload['data']=tenders.live_teams(data)
+                    payload['data']=response_data(data)
                 except Exception as exc:
                     from .runtime_health import startup_failure
                     h._send_json(startup_failure(exc,'TENDERS_STARTUP_FAILED'),503)
@@ -87,14 +93,17 @@ def route(h,path):
             raise tenders.ValidationError('Method not allowed',405)
         if path=='/api/tenders/data' and h.command=='GET':
             data={k:v for k,v in store.all_data().items() if k not in ('report','projectSummary')};data['settings']={**data['settings'],'author':h.user['name']};data['teams']=tenders.submission_teams()
-            send(h,tenders.live_teams(data));return
+            send(h,response_data(data));return
         if h.command not in ('POST','DELETE'):raise tenders.ValidationError('Not found',404)
         body=h._json_body()
         if path=='/api/tenders/export.xlsx' and h.command=='POST':
             from .tender_export import export_workbook
             ids=body.get('ids')
             if not isinstance(ids,list) or any(not isinstance(i,str) for i in ids):raise tenders.ValidationError('Choose submissions to export.')
-            send(h,export_workbook(tenders.live_teams(store.all_data()),ids,tenders.text(body.get('description'),'Filters',limit=4000)),
+            data = store.all_data()
+            if not project_schedules:
+                data = tenders.reminder_view(data, h.user['id'])
+            send(h,export_workbook(tenders.live_teams(data),ids,tenders.text(body.get('description'),'Filters',limit=4000)),
                  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','TEC-Tenders.xlsx');return
         if path=='/api/tenders/import' and h.command=='POST':
             import base64
@@ -115,9 +124,9 @@ def route(h,path):
             if mode=='apply':store.ensure_followups(force=True)
             send(h,result);return
         if path=='/api/tenders/submissions' and h.command=='DELETE':
-            send(h,store.delete_submission(body,h.user));return
+            send(h,response_data(store.delete_submission(body,h.user)));return
         if path=='/api/tenders/reminders' and h.command=='DELETE':
-            send(h,tenders.live_teams(store.delete_reminder(body,h.user)));return
+            send(h,response_data(store.delete_reminder(body,h.user,personal=not project_schedules)));return
         routes={'open-awarded/contact':store.save_awarded_contact,'submissions':store.save_submission,'submissions/batch':store.save_submissions,'chases':store.add_chase,'chases/edit':store.edit_chase,'reminders':store.save_reminder}
         kind=path.removeprefix('/api/tenders/')
         if kind not in routes or h.command!='POST':raise tenders.ValidationError('Not found',404)
@@ -125,7 +134,10 @@ def route(h,path):
         sid=body.get('submissionId')
         if kind=='reminders' and body.get('id'):
             with store.connect() as db:sid=store.find(db,'reminders',body['id'])['submission_id']
-        result=routes[kind](body)
+        if kind in ('reminders','chases'):
+            result = routes[kind](body, project_admin=project_schedules and h.user['role']=='admin')
+        else:
+            result = routes[kind](body)
         if kind in ('submissions','submissions/batch'):
             store.ensure_followups(force=True)
         if kind=='reminders':
@@ -134,6 +146,6 @@ def route(h,path):
             from .opportunities import process_due
             process_due(store,force=True)
         if kind in ('submissions','submissions/batch','open-awarded/contact'):sid=result['id']
-        send(h,tenders.live_teams(store.delta(sid)))
+        send(h,response_data(store.delta(sid)))
     except tenders.ValidationError as e:
         h._send_json({'error':str(e)},e.status)
