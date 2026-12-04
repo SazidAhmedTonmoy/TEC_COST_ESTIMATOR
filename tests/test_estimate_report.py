@@ -36,7 +36,7 @@ class EstimateReportTests(unittest.TestCase):
         self.addCleanup(book.close)
         return book
 
-    def test_read_only_values_first_item_selection_and_hidden_inputs(self):
+    def test_read_only_values_top_of_category_selection_and_hidden_inputs(self):
         from conest_app import estimate_areas
         with connect() as conn:
             projects.update_project_line(conn,self.pid,self.records['second_line_id'],{'category_snapshot':"Power / LV's"})
@@ -73,8 +73,16 @@ class EstimateReportTests(unittest.TestCase):
             end = start + len(line['components'])
             self.assertEqual(saved[CATEGORIES][f'A{register_row}'].value, line['category_key'])
             self.assertTrue(formulas[CATEGORIES][f'A{register_row}'].value.startswith('=HYPERLINK('))
-            name = saved[CATEGORIES][f'P{register_row}'].value.removeprefix('#')
-            self.assertEqual(list(formulas.defined_names[name].destinations), [(DETAIL, f'$A${start}')])
+            target = saved[CATEGORIES][f'P{register_row}'].value
+            sheet, address = target.removeprefix('#').rsplit('!', 1)
+            self.assertEqual(sheet, f"'{DETAIL}'")
+            banner = saved[DETAIL][address.replace('$', '')]
+            self.assertEqual(banner.row, int(formulas[DETAIL].sheet_view.pane.ySplit) + 1)
+            self.assertEqual(banner.value, line['category_key'])
+            self.assertIn(f'P{register_row}', formulas[CATEGORIES][f'A{register_row}'].value)
+            item = saved[DETAIL].cell(banner.row + 1, banner.column)
+            self.assertEqual(item.value, saved[DETAIL][f'B{start}'].value.replace('\n', ' · '))
+            self.assertTrue(formulas[DETAIL][item.coordinate].value.startswith('=HYPERLINK('))
             self.assertIsNone(saved[CATEGORIES][f'Z{register_row}'].value)
             self.assertEqual(saved[DETAIL][f'A{start}'].value, line['category_key'])
             self.assertAlmostEqual(saved[DETAIL][f'L{start}'].value, line['quoted_total'])
@@ -93,7 +101,7 @@ class EstimateReportTests(unittest.TestCase):
                         if value.data_type!='str':
                             self.assertIsNotNone(value.value,f'{sheet.title}!{cell.coordinate}')
 
-    def test_interleaved_categories_link_to_first_item_on_one_detail_sheet(self):
+    def test_every_category_opens_at_top_and_its_item_links_return_to_the_editable_rows(self):
         with connect() as conn:
             estimate = projects.calculate_project(conn, self.pid)
         original = estimate['lines'][0]
@@ -117,22 +125,28 @@ class EstimateReportTests(unittest.TestCase):
         groups = [(power, [0, 2]), (emergency, [1, 5]), (power.lower(), [3]), ('Other', [4])]
         blocks = {}
         sizes = [1 + max(1, len(line['components'])) for line in estimate['lines']]
-        first_row, helper_row = 6, 8
+        first_row = 6
+        targets = set()
         for index, (category, items) in enumerate(groups):
-            self.assertEqual(register[f'A{8+index}'].value, category)
+            row = 8 + index
+            self.assertEqual(register[f'A{row}'].value, category)
             end = first_row + sum(sizes[i] for i in items) - 1
-            name = register[f'P{helper_row}'].value.removeprefix('#')
-            self.assertEqual(list(book.defined_names[name].destinations),
-                             [(DETAIL, f'$A${first_row}')])
+            sheet, address = register[f'P{row}'].value[1:].rsplit('!', 1)
+            self.assertEqual(sheet, f"'{DETAIL}'")
+            self.assertNotIn(':', address)
+            banner = detail[address.replace('$', '')]
+            self.assertEqual((banner.row, banner.value), (6, category))
+            self.assertNotIn(banner.column, targets)
+            targets.add(banner.column)
             blocks[category] = (first_row, end)
-            for i in items:
+            for item_index, i in enumerate(items, 7):
+                name_cell = detail.cell(item_index, banner.column)
+                self.assertEqual(name_cell.value.split(' · ')[0], f'Item {i}')
+                self.assertEqual(detail.cell(item_index, banner.column + 3).value, first_row)
                 self.assertEqual(detail[f'A{first_row}'].value, category)
                 self.assertEqual(detail[f'B{first_row}'].value.splitlines()[0], f'Item {i}')
-                if i != items[0]:
-                    self.assertEqual(register[f'P{helper_row}'].value, f"#'{DETAIL}'!A{first_row}")
-                self.assertIsNone(register[f'Z{helper_row}'].value)
+                self.assertEqual(detail.cell(item_index, banner.column + 2).value, detail[f'L{first_row}'].value)
                 first_row += sizes[i]
-                helper_row += 1
         for category in (power.lower(), emergency, power, emergency):
             first_item, last_component = blocks[category]
             self.assertEqual(detail[f'A{first_item}'].value, category)
@@ -141,6 +155,21 @@ class EstimateReportTests(unittest.TestCase):
             self.assertNotEqual(detail[f'A{last_component+1}'].value, category)
         self.assertGreater(blocks[emergency][1] - blocks[emergency][0], 24)
         self.assertEqual(detail[f'A{first_row}'].value, 'INCLUDED ESTIMATE TOTAL')
+
+    def test_notes_retain_paragraphs_without_wrapping_or_inflating_rows(self):
+        with connect() as conn:
+            estimate = projects.calculate_project(conn, self.pid)
+        original = self.workbook(estimate)[DETAIL]
+        baseline = [original.row_dimensions[r].height for r in (6, 7)]
+        text = "First paragraph. " * 80 + "\n\nSecond paragraph."
+        estimate['lines'][0]['notes'] = text
+        estimate['lines'][0]['components'][0]['notes'] = text
+        detail = self.workbook(estimate)[DETAIL]
+        for row, height in zip((6, 7), baseline):
+            self.assertIn(text, detail[f'N{row}'].value)
+            self.assertFalse(detail[f'N{row}'].alignment.wrap_text)
+            self.assertEqual(detail.row_dimensions[row].height, height)
+        self.assertTrue(detail['B7'].alignment.wrap_text)
 
     def cached_points(self, chart):
         series = chart.series[0]

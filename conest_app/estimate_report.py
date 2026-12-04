@@ -142,7 +142,7 @@ def category_register(ws, parents, total, money, groups, ranked, preview):
     ws.row_dimensions[2].height=25
     jump(ws,'A4',SUMMARY)
     jump(ws,'B4',DETAIL,end='C4')
-    write(ws,'A5','Select a category to open its first item in Estimate Detail.',role='sub',end='D5')
+    write(ws,'A5','Select a category to see its items in Estimate Detail.',role='sub',end='D5')
     write(ws,'E5','Included estimate',role='total_label',end='F5')
     write(ws,'G5',f"='{DETAIL}'!L{total}",role='total',end='H5',fmt=money)
     labels=('Category','Supply materials','Installation materials','Labour','Labour hours',
@@ -173,7 +173,6 @@ def category_register(ws, parents, total, money, groups, ranked, preview):
     names = list(groups)
     rank = {name:i for i,(name,amount) in enumerate(sorted(groups.items(), key=lambda pair:-pair[1]['G']),1)
             if amount['G']>0}
-    write_detail_targets(ws, DETAIL, parents, first)
     seen = set()
     for i,(line,parent) in enumerate(parents):
         row=first+i
@@ -197,7 +196,7 @@ def category_register(ws, parents, total, money, groups, ranked, preview):
         ws[f'J{row}']=f'=IFERROR(INDEX({col_range("N")},{match}),"")'
         ws[f'K{row}']=f'=IF(OR(J{row}="",G{row}<=0),0,COUNTIF({col_range("G")},">"&G{row})+COUNTIF($G${first}:G{row},G{row}))'
         # Excel follows the outer hyperlink directly, including when revisiting the detail sheet.
-        target = f'IFERROR(INDEX({col_range("P")},{match}),"#A{row}")'
+        target = f'IF(J{row}="","#A{row}",P{row})'
         write(ws, f'A{row}', f'=HYPERLINK({target},J{row}&"")', role='nav')
         for col,data_col in [('B','Q'),('C','R'),('D','S'),('E','T'),('G','U'),('H','V')]:
             formula=f'SUMPRODUCT(--EXACT({col_range("N")},$J{row}),{col_range(data_col)})'
@@ -206,6 +205,7 @@ def category_register(ws, parents, total, money, groups, ranked, preview):
         write(ws,f'F{row}',f'=IF(J{row}="","",B{row}+C{row}+D{row})',role='number',fmt=money)
         if i<category_count:
             ws.row_dimensions[row].height=30
+    write_detail_targets(ws, ws.parent[DETAIL], parents, first, preview, money)
     ws.conditional_formatting.add(f'A{first}:H{last}',FormulaRule(
         formula=[f'AND($J{first}<>"",MOD(ROW(),2)=0)'],fill=PatternFill('solid',fgColor='EFF5F5')))
     # Direct cell ranges work in Excel and LibreOffice. The last bar pools

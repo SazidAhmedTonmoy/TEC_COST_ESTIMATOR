@@ -354,9 +354,11 @@ function renderProject() {
   };
   const { project, totals, lines } = data;
   const comparisonPanel = $('#estimate-alternative-comparison');
-  comparisonPanel.innerHTML = projectComparison(totals, project.currency) +
+  syncPriceSelectors(data);
+  const comparisonTables = $('#estimate-comparison-tables');
+  comparisonTables.innerHTML = projectComparison(totals, project.currency) +
     projectComparison(data.optional_totals || {}, project.currency, 'Optional costs · excluded from the included quote', 'Optional lighting alternatives');
-  comparisonPanel.hidden = !comparisonPanel.innerHTML;
+  comparisonPanel.hidden = !comparisonTables.innerHTML;
   $("#metric-material").textContent = fmtMoney(totals.material, project.currency);
   $("#metric-hours").textContent = `${fmtNumber(totals.hours)} hrs`;
   if(typeof updateEstimateExtras==='function')updateEstimateExtras(data);
@@ -386,7 +388,7 @@ function renderProject() {
   if(project.id) refreshNoteBadge(project.id).catch(()=>{});
   if(available && !project.can_edit) {
     $$('#estimate-view input, #estimate-view textarea, #estimate-view select, #estimate-view button').forEach(field=>field.disabled=true);
-    $$('#estimate-view [data-revisions], #estimate-view [data-project-brief], #estimate-view [data-project-notes], #estimate-view [data-refresh-estimate], #estimate-view .toggle-details, #estimate-view .toggle-scope, #toggle-all-categories, #find-estimate-button, #estimate-find-input, #estimate-view [data-copy-project], #toggle-project-settings').forEach(field=>field.disabled=false);
+    $$('#estimate-view [data-revisions], #estimate-view [data-project-brief], #estimate-view [data-project-notes], #estimate-view [data-refresh-estimate], #estimate-view .toggle-details, #estimate-view .toggle-scope, #estimate-view .estimate-price-select, #estimate-view .supply-prices-button, #toggle-all-categories, #find-estimate-button, #estimate-find-input, #estimate-view [data-copy-project], #toggle-project-settings').forEach(field=>field.disabled=false);
     $('#floating-search-button').disabled=true;
   }
   renderEstimateOpportunities(project.id);
@@ -403,12 +405,12 @@ function showCategorySuggestions(field,showAll=false){
 
 function renderScopeBreakdown(data) {
   const summary = (state.summaryMode==='work'?data.work_summary:data.scope_summary) || [];
-  function summaryRow(row,child=false){return `<tr class="${child?'scope-subcategory':''} ${row.included===false?'scope-summary-excluded':''}"><td>${escapeHtml(row.category)}${row.included===false&&!child?'<small class="scope-excluded-label">Optional cost</small>':''}</td><td>${child?'':row.assemblies}</td><td>${fmtMoney(row.material)}${alternativeAmounts(row,'material',row.material,data.project.currency)}</td><td>${fmtNumber(row.hours)} hrs</td><td>${fmtMoney(row.labor)}</td><td><strong>${fmtMoney(row.quoted)}${alternativeAmounts(row,'quoted',row.quoted,data.project.currency)}</strong></td></tr>`;}
+  function summaryRow(row,child=false){return `<tr class="${child?'scope-subcategory':''} ${row.included===false?'scope-summary-excluded':''}"><td>${escapeHtml(row.category)}${row.included===false&&!child?'<small class="scope-excluded-label">Optional cost</small>':''}</td><td>${child?'':row.assemblies}</td><td>${priceFigure(row,'material',row.material,data.project.currency)}</td><td>${fmtNumber(row.hours)} hrs</td><td>${fmtMoney(row.labor)}</td><td><strong>${priceFigure(row,'quoted',row.quoted,data.project.currency)}</strong></td></tr>`;}
   $('#scope-breakdown-rows').innerHTML=summary.length?summary.map(row=>summaryRow(row)+(row.subcategories||[]).map(child=>summaryRow(child,true)).join('')).join(''):'<tr><td colspan="6" class="scope-empty">Add estimate items to see the breakdown.</td></tr>';
   const totals = data.totals;
   const optionalLines=data.lines.filter(l=>l.included_in_total===false);
   const optionalSum=(key)=>optionalLines.reduce((sum,line)=>sum+Number(line[key]||0),0);
-  $("#scope-breakdown-total").innerHTML = `<tr><td>INCLUDED QUOTED TOTAL</td><td>${data.totals.included_line_count??data.lines.length}</td><td>${fmtMoney(totals.material)}${alternativeAmounts(totals,'material',totals.material,data.project.currency)}</td><td>${fmtNumber(totals.hours)} hrs</td><td>${fmtMoney(totals.labor)}</td><td>${fmtMoney(totals.quoted)}${alternativeAmounts(totals,'quoted',totals.quoted,data.project.currency)}</td></tr><tr class="scope-optional-row"><td>OPTIONAL COSTS (excluded)</td><td>${optionalLines.length}</td><td>${fmtMoney(optionalSum('total_material'))}${alternativeAmounts(data.optional_totals||{},'material',optionalSum('total_material'),data.project.currency)}</td><td>${fmtNumber(optionalSum('total_hours'))} hrs</td><td>${fmtMoney(optionalSum('total_labor'))}</td><td>${fmtMoney(optionalSum('quoted_total'))}${alternativeAmounts(data.optional_totals||{},'quoted',optionalSum('quoted_total'),data.project.currency)}</td></tr>`;
+  $("#scope-breakdown-total").innerHTML = `<tr><td>INCLUDED QUOTED TOTAL</td><td>${data.totals.included_line_count??data.lines.length}</td><td>${priceFigure(totals,'material',totals.material,data.project.currency)}</td><td>${fmtNumber(totals.hours)} hrs</td><td>${fmtMoney(totals.labor)}</td><td>${priceFigure(totals,'quoted',totals.quoted,data.project.currency)}</td></tr><tr class="scope-optional-row"><td>OPTIONAL COSTS (excluded)</td><td>${optionalLines.length}</td><td>${priceFigure(data.optional_totals,'material',optionalSum('total_material'),data.project.currency)}</td><td>${fmtNumber(optionalSum('total_hours'))} hrs</td><td>${fmtMoney(optionalSum('total_labor'))}</td><td>${priceFigure(data.optional_totals,'quoted',optionalSum('quoted_total'),data.project.currency)}</td></tr>`;
 }
 
 async function deleteCurrentProject() {
@@ -479,37 +481,49 @@ async function addQuickResult(button) {
 
 function renderEstimateLine(line) {
   const category = line.category_snapshot || "Other";
-  const details = (estimateViewState.expanded.has(line.id) ? (line.components || []) : []).map((component) => `
+  const prices = selectedPrices(line);
+  const supplyPerUnit = prices && line.quantity ? prices.supply / line.quantity : line.unit_supply_material;
+  const direct = prices ? prices.material + line.total_labor : line.direct_total;
+  const currency = state.projectData?.project?.currency;
+  const details = (estimateViewState.expanded.has(line.id) ? (line.components || []) : []).map((component) => {
+    const replaced = prices && component.is_supply_allowance && !component.is_supply_copy;
+    const unit = replaced ? line.alternative_supply_costs[state.estimatePriceSlot] : component.unit_material;
+    const materialDelta = replaced ? prices.material - line.total_material : 0;
+    return `
     <tr class="detail-row hidden-row" data-parent="${line.id}" data-component-id="${component.id}">
       <td class="assembly-cell"><span class="drag-handle" draggable="true" data-drag-kind="component" data-line-id="${line.id}" data-component-id="${component.id}" title="Drag component">⠿</span><button class="component-copy-live" data-line-id="${line.id}" data-component-id="${component.id}" title="Copy component below" aria-label="Copy component">+</button>${componentLabel(component)}${component.fixed_quantity?'<small class="fixed-quantity-note">Fixed total quantity</small>':''}</td>
       <td>${fmtNumber(component.scaled_quantity)} ${escapeHtml(component.uom || "")}</td>
-      <td>${component.is_supply_allowance?fmtMoney(component.unit_material):"—"}</td><td>${component.is_supply_allowance?"—":fmtMoney(component.unit_material)}</td>
-      <td>${fmtMoney(component.total_material)}</td>
+      <td>${component.is_supply_allowance?fmtMoney(unit,currency):"—"}</td><td>${component.is_supply_allowance?"—":fmtMoney(component.unit_material)}</td>
+      <td>${fmtMoney(component.total_material + materialDelta,currency)}</td>
       <td>${componentLaborLabel(component)}</td>
       <td>${fmtNumber(component.total_hours)}</td>
       <td>${fmtMoney(component.total_labor)}</td>
-      <td>${fmtMoney(component.grand_total)}</td>
+      <td>${fmtMoney(component.grand_total + materialDelta,currency)}</td>
       <td>—</td><td><button type="button" class="component-remove-live delete-line-component" data-line-id="${line.id}" data-component-id="${component.id}" aria-label="Remove component from this estimate" title="Remove from this estimate only">×</button></td>
-    </tr>`).join("");
+    </tr>`;
+  }).join("");
   return `
     <tr class="assembly-row ${estimateLineHighlightLevel(line.id)===1?'catalog-highlight-yellow':estimateLineHighlightLevel(line.id)===2?'catalog-highlight-red':''}" data-line-id="${line.id}">
       <td class="assembly-cell"><div class="assembly-title">
-        <div class="catalog-row-controls"><button class="toggle-details" data-line-id="${line.id}" aria-label="Expand component details" aria-expanded="false">+</button><button type="button" class="catalog-highlight-toggle" data-line-id="${line.id}" aria-label="${estimateHighlightTitle(estimateLineHighlightLevel(line.id))}" aria-pressed="${estimateLineHighlighted(line.id)}" data-highlight-level="${estimateLineHighlightLevel(line.id)}" title="${estimateHighlightTitle(estimateLineHighlightLevel(line.id))}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m14 3 7 7-9 9-7-7zM5 12l-2 6 3 3 6-2M2 22h12"/></svg></button>${line.has_supply_allowance?alternativeButton(line):''}</div>
-        <div class="assembly-copy">
-          <div class="line-heading-grid">
-            <div class="line-name-field"><div class="assembly-name-row"><span class="drag-handle" draggable="true" data-drag-kind="line" data-line-id="${line.id}" title="Drag item within this category">⠿</span><textarea class="line-estimate-name" data-line-id="${line.id}" rows="1" maxlength="500" aria-label="Estimate item name">${escapeHtml(line.display_name || cleanEstimateTitle(line.name_snapshot))}</textarea></div>
-            ${lightingCategories.has(estimateSectionName(line))?`<label class="compact-light-reference"><span>Ref.</span><input class="line-light-reference" data-line-id="${line.id}" type="text" maxlength="120" value="${escapeHtml(line.reference_name||'')}" placeholder="Light ref." aria-label="Project-only light reference" title="Project-only lighting reference (for example D1 or EX1). Not saved to the shared catalogue."></label>`:''}<label class="line-remarks-field"><span>Remarks</span><textarea class="line-remarks" data-line-id="${line.id}" rows="1" maxlength="2000" placeholder="Add a note…" aria-label="Remarks for ${escapeHtml(line.name_snapshot)}">${escapeHtml(line.notes||'')}</textarea></label></div>
-            <div class="line-category-field"><label class="line-category-label">Category<div class="category-editor" data-value="${escapeHtml(category)}"><textarea class="line-category" data-line-id="${line.id}" rows="1" maxlength="120" aria-label="Scope or category for ${escapeHtml(line.name_snapshot)}" title="Choose or type a category; saves when you leave this field">${escapeHtml(category)}</textarea><div class="category-suggestions hidden" aria-label="Suggested categories"></div></div></label>
-            <div class="assembly-actions"><button class="text-button edit-estimate-line" data-line-id="${line.id}" title="Edit item and components">Edit item</button><button class="text-button copy-estimate-line" data-line-id="${line.id}">Copy item</button><span class="line-detail-count">${line.components.length} components</span></div></div>
+        <div class="catalog-row-controls"><button class="toggle-details" data-line-id="${line.id}" aria-label="Expand component details" aria-expanded="false">+</button></div>
+        <div class="assembly-copy"><div class="assembly-name-row"><span class="drag-handle" draggable="true" data-drag-kind="line" data-line-id="${line.id}" title="Drag item within this category">⠿</span><textarea class="line-estimate-name" data-line-id="${line.id}" rows="1" maxlength="500" aria-label="Estimate item name">${escapeHtml(line.display_name || cleanEstimateTitle(line.name_snapshot))}</textarea></div>
+          <div class="line-meta">
+            ${line.reference_name ? `<span class="line-ref-preview">${escapeHtml(line.reference_name)}</span>` : ''}
+            <details class="line-options" data-line-id="${line.id}"><summary>Item details${line.notes?' <span class="has-note">· note</span>':''}</summary>
+              <div class="line-option-fields"><div>${lightingCategories.has(estimateSectionName(line))?`<label class="compact-light-reference"><span>Ref.</span><input class="line-light-reference" data-line-id="${line.id}" type="text" maxlength="120" value="${escapeHtml(line.reference_name||'')}" placeholder="Light ref." aria-label="Project-only light reference" title="Project-only lighting reference (for example D1 or EX1). Not saved to the shared catalogue."></label>`:''}<label class="line-remarks-field"><span>Remarks</span><textarea class="line-remarks" data-line-id="${line.id}" rows="1" maxlength="2000" placeholder="Add a note…" aria-label="Remarks for ${escapeHtml(line.name_snapshot)}">${escapeHtml(line.notes||'')}</textarea></label></div>
+              <div class="line-category-field"><label class="line-category-label">Category<div class="category-editor" data-value="${escapeHtml(category)}"><textarea class="line-category" data-line-id="${line.id}" rows="1" maxlength="120" aria-label="Scope or category for ${escapeHtml(line.name_snapshot)}" title="Choose or type a category; saves when you leave this field">${escapeHtml(category)}</textarea><div class="category-suggestions hidden" aria-label="Suggested categories"></div></div></label>
+            <div class="assembly-actions"><button class="text-button edit-estimate-line" data-line-id="${line.id}" title="Edit item and components">Edit item</button><button class="text-button copy-estimate-line" data-line-id="${line.id}">Copy item</button><span class="line-detail-count">${line.components.length} components</span></div></div></div>
+            </details>
           </div>
-        </div></div></td>
-      <td class="line-quantity-cell"><input class="line-quantity" ${JSON.parse(line.area_allocations||'[]').length?'readonly title="Edit area quantities using the project Breakdown button"':''} data-line-id="${line.id}" type="number" min="0" step="any" value="${Number(line.quantity)}" aria-label="Estimate quantity"><small class="line-unit">${escapeHtml(line.uom || "EA")}</small>${line.has_supply_allowance&&!Object.keys(line.alternative_supply_costs||{}).length?supplyInput(line):''}</td>
-      <td>${fmtMoney(line.unit_supply_material)}</td><td>${fmtMoney(line.unit_installation_material)}</td><td>${fmtMoney(line.total_material)}${alternativeAmounts(line,'material',line.total_material,state.projectData?.project?.currency)}</td>
+        </div><button type="button" class="catalog-highlight-toggle" data-line-id="${line.id}" aria-label="${estimateHighlightTitle(estimateLineHighlightLevel(line.id))}" aria-pressed="${estimateLineHighlighted(line.id)}" data-highlight-level="${estimateLineHighlightLevel(line.id)}" title="${estimateHighlightTitle(estimateLineHighlightLevel(line.id))}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m14 3 7 7-9 9-7-7zM5 12l-2 6 3 3 6-2M2 22h12"/></svg></button></div></td>
+      <td class="line-quantity-cell"><div class="line-qty-inline"><input class="line-quantity" ${JSON.parse(line.area_allocations||'[]').length?'readonly title="Edit area quantities using the project Breakdown button"':''} data-line-id="${line.id}" type="number" min="0" step="any" value="${Number(line.quantity)}" aria-label="Estimate quantity"><small class="line-unit">${escapeHtml(line.uom || "EA")}</small></div></td>
+      <td class="supply-price-cell"><span>${fmtMoney(supplyPerUnit,currency)}</span>${line.has_supply_allowance?alternativeButton(line):''}</td>
+      <td>${fmtMoney(line.unit_installation_material,currency)}</td><td>${priceFigure(line,'material',line.total_material,currency)}</td>
       <td>${catalogLaborLabel(line)}</td><td>${fmtNumber(line.total_hours)}</td>
-      <td>${fmtMoney(line.total_labor)}</td><td>${fmtMoney(line.direct_total)}</td>
-      <td class="money-positive">${fmtMoney(line.quoted_total)}${alternativeAmounts(line,'quoted',line.quoted_total,state.projectData?.project?.currency)}</td>
+      <td>${fmtMoney(line.total_labor,currency)}</td><td>${fmtMoney(direct,currency)}</td>
+      <td class="money-positive">${priceFigure(line,'quoted',line.quoted_total,currency)}</td>
       <td><button class="delete-line" data-line-id="${line.id}" aria-label="Remove line">×</button></td>
-    </tr>${alternativeEditor(line)}${details}`;
+    </tr>${details}`;
 }
 
 let suggestionTimer;
@@ -1345,10 +1359,10 @@ function bindEvents() {
   }
   $('#estimate-lines').addEventListener('pointerdown',chooseCategory);
   $('#estimate-lines').addEventListener('click',event=>{if(event.detail===0)chooseCategory(event);});
-  $("#estimate-lines").addEventListener("click", event => {
-    const control = event.target.closest('.alternative-add, .alternative-remove');
-    if (control) changeAlternative(control, control.matches('.alternative-add') ? 'add' : 'remove');
-  });
+  bindSupplyPrices();
+  $('#estimate-lines').addEventListener('toggle', event => {
+    if (event.target.matches?.('.line-options[open]')) fitEstimateText();
+  }, true);
   $("#estimate-lines").addEventListener("input", (event) => {
     if(event.target.matches('.line-category'))showCategorySuggestions(event.target);
 
@@ -1356,7 +1370,6 @@ function bindEvents() {
   });
   $("#estimate-lines").addEventListener("change", (event) => {
     const field=event.target;
-    if (field.matches('.alternative-cost')) return changeAlternative(field, 'price');
     const key=field.matches('.line-remarks')?'notes':field.matches('.line-light-reference')?'reference_name':field.matches('.line-estimate-size')?'size_snapshot':field.matches('.line-work-type')?'work_type_snapshot':field.matches('.line-estimate-name')?'name_snapshot':field.matches('.line-supply-quantity')?'supply_quantity_override':field.matches('.line-supply-cost')?'supply_unit_cost_override':null;
     if(key){
       const value=['notes','reference_name','name_snapshot','work_type_snapshot','size_snapshot'].includes(key)?field.value:field.value===''?null:Number(field.value);
