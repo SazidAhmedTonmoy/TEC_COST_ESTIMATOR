@@ -98,7 +98,7 @@ function scopeKey(category){return `${state.projectId}:${category}`;}
 function estimateSectionName(line){return line?.category_key||String(line?.category_snapshot??'').replace(/[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/g,' ').replace(/^ | $/g,'')||'Other';}
 function fitEstimateText(){
   if(!$('#estimate-view').classList.contains('active'))return;
-  const fields=$$('#estimate-lines textarea').filter(field => field.getClientRects().length);
+  const fields=$$('#estimate-lines textarea');
   fields.forEach(field=>field.style.height='auto');
   const heights=fields.map(field=>field.scrollHeight+2);
   fields.forEach((field,i)=>field.style.height=`${heights[i]}px`);
@@ -118,20 +118,12 @@ function renderGroupedEstimate(lines){
     const totals = scopeTotals.get(scope.category);
     if (totals) totals.alternative_totals = scope.alternative_totals;
   }
-  const body = $('#estimate-lines');
-  const openDetails = body.dataset?.project === String(state.projectId)
-    ? Array.from(body.querySelectorAll('.line-options[open]'), item => item.dataset.lineId) : [];
-  if (body.dataset) body.dataset.project = String(state.projectId);
-  body.innerHTML=[...groups].map(([category,items])=>{
+  $('#estimate-lines').innerHTML=[...groups].map(([category,items])=>{
     const totals=scopeTotals.get(category),currency=state.projectData?.project?.currency;
     const collapsed=estimateViewState.collapsed.has(scopeKey(category))&&(!query||estimateViewState.bulkCollapsed);
     const included=items[0]?.included_in_total!==false;
-    return `<tr class="scope-divider ${included?'':'scope-is-excluded'}" data-scope="${escapeHtml(category)}"><td colspan="11"><div class="scope-heading-row"><button class="toggle-scope" type="button" data-scope="${escapeHtml(category)}" aria-expanded="${!collapsed}">${collapsed?'+':'−'}</button><button type="button" class="scope-inclusion" role="switch" aria-checked="${included}" data-scope="${escapeHtml(category)}" aria-label="Include ${escapeHtml(category)} in estimate total" title="${included?'Included in estimate total. Switch to optional cost.':'Optional cost, excluded from estimate total. Switch to include.'}"><span class="scope-switch-track" aria-hidden="true"></span></button><span class="drag-handle scope-drag" draggable="true" data-drag-kind="scope" data-scope="${escapeHtml(category)}" title="Drag this category above or below another">⠿</span><strong>${escapeHtml(category)}</strong><span class="scope-item-count">${items.length} items${included?'':'<small class="scope-excluded-label">Optional cost</small>'}</span><span class="scope-totals"><span class="scope-metric">Total Material <b>${totals.alternative_totals?priceFigure(totals,'material',totals.material,currency):fmtMoney(totals.material,currency)}</b></span><span class="scope-metric">Total Hours <b>${fmtNumber(totals.hours)} hrs</b></span><span class="scope-metric">Total Labour <b>${fmtMoney(totals.labor,currency)}</b></span><span class="scope-metric scope-quoted">Quoted Total <b>${totals.alternative_totals?priceFigure(totals,'quoted',totals.quoted,currency):fmtMoney(totals.quoted,currency)}</b></span></span><span class="scope-order-actions"><button type="button" class="scope-move" data-scope="${escapeHtml(category)}" data-direction="-1" aria-label="Move ${escapeHtml(category)} up" title="Move category up">↑</button><button type="button" class="scope-move" data-scope="${escapeHtml(category)}" data-direction="1" aria-label="Move ${escapeHtml(category)} down" title="Move category down">↓</button><button type="button" class="scope-delete danger-text" data-scope="${escapeHtml(category)}" aria-label="Delete ${escapeHtml(category)} section" title="Delete whole section">×</button></span></div></td></tr>`+(collapsed?'':items.map(renderEstimateLine).join(''));
+    return `<tr class="scope-divider ${included?'':'scope-is-excluded'}" data-scope="${escapeHtml(category)}"><td colspan="11"><div class="scope-heading-row"><button class="toggle-scope" type="button" data-scope="${escapeHtml(category)}" aria-expanded="${!collapsed}">${collapsed?'+':'−'}</button><button type="button" class="scope-inclusion" role="switch" aria-checked="${included}" data-scope="${escapeHtml(category)}" aria-label="Include ${escapeHtml(category)} in estimate total" title="${included?'Included in estimate total. Switch to optional cost.':'Optional cost, excluded from estimate total. Switch to include.'}"><span class="scope-switch-track" aria-hidden="true"></span></button><span class="drag-handle scope-drag" draggable="true" data-drag-kind="scope" data-scope="${escapeHtml(category)}" title="Drag this category above or below another">⠿</span><strong>${escapeHtml(category)}</strong><span class="scope-item-count">${items.length} items${included?'':'<small class="scope-excluded-label">Optional cost</small>'}</span><span class="scope-totals"><span class="scope-metric">Total Material <b>${fmtMoney(totals.material,currency)}</b>${totals.alternative_totals?alternativeAmounts(totals,'material',totals.material,currency):''}</span><span class="scope-metric">Total Hours <b>${fmtNumber(totals.hours)} hrs</b></span><span class="scope-metric">Total Labour <b>${fmtMoney(totals.labor,currency)}</b></span><span class="scope-metric scope-quoted">Quoted Total <b>${fmtMoney(totals.quoted,currency)}</b>${totals.alternative_totals?alternativeAmounts(totals,'quoted',totals.quoted,currency):''}</span></span><span class="scope-order-actions"><button type="button" class="scope-move" data-scope="${escapeHtml(category)}" data-direction="-1" aria-label="Move ${escapeHtml(category)} up" title="Move category up">↑</button><button type="button" class="scope-move" data-scope="${escapeHtml(category)}" data-direction="1" aria-label="Move ${escapeHtml(category)} down" title="Move category down">↓</button><button type="button" class="scope-delete danger-text" data-scope="${escapeHtml(category)}" aria-label="Delete ${escapeHtml(category)} section" title="Delete whole section">×</button></span></div></td></tr>`+(collapsed?'':items.map(renderEstimateLine).join(''));
   }).join('');
-  for (const id of openDetails) {
-    const detail = body.querySelector('.line-options[data-line-id="'+id+'"]');
-    if (detail) detail.open = true;
-  }
   if(query&&!matches.length)$('#estimate-lines').innerHTML='<tr><td colspan="11" class="scope-empty">No matching item in this estimate.</td></tr>';
   // Column labels do not add value when Shrink All leaves only category summary rows.
   const allScopesCollapsed=groups.size>0&&[...groups.keys()].every(category=>estimateViewState.collapsed.has(scopeKey(category)));
@@ -146,7 +138,7 @@ function renderGroupedEstimate(lines){
   syncCategoryToggle();
   syncExpandEstimateAll();
   if(state.projectData?.project?.can_edit===false){
-    $$('#estimate-lines input, #estimate-lines textarea, #estimate-lines select, #estimate-lines button').forEach(field=>field.disabled=!field.matches('.toggle-details,.toggle-scope,.supply-prices-button'));
+    $$('#estimate-lines input, #estimate-lines textarea, #estimate-lines select, #estimate-lines button').forEach(field=>field.disabled=!field.matches('.toggle-details,.toggle-scope'));
   }
   $('#estimate-line-count').textContent=query?`${matches.length} of ${lines.length} items`:`${lines.length} items`;
   $('#floating-bottom-button').classList.toggle('hidden',state.view!=='estimate'||!state.projectId);

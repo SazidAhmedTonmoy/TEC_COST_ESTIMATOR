@@ -1,8 +1,8 @@
 # TEC Flow — v3.9
 
-In Build Estimate, open Prices beside a lighting item’s supply amount to enter alternative fitting prices. Use Pricing above the estimate items or scope summary to view one option, or expand Compare lighting prices for the full comparison. Each numbered alternative uses the original price on items without a price for that option. Compare supply, total material and quoted prices in the estimate, its shared view and its editable Excel export. General Lighting and External Lighting also support fitting references and supply pricing.
+In Build Estimate, use the branching-arrow button on a lighting item to compare alternative fitting supply prices. Each numbered alternative uses the original price on items without a price for that option. Compare supply, total material and quoted prices in the estimate, its shared view and its editable Excel export. General Lighting and External Lighting also support fitting references and supply pricing.
 
-The revised v3.9 updated-only package applies to v3.8.27 and to the original v3.9 release. Existing estimates acquire the alternative-pricing field on startup. Priced quote revisions appear green in Tender Calendar. Revisions awaiting a price remain pink.
+The v3.9 updated-only package applies to v3.8.27. Existing estimates acquire the alternative-pricing field on startup. Priced quote revisions appear green in Tender Calendar. Revisions awaiting a price remain pink.
 
 **Tenders → Reminders** shows the signed-in user’s follow-ups, due count and alerts. Project Chase-up and Tender Calendar still show the shared schedule.
 
@@ -14,7 +14,7 @@ Select your name or photo in either workspace to open My Profile. Use **Change P
 
 The Estimator Project Board opens on Recent. It includes submission deadlines from 14 days before today through 15 days after today in Sydney. Selecting a month shows that full calendar month. Takeoff appears below Estimate and currently displays **Under Development**.
 
-Excel exports group every category on one editable Estimate Detail sheet. Category Breakdown opens a compact item list at the top of Estimate Detail. Select an item to edit its quantities and components. Saved formula results are available in read-only previews. Approved opportunities in the Tender Calendar show every deadline in Month and Week. Administrators can reach Manage Users and App Settings from My Profile.
+Excel exports group every category on one editable Estimate Detail sheet. Select a category in Category Breakdown to go to the first item in that category. Saved formula results are available in read-only previews. Approved opportunities in the Tender Calendar show every deadline in Month and Week. Administrators can reach Manage Users and App Settings from My Profile.
 
 Opportunity searches cover the whole register. Status cards narrow the matching results. If a user had no team when they created an opportunity, any active team member can manage that opportunity. Estimates support a project-wide D&C Factor after final mark-up. Schema 37 sets existing estimates to 0% on upgrade. New estimates inherit the App Settings default. The Excel estimate report displays builder names below the project title. Each category bar has a visible name and quoted price, and the cost chart breaks down supply materials, installation materials and labour. Its three main sheets link to the estimate’s own prices. Saved area breakdowns add their own sheets. Portable project JSON and saved revisions retain the estimate’s factor.
 

@@ -10,7 +10,7 @@
   <meta name="application-name" content="TEC Flow">
   <meta name="description" content="TEC Flow — Electrical Estimating &amp; Tender Management Platform. From Opportunity to Award.">
   <link rel="icon" type="image/svg+xml" href="/assets/tec-mark.svg?v=3.8.2">
-  <link rel="stylesheet" href="/assets/styles.66ddfe775174.css">
+  <link rel="stylesheet" href="/assets/styles.831b03a06852.css">
   <link rel="stylesheet" href="/assets/responsive-v3511.css?v=3.5.11">
 <link rel="stylesheet" href="/assets/workspace-transition.css?v=3.0-r5"><script src="/assets/workspace-transition.js?v=3.0-r5"></script><script src="/assets/startup-watchdog.js?v=3.0-r1" defer></script><link rel="stylesheet" href="/assets/help_shared.css?v=3.8.14">
   <link rel="stylesheet" href="/assets/mobile-v3512.css?v=3.7.9">
@@ -203,9 +203,7 @@
           <article class="metric accent"><span>Included quoted total</span><strong id="metric-quoted">$0.00</strong><small id="quoted-factor-note">After final mark-up and D&amp;C Factor</small></article>
         </div>
         <div class="estimate-cost-separation" id="estimate-cost-separation" role="status" aria-live="polite"><span>Included quoted total: <strong id="estimate-included-total">$0.00</strong></span><span>Optional costs (not included): <strong id="estimate-optional-total">$0.00</strong></span></div>
-        <details class="panel estimate-comparison" id="estimate-alternative-comparison" hidden>
-          <summary>Compare lighting prices</summary><div id="estimate-comparison-tables"></div>
-        </details>
+        <section class="panel estimate-comparison" id="estimate-alternative-comparison" hidden></section>
 
         <section class="panel project-panel">
           <div class="panel-heading">
@@ -245,7 +243,7 @@
         </section>
 
         <details class="panel scope-breakdown" aria-labelledby="scope-breakdown-title">
-          <summary class="scope-breakdown-heading"><h2 id="scope-breakdown-title">Scope cost summary</h2><span class="scope-summary-toggle" aria-hidden="true"></span></summary><div class="scope-summary-body"><div class="scope-summary-toolbar"><label class="estimate-price-picker" hidden>Pricing <select class="estimate-price-select" aria-label="Scope summary pricing"></select></label><div class="summary-switch" role="group" aria-label="Cost summary view"><button type="button" class="summary-mode" data-mode="scope" aria-pressed="true">By scope</button><button type="button" class="summary-mode" data-mode="work" aria-pressed="false">By work type</button></div></div>
+          <summary class="scope-breakdown-heading"><h2 id="scope-breakdown-title">Scope cost summary</h2><span class="scope-summary-toggle" aria-hidden="true"></span></summary><div class="scope-summary-body"><div class="scope-summary-toolbar"><div class="summary-switch" role="group" aria-label="Cost summary view"><button type="button" class="summary-mode" data-mode="scope" aria-pressed="true">By scope</button><button type="button" class="summary-mode" data-mode="work" aria-pressed="false">By work type</button></div></div>
           <div class="table-scroll"><table class="scope-table">
             <thead><tr><th>Scope / Category</th><th>Assemblies</th><th>Total Material</th><th>Total Hours</th><th>Total Labour</th><th>Quoted Total</th></tr></thead>
             <tbody id="scope-breakdown-rows"></tbody><tfoot id="scope-breakdown-total"></tfoot>
@@ -256,9 +254,9 @@
         <section class="panel estimate-panel">
           <div class="panel-heading">
             <div><p class="eyebrow">Live estimate</p><h2>Estimate items</h2></div>
-            <div class="estimate-find"><label class="estimate-price-picker" hidden>Pricing <select class="estimate-price-select" aria-label="Estimate item pricing"></select></label><button type="button" class="button secondary small" id="expand-estimate-all">Expand All</button><button type="button" class="button secondary small" id="find-estimate-button">Find in estimate</button><input id="estimate-find-input" type="search" placeholder="Name, ref., remarks or category…" aria-label="Find in this estimate" class="hidden"><span class="pill" id="estimate-line-count">0 assemblies</span></div>
+            <div class="estimate-find"><button type="button" class="button secondary small" id="expand-estimate-all">Expand All</button><button type="button" class="button secondary small" id="find-estimate-button">Find in estimate</button><input id="estimate-find-input" type="search" placeholder="Name, ref., remarks or category…" aria-label="Find in this estimate" class="hidden"><span class="pill" id="estimate-line-count">0 assemblies</span></div>
           </div>
-          <p class="estimate-help">Use <b>+</b> for components and <b>Item details</b> for remarks and category. Drag <b>⠿</b> to reorder.</p>
+          <p class="estimate-help">Edit a name, category or quantity directly. Use <b>+</b> for components. Drag <b>⠿</b> to reorder items or whole categories.</p>
           <div class="table-scroll">
             <table class="estimate-table">
               <thead id="estimate-columns-heading"><tr><th>Item / component</th><th>Qty</th><th>Supply / unit</th><th>Install material / unit</th><th>Total material</th><th>Labour / unit</th><th>Total hrs</th><th>Total labour</th><th>Direct cost</th><th>Quoted</th><th></th></tr></thead>
@@ -345,16 +343,6 @@
     </main>
   </div>
 
-  <dialog id="supply-prices-dialog" aria-labelledby="supply-prices-title">
-    <form id="supply-prices-form">
-      <h2 id="supply-prices-title">Supply prices</h2><p id="supply-prices-item"></p>
-      <fieldset><legend>Cost per unit</legend><div id="supply-price-fields"></div>
-        <button type="button" class="text-button" data-add-price>+ Alternative</button>
-        <p id="supply-prices-error" role="alert"></p>
-        <div class="supply-price-actions"><button class="button secondary small" type="button" data-dismiss-prices>Cancel</button><button class="button primary small" type="submit">Save prices</button></div>
-      </fieldset>
-    </form>
-  </dialog>
   <dialog id="project-dialog">
     <form id="new-project-form" method="dialog" class="dialog-card">
       <div class="dialog-heading"><div><p class="eyebrow">New workspace</p><h2 id="project-form-title">Create Estimate</h2></div><button class="icon-button close-dialog" type="button" aria-label="Close">×</button></div>
@@ -498,6 +486,6 @@
 <dialog id="price-dialog" class="productivity-dialog"><div class="dialog-heading"><h2>Price history & source</h2><button class="button secondary" data-close="price-dialog">Close</button></div>
 <form id="price-source-form" class="inline-form"><label>Supplier<input id="price-supplier" maxlength="1000"></label><label>Quote date<input id="price-date" type="date"></label><label>Source / reference<input id="price-source" maxlength="1000" required></label><button class="button primary">Record current price source</button></form><div id="price-history-list"></div></dialog>
   
-  <script src="/assets/app.667a9759601c.js" defer></script>
+  <script src="/assets/app.123dc00119eb.js" defer></script>
 </body>
 </html>

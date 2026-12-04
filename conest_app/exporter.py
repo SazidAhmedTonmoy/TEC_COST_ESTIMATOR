@@ -167,7 +167,7 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
         cell = ws.cell(detail_header_row, column, label)
         cell.fill = PatternFill("solid", fgColor=YELLOW)
         cell.font = Font(name="Aptos", size=10, bold=True, color=DARK)
-        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=column != 14)
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         cell.border = border
 
     ws.row_dimensions[detail_header_row].height = 40
@@ -207,7 +207,7 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
             cell.fill = PatternFill("solid", fgColor=TEAL_LIGHT)
             cell.font = Font(name="Aptos", size=10, bold=True, color=DARK)
             cell.border = Border(top=Side(style="thin", color="ABCFC7"), bottom=Side(style="thin", color="CBDDD8"))
-            cell.alignment = Alignment(vertical="center", wrap_text=column != 14, indent=1)
+            cell.alignment = Alignment(vertical="center", wrap_text=True, indent=1)
         for column in (1, 2, 3, 4):
             ws.cell(parent_row, column).fill = PatternFill("solid", fgColor=CREAM)
             ws.cell(parent_row, column).font = Font(name="Aptos", size=10, bold=True, color=INPUT_BLUE)
@@ -218,7 +218,7 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
         ws.cell(parent_row, 4).comment = Comment("Editable take-off quantity. All component rows below scale from this cell.", "User")
         ws.row_dimensions[parent_row].height = max(40, 15 * max(
             sum(max(1, len(textwrap.wrap(part, width=width))) for part in str(values.get(column, "")).split("\n"))
-            for column, width in ((1, 25), (2, 47), (3, 20))) + 12)
+            for column, width in ((1, 25), (2, 47), (3, 20), (14, 26))) + 12)
 
         material_ref = '0' if line.get('exclude_material_markup') else rate_ref("material_markup")
         hours_ref = '0' if line.get('exclude_hours_markup') else rate_ref("labor_hours_markup")
@@ -286,7 +286,7 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
                 cell.font = Font(name="Aptos", size=9.5, color=DARK)
                 cell.fill = PatternFill("solid", fgColor=WHITE if offset % 2 == 0 else "F8FAFB")
                 cell.border = _row_border()
-                cell.alignment = Alignment(vertical="center", wrap_text=column != 14, indent=1)
+                cell.alignment = Alignment(vertical="center", wrap_text=True, indent=1)
             ws.cell(row, 2).font = Font(name="Aptos", size=9.5, bold=False, color=LINK_GREEN)
             for column in (4, 6, 8, 24, 25):
                 ws.cell(row, column).fill = PatternFill("solid", fgColor=CREAM)
@@ -297,7 +297,8 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
             ws.row_dimensions[row].outlineLevel = 1
             ws.row_dimensions[row].height = max(25, 14 * max(
                 len(textwrap.wrap(description, width=46)),
-                len(textwrap.wrap(size, width=20))) + 10)
+                len(textwrap.wrap(size, width=20)),
+                len(textwrap.wrap(str(ws.cell(row, 14).value or ""), width=28))) + 10)
         # Choose the material basis from actual line data. Labour is always
         # priced independently, including fixed-price labour components.
         is_lighting = 'OR(' + ','.join(f'EXACT(A{parent_row},"{name}")' for name in LIGHTING_CATEGORIES) + ')'
@@ -351,7 +352,7 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
         cell.fill = PatternFill("solid", fgColor=CREAM)
         cell.font = Font(name="Aptos", size=10, bold=True, color=DARK)
         cell.border = border
-        cell.alignment = Alignment(vertical="center", wrap_text=column != 14)
+        cell.alignment = Alignment(vertical="center", wrap_text=True)
     ws.row_dimensions[optional_total_row].height = 32
 
     for row in range(detail_header_row + 1, optional_total_row + 1):
