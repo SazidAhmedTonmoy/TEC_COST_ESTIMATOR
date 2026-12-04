@@ -32,6 +32,10 @@ test('two quick adds use different slots, and removing an offer keeps the other 
   let editor = context.alternativeEditor(line());
   assert.ok(editor.indexOf('Supply cost / unit') < editor.indexOf('Alternative cost 1'));
   assert.ok(editor.includes('Remove alternative cost 2'));
+  assert.match(editor, /<div class="alternative-editor"/);
+  assert.doesNotMatch(editor, /<tr/);
+  assert.match(editor, /\+ Alt/);
+  assert.match(context.alternativeButton(line()), /aria-expanded="true"/);
   change('price','2','0');
   change('remove','1');
   await finish();
@@ -57,4 +61,21 @@ test('comparison states show savings, higher prices and a missing percentage bas
   assert.match(html,/25% lower/);
   assert.match(html,/12.5% lower/);
   assert.match(html,/8.33% lower/);
+});
+
+
+test('compact comparison preserves exact price, signed percentage and neutral states', () => {
+  const context = vm.createContext({escapeHtml:value=>String(value).replaceAll('<','&lt;'),fmtMoney:n=>'$'+n});
+  vm.runInContext(source, context);
+  assert.equal(context.alternativeAmounts({}, 'quoted', 100, 'AUD'), '');
+  const html = context.alternativeAmounts({alternative_totals:{1:{quoted:75},2:{quoted:110},3:{quoted:100},4:{quoted:99.999}}}, 'quoted', 100, 'AUD');
+  assert.match(html, /alternative-amounts/);
+  assert.match(html, /A1/);
+  assert.match(html, /\$75/);
+  assert.match(html, /−25%/);
+  assert.match(html, /\+10%/);
+  assert.match(html, /is-neutral/);
+  assert.match(html, /↓&lt;0.01%/);
+  assert.doesNotMatch(html, /<small/);
+  assert.equal(context.alternativeDelta(0, 10).percent, 'N/A');
 });

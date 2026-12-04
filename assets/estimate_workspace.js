@@ -135,6 +135,7 @@ function renderGroupedEstimate(lines){
   const names=scopeNames();
   $$('.scope-move').forEach(button=>{const at=names.indexOf(button.dataset.scope);button.disabled=!names[at+Number(button.dataset.direction)]||!state.projectData?.project?.can_edit;});
   fitEstimateText();
+  if (typeof layoutAlternativeEditor === 'function') layoutAlternativeEditor();
   syncCategoryToggle();
   syncExpandEstimateAll();
   if(state.projectData?.project?.can_edit===false){

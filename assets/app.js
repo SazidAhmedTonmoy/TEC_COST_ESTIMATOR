@@ -502,6 +502,7 @@ function renderEstimateLine(line) {
             <div class="line-category-field"><label class="line-category-label">Category<div class="category-editor" data-value="${escapeHtml(category)}"><textarea class="line-category" data-line-id="${line.id}" rows="1" maxlength="120" aria-label="Scope or category for ${escapeHtml(line.name_snapshot)}" title="Choose or type a category; saves when you leave this field">${escapeHtml(category)}</textarea><div class="category-suggestions hidden" aria-label="Suggested categories"></div></div></label>
             <div class="assembly-actions"><button class="text-button edit-estimate-line" data-line-id="${line.id}" title="Edit item and components">Edit item</button><button class="text-button copy-estimate-line" data-line-id="${line.id}">Copy item</button><span class="line-detail-count">${line.components.length} components</span></div></div>
           </div>
+          ${alternativeEditor(line)}
         </div></div></td>
       <td class="line-quantity-cell"><input class="line-quantity" ${JSON.parse(line.area_allocations||'[]').length?'readonly title="Edit area quantities using the project Breakdown button"':''} data-line-id="${line.id}" type="number" min="0" step="any" value="${Number(line.quantity)}" aria-label="Estimate quantity"><small class="line-unit">${escapeHtml(line.uom || "EA")}</small>${line.has_supply_allowance&&!Object.keys(line.alternative_supply_costs||{}).length?supplyInput(line):''}</td>
       <td>${fmtMoney(line.unit_supply_material)}</td><td>${fmtMoney(line.unit_installation_material)}</td><td>${fmtMoney(line.total_material)}${alternativeAmounts(line,'material',line.total_material,state.projectData?.project?.currency)}</td>
@@ -509,7 +510,7 @@ function renderEstimateLine(line) {
       <td>${fmtMoney(line.total_labor)}</td><td>${fmtMoney(line.direct_total)}</td>
       <td class="money-positive">${fmtMoney(line.quoted_total)}${alternativeAmounts(line,'quoted',line.quoted_total,state.projectData?.project?.currency)}</td>
       <td><button class="delete-line" data-line-id="${line.id}" aria-label="Remove line">×</button></td>
-    </tr>${alternativeEditor(line)}${details}`;
+    </tr>${details}`;
 }
 
 let suggestionTimer;
@@ -1346,6 +1347,8 @@ function bindEvents() {
   $('#estimate-lines').addEventListener('pointerdown',chooseCategory);
   $('#estimate-lines').addEventListener('click',event=>{if(event.detail===0)chooseCategory(event);});
   $("#estimate-lines").addEventListener("click", event => {
+    const toggle = event.target.closest('.alternative-toggle');
+    if (toggle) return toggleAlternativeEditor(toggle);
     const control = event.target.closest('.alternative-add, .alternative-remove');
     if (control) changeAlternative(control, control.matches('.alternative-add') ? 'add' : 'remove');
   });
