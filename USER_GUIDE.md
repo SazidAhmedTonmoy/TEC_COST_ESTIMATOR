@@ -2,7 +2,7 @@
 
 **Electrical Estimating & Tender Management Platform** · **From Opportunity to Award**
 
-Version 3.9 · Estimator and Tenders
+Version 3.9.2 · Estimator and Tenders
 
 Open **? Help** inside the website to search these instructions.
 
@@ -154,11 +154,11 @@ Open **? Help** inside the website to search these instructions.
 1. Review included and optional totals, references, remarks and active Breakdown allocations.
 2. Choose **Export Excel**. **Estimate Summary** opens with the included estimate, material cost, labour cost and hours. Optional pricing appears separately when the estimate contains optional items.
 3. Read **Quoted value by category** to see each category name beside its quoted price on the bar chart. **Direct cost by type** shows supply materials, installation materials and labour before final mark-up and D&C. Supply includes fitting allowances and supply-only items. Installation materials covers the remaining material cost. Labour includes hourly and fixed-price work. When there are more than eight priced categories, the chart groups the balance after the largest seven. The table lists every category.
-4. Open **Category Breakdown** for every category and its optional pricing. Select a category to select its first item on the shared **Estimate Detail** sheet. Use **Category breakdown** above the column headings to return to the list. Excel stores the displayed results for read-only viewing. Edit blue rates on the summary or quantities and unit prices in detail to recalculate the workbook. When Breakdown is active and areas have been recorded, edit allocated quantities on **Area Allocations**.
+4. Open **Category Breakdown** for every category and its optional pricing. Select a category to highlight its range on the shared **Estimate Detail** sheet. The exact top-of-window scroll position depends on Excel; no macros or extra detail sheets are used. Use **Category breakdown** above the column headings to return to the list. Excel stores the displayed results for read-only viewing. Edit blue rates on the summary or quantities and unit prices in detail to recalculate the workbook. When Breakdown is active and areas have been recorded, the area summary and alternative comparisons also appear on **Estimate Summary**. Edit allocated quantities on **Area Allocations**. Notes in Estimate Detail are single-line; select the cell to read the full text in the formula bar.
 5. Choose **Export project JSON** to transfer costing settings, including D&C, to another estimate. Edits made in Excel stay in that workbook.
 6. Use Share to generate a read-only project view according to its sharing settings.
 
-**Lighting supply alternatives (v3.9).** In Lighting, General Lighting, External Lighting or Emergency & Exit Lighting, use the branching-arrow button on an item to add an alternative beside the original supply cost per unit. Use × to remove an option from that item. Each option number compares the same set of items. A blank keeps the original price and zero means free supply. The comparison carries the estimate quantity, mark-ups, installation and labour through to the quote. Included and optional costs are shown separately. An Excel export with alternatives includes an editable Lighting Alternatives sheet. The read-only share shows the same comparison.
+**Lighting supply alternatives (v3.9).** In Lighting, General Lighting, External Lighting or Emergency & Exit Lighting, use the branching-arrow button on an item to add an alternative beside the original supply cost per unit. Use × to remove an option from that item. Each option number compares the same set of items. A blank keeps the original price and zero means free supply. The comparison carries the estimate quantity, mark-ups, installation and labour through to the quote. Included and optional costs are shown separately. An Excel export with alternatives includes an editable Lighting Alternatives sheet limited to the four lighting categories. The Estimate Summary still compares the entire project, with non-lighting costs unchanged. The read-only share shows the same comparison.
 
 **Tip:** Sharing or exporting does not give the recipient permission to edit the project.
 

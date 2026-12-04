@@ -7,6 +7,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from .estimate_options import LIGHTING_CATEGORIES, primary_component
 from .estimate_report import CATEGORIES, DETAIL, SUMMARY, PERCENT, jump, page, rate_ref, write
 from .lighting_alternatives import prices
+from .estimate_sections import section_key
 
 
 TITLE = 'Lighting Alternatives'
@@ -14,6 +15,10 @@ METRICS = ('supply', 'material', 'quoted')
 
 
 def add_alternatives(book, parents, money, preview):
+    # The comparison register is a luminaire register, not a second full estimate.
+    all_parents = parents
+    parents = [(line, parent) for line, parent in all_parents
+               if section_key(line.get('category_key') or line.get('category_snapshot')) in LIGHTING_CATEGORIES]
     options = [prices(line.get('alternative_supply_costs', {})) for line, _ in parents]
     slots = sorted({slot for row in options for slot in row}, key=lambda key: (len(key), key))
     if not slots:
@@ -30,12 +35,14 @@ def add_alternatives(book, parents, money, preview):
     jump(sheet, 'A2', SUMMARY)
     jump(sheet, 'B2', CATEGORIES)
     jump(sheet, 'C2', DETAIL, end='D2')
-    write(sheet, 'A3', 'Enter a unit price in a blue cell. A blank uses the original price. Savings compare each option with its original cost.', role='sub', end='J3')
+    write(sheet, 'A3', 'Lighting categories only. Enter an alternative unit price in a blue cell; blank retains the original. Whole-project comparisons are in Estimate Summary.', role='sub', end='J3')
     sheet.row_dimensions[3].height = 32
     jump(book[CATEGORIES], 'D4', TITLE, end='E4')
     summary = book[SUMMARY]
     summary_header = summary.max_row + 2
     jump(summary, f'B{summary_header}', TITLE, end=f'H{summary_header}')
+    write(summary, f'I{summary_header}', 'Whole-project comparison · included costs', role='sub', end=f'S{summary_header}')
+    summary.row_dimensions[summary_header].height = 25
     for first, last, label in [('B','E','Price option'),('F','I','Supply cost'),('J','M','Total material'),('N','P','Quoted total'),('Q','S','Quote saving %')]:
         write(summary, f'{first}{summary_header+1}', label, role='head', end=f'{last}{summary_header+1}')
     sheet_starts = {}
@@ -72,7 +79,7 @@ def add_alternatives(book, parents, money, preview):
     def amounts(values):
         return dict(zip(METRICS, values))
 
-    groups = (('Included estimate', 1), ('Optional costs', 0))
+    groups = (('Included lighting', 1), ('Optional lighting', 0))
     header(5, ['Price option', 'Cost treatment', '', '', 'Supply cost', 'Total material', 'Quoted total',
                'Supply saving %', 'Material saving %', 'Quote saving %'])
     # Include optional totals even if initially empty so an Excel cost-treatment edit is reflected.
@@ -81,13 +88,14 @@ def add_alternatives(book, parents, money, preview):
     for slot_index, slot in enumerate(slots):
         header(head_row, ['Category', 'Item / reference', 'Original supply / unit', f'Alternative cost {slot} / unit',
                           'Supply cost', 'Total material', 'Quoted total', 'Supply saving %', 'Material saving %', 'Quote saving %'])
-        start = sheet_starts[slot] = head_row + 1
+        start = head_row + 1
+        sheet_starts[slot] = {parent: start + i for i, (_, parent) in enumerate(parents)}
         end = head_row + len(parents)
         sum_old, sum_new = defaultdict(lambda: dict.fromkeys(METRICS, 0.)), defaultdict(lambda: dict.fromkeys(METRICS, 0.))
         categories = {}
         for i, (line, parent) in enumerate(parents):
             row = start + i
-            category = line.get('category_key') or line.get('category_snapshot') or 'Other'
+            category = section_key(line.get('category_key') or line.get('category_snapshot'))
             categories.setdefault(category, row)
             formula('A', row, f'{ref}A{parent}', category, None)
             name = book[DETAIL][f'B{parent}'].value
@@ -147,6 +155,10 @@ def add_alternatives(book, parents, money, preview):
             aggregate(row, category, f'Alternative {slot}', sum_old[category], sum_new[category], start, end, where)
             formula('A', row, f'A{first}', category, None)
         head_row = row + 2
+    # Keep the Estimate Summary comparison on a full-project basis: unchanged
+    # non-lighting trades are included in the original totals exactly once.
+    total = max(parent + max(1, len(line.get('components') or [])) for line, parent in all_parents) + 1
+    full = {key: detail[f'{col}{total}'] for key, col in zip(METRICS, ('AB', 'G', 'L'))}
     for index, label in enumerate(['Original', *(f'Alternative {slot}' for slot in slots)]):
         row = summary_header + 2 + index
         source = 6 + index * 2
@@ -156,9 +168,20 @@ def add_alternatives(book, parents, money, preview):
                 continue
             address = f'{first}{row}'
             formula_ref = f"'{TITLE}'!{field}{source}"
-            expression = f'=IF(ISNUMBER({formula_ref}),{formula_ref},"")' if field == 'J' else '='+formula_ref
+            if field == 'J':
+                original_row = summary_header + 2
+                expression = f'=IF(N{original_row}=0,"",(N{original_row}-N{row})/N{original_row})'
+                original = full['quoted']
+                result = (cache['G6'] - cache[f'G{source}']) / original if original else ''
+            else:
+                key, col = {'E': ('supply', 'AB'), 'F': ('material', 'G'), 'G': ('quoted', 'L')}[field]
+                expression = f'={ref}{col}{total}'
+                result = full[key]
+                if index:
+                    expression += f"+{formula_ref}-'{TITLE}'!{field}6"
+                    result += cache[f'{field}{source}'] - cache[f'{field}6']
             write(summary, address, expression, role='amount', end=f'{last}{row}', fmt=PERCENT if field=='J' else money)
-            preview[SUMMARY][address] = cache[f'{field}{source}']
+            preview[SUMMARY][address] = result
     summary.print_area = f'A1:T{summary.max_row}'
     sheet.freeze_panes = 'C6'
     sheet.print_area = f'A1:J{sheet.max_row}'

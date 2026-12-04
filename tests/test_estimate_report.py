@@ -74,7 +74,7 @@ class EstimateReportTests(unittest.TestCase):
             self.assertEqual(saved[CATEGORIES][f'A{register_row}'].value, line['category_key'])
             self.assertTrue(formulas[CATEGORIES][f'A{register_row}'].value.startswith('=HYPERLINK('))
             name = saved[CATEGORIES][f'P{register_row}'].value.removeprefix('#')
-            self.assertEqual(list(formulas.defined_names[name].destinations), [(DETAIL, f'$A${start}')])
+            self.assertEqual(list(formulas.defined_names[name].destinations), [(DETAIL, f'$A${start}:$A${end}')])
             self.assertIsNone(saved[CATEGORIES][f'Z{register_row}'].value)
             self.assertEqual(saved[DETAIL][f'A{start}'].value, line['category_key'])
             self.assertAlmostEqual(saved[DETAIL][f'L{start}'].value, line['quoted_total'])
@@ -123,13 +123,14 @@ class EstimateReportTests(unittest.TestCase):
             end = first_row + sum(sizes[i] for i in items) - 1
             name = register[f'P{helper_row}'].value.removeprefix('#')
             self.assertEqual(list(book.defined_names[name].destinations),
-                             [(DETAIL, f'$A${first_row}')])
+                             [(DETAIL, f'$A${first_row}:$A${end}')])
             blocks[category] = (first_row, end)
             for i in items:
                 self.assertEqual(detail[f'A{first_row}'].value, category)
                 self.assertEqual(detail[f'B{first_row}'].value.splitlines()[0], f'Item {i}')
                 if i != items[0]:
-                    self.assertEqual(register[f'P{helper_row}'].value, f"#'{DETAIL}'!A{first_row}")
+                    name = register[f'P{helper_row}'].value.removeprefix('#')
+                    self.assertEqual(list(book.defined_names[name].destinations), [(DETAIL, f'$A${first_row}:$A${end}')])
                 self.assertIsNone(register[f'Z{helper_row}'].value)
                 first_row += sizes[i]
                 helper_row += 1

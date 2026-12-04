@@ -218,7 +218,7 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
         ws.cell(parent_row, 4).comment = Comment("Editable take-off quantity. All component rows below scale from this cell.", "User")
         ws.row_dimensions[parent_row].height = max(40, 15 * max(
             sum(max(1, len(textwrap.wrap(part, width=width))) for part in str(values.get(column, "")).split("\n"))
-            for column, width in ((1, 25), (2, 47), (3, 20), (14, 26))) + 12)
+            for column, width in ((1, 25), (2, 47), (3, 20))) + 12)
 
         material_ref = '0' if line.get('exclude_material_markup') else rate_ref("material_markup")
         hours_ref = '0' if line.get('exclude_hours_markup') else rate_ref("labor_hours_markup")
@@ -297,8 +297,7 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
             ws.row_dimensions[row].outlineLevel = 1
             ws.row_dimensions[row].height = max(25, 14 * max(
                 len(textwrap.wrap(description, width=46)),
-                len(textwrap.wrap(size, width=20)),
-                len(textwrap.wrap(str(ws.cell(row, 14).value or ""), width=28))) + 10)
+                len(textwrap.wrap(size, width=20))) + 10)
         # Choose the material basis from actual line data. Labour is always
         # priced independently, including fixed-price labour components.
         is_lighting = 'OR(' + ','.join(f'EXACT(A{parent_row},"{name}")' for name in LIGHTING_CATEGORIES) + ')'
@@ -447,6 +446,13 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
     for _,parent in line_parent_rows:rule.add(detail.cell(parent,15))
     for col in (15, 16):
         detail.cell(detail_header_row, col)._style = detail.cell(detail_header_row, 14)._style
+    # Notes stay single-line; long notes are still preserved in the formula bar.
+    from copy import copy
+    for row in range(detail_header_row + 1, optional_total_row + 1):
+        note = detail.cell(row, 14)
+        alignment = copy(note.alignment)
+        alignment.wrap_text = False
+        note.alignment = alignment
     detail.print_area=f'A1:P{optional_total_row}'
     preview = {DETAIL: detail_values(project, line_parent_rows, total_row), SUMMARY: {}, CATEGORIES: {}}
 

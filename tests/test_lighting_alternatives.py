@@ -107,6 +107,55 @@ class LightingAlternativesTests(unittest.TestCase):
         self.assertEqual(copy['alternative_supply_costs'],{'1':50})
         self.assertFalse(other['alternative_supply_costs'])
 
+    def test_excel_filters_trade_rows_and_keeps_whole_project_area_totals(self):
+        from conest_app.estimate_options import LIGHTING_CATEGORIES
+        # Mixed scope: power must be carried at original cost, not listed as a lighting alternative.
+        self.change(self.second, category_snapshot='Power', notes='A long note ' * 40)
+        data = self.change(self.first, alternative_supply_costs={'1':80,'2':0})
+        estimate_areas.set_breakdown_enabled(self.db,self.pid,self.user,
+            {'enabled':True,'expected_revision':data['project']['revision']})
+        data = self.change(self.first, area_allocations=[{'area':'Level 1','quantity':3},{'area':'Level 2','quantity':4}])
+        # Optional costs must not become included because of an alternative.
+        estimate_tools.set_section_inclusion(self.db,self.pid,self.user,
+            {'category':'Power','included':False,'expected_revision':data['project']['revision']})
+        data = self.estimate()
+        # Re-enable power to exercise the unchanged-cost fallback for included trades, too.
+        for included in (False, True):
+            if included:
+                estimate_tools.set_section_inclusion(self.db,self.pid,self.user,
+                    {'category':'Power','included':True,'expected_revision':data['project']['revision']})
+                data = self.estimate()
+            path=export_estimate(data,self.root/f'mixed-{included}.xlsx')
+            with path.open('rb') as stream:
+                formulas=load_workbook(stream)
+            with path.open('rb') as stream:
+                book=load_workbook(stream,data_only=True)
+            self.addCleanup(book.close);self.addCleanup(formulas.close)
+            alternative=book[TITLE]; summary=book['Estimate Summary']
+            for row in formulas[TITLE].iter_rows():
+                if isinstance(row[0].value,str) and row[0].value.startswith("='Estimate Detail'!A"):
+                    self.assertIn(alternative[row[0].coordinate].value,LIGHTING_CATEGORIES)
+            self.assertNotIn('Power',[cell.value for cell in alternative['A']])
+            alt_header=next(c.row for c in summary['B'] if c.value==TITLE)
+            area_header=next(c.row for c in summary['B'] if c.value=='Area breakdown summary')
+            self.assertAlmostEqual(summary[f'N{alt_header+2}'].value,data['totals']['quoted'])
+            self.assertAlmostEqual(summary[f'N{alt_header+3}'].value,data['totals']['alternative_totals']['1']['quoted'])
+            total_row=next(c.row for c in summary['B'] if c.row>area_header and c.value=='TOTAL')
+            self.assertAlmostEqual(summary[f'N{total_row}'].value,data['totals']['quoted'])
+            self.assertAlmostEqual(summary[f'Q{total_row}'].value,data['optional_totals']['quoted'])
+            area=book['AREA SUMMARY']; headers={cell.value:cell.column_letter for cell in area[1]}
+            self.assertAlmostEqual(area[headers['Alt 1 · included quoted']+str(area.max_row)].value,data['totals']['alternative_totals']['1']['quoted'])
+            self.assertAlmostEqual(area[headers['Alt 1 · optional quoted']+str(area.max_row)].value,data['optional_totals']['quoted'])
+            # The non-lighting row references its original detail quote, not a removed alternative row.
+            allocation=formulas['AREA ALLOCATIONS']; saved=book[allocation.title]
+            power_row=next(c.row for c in saved['C'] if c.value=='Power')
+            self.assertTrue(allocation[f'L{power_row}'].value.startswith("='Estimate Detail'!L"))
+            self.assertEqual(allocation[f'L{power_row}'].number_format,';;;')
+            detail=formulas['Estimate Detail']; power_parent=next(c.row for c in detail['A'] if c.value=='Power')
+            self.assertFalse(detail[f'N{power_parent}'].alignment.wrap_text)
+            self.assertIn('A long note',detail[f'N{power_parent}'].value)
+            self.assertLess(detail.row_dimensions[power_parent].height,100)
+
     def test_schema_37_upgrade_retains_existing_estimate(self):
         path = self.root / 'previous.db'
         self.db.commit()

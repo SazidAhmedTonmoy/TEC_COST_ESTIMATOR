@@ -1,8 +1,10 @@
-# TEC Flow — v3.9
+# TEC Flow — v3.9.2
 
 In Build Estimate, use the branching-arrow button on a lighting item to compare alternative fitting supply prices. Each numbered alternative uses the original price on items without a price for that option. Compare supply, total material and quoted prices in the estimate, its shared view and its editable Excel export. General Lighting and External Lighting also support fitting references and supply pricing.
 
-The v3.9 updated-only package applies to v3.8.27. Existing estimates acquire the alternative-pricing field on startup. Priced quote revisions appear green in Tender Calendar. Revisions awaiting a price remain pink.
+Excel export: area breakdown totals are linked on Estimate Summary, alternative prices are limited to the four lighting categories, and detail notes do not wrap. Category links select the actual detail range on the existing sheet; Excel controls its viewport in macro-free workbooks.
+
+The v3.9.2 updated-only package applies to v3.9.1 (the inline alternative-price UI release). Existing estimates acquire the alternative-pricing field on startup. Priced quote revisions appear green in Tender Calendar. Revisions awaiting a price remain pink.
 
 **Tenders → Reminders** shows the signed-in user’s follow-ups, due count and alerts. Project Chase-up and Tender Calendar still show the shared schedule.
 
@@ -42,7 +44,7 @@ See [OPERATIONS.md](OPERATIONS.md) for encryption keys, recovery, load checks an
 
 ## Updating from v3.8.27
 
-Overlay the v3.9 updated-only files on the v3.8.27 source tree, or use the full v3.9 source package. Rebuild the Estimator assets with `python tools/build_frontend.py` and build Tenders with the deployment workflow below. The Estimator build removes superseded fingerprinted bundles. The server upgrades the existing Estimator database to schema 38 at startup.
+Overlay the v3.9.2 updated-only files on the v3.9.1 source tree, or use the full v3.9.2 source package. Rebuild the Estimator assets with `python tools/build_frontend.py` and build Tenders with the deployment workflow below. The Estimator build removes superseded fingerprinted bundles. The server upgrades the existing Estimator database to schema 38 at startup.
 
 ## Notification and screenshot import correction (v3.8.12)
 
@@ -179,7 +181,7 @@ the database to another path or host, configure the original key using
 
 ## Data compatibility
 
-- Application version: **3.9.0**
+- Application version: **3.9.2**
 - Estimator SQLite schema: **38**
 - Tender data: additive shared contact directory and selection tables.
 - Database migration for v3.8.3: automatic, idempotent import of existing Tender and Open-Awarded contacts; original source records are preserved during migration.

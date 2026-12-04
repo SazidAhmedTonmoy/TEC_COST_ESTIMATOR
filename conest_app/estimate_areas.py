@@ -192,6 +192,14 @@ def save_breakdown(conn,pid,user,payload):
     return calculate_project(conn,pid)
 
 
+def area_alternative_source(targets, parent, metric):
+    from .estimate_alternative_report import TITLE
+    if parent in targets:
+        return TITLE, f'{metric}{targets[parent]}'
+    column = {'E':'AB','F':'G','G':'L'}[metric]
+    return 'Estimate Detail', f'{column}{parent}'
+
+
 def excel(wb,line_parent_rows,area_names,preview,option_starts=None):
     from openpyxl.styles import Font,PatternFill,Alignment
     from openpyxl.utils import get_column_letter
@@ -199,9 +207,9 @@ def excel(wb,line_parent_rows,area_names,preview,option_starts=None):
     from openpyxl.comments import Comment
     ws=wb.create_sheet('AREA ALLOCATIONS');overview=wb.create_sheet('AREA SUMMARY')
     ws.append(['Area / floor / room','Item','Category','Quantity (edit here)','Material','Hours','Labour','Quoted','Included / Optional'])
-    from .estimate_alternative_report import TITLE
+    from .estimate_options import LIGHTING_CATEGORIES
     metrics = ('Supply', 'Material', 'Quoted')
-    offered = [(slot, start, col, label) for slot,start in (option_starts or {}).items()
+    offered = [(slot, targets, col, label) for slot,targets in (option_starts or {}).items()
                for col,label in zip('EFG',metrics)]
     for index, (slot, _, _, label) in enumerate(offered, 10):
         ws.cell(1, index, f'Alt {slot} · {label}')
@@ -234,10 +242,12 @@ def excel(wb,line_parent_rows,area_names,preview,option_starts=None):
             ws.cell(row,4).fill=PatternFill('solid',fgColor='FFF7E4')
             area_values.update({f'B{row}':detail[f'B{parent}'].value, f'C{row}':detail[f'A{parent}'].value,
                                 f'D{row}':qty, f'I{row}':'Included' if source_values[f'P{parent}'] else 'Optional'})
-            for column, (_, first, metric, _) in enumerate(offered, 10):
-                source = f'{metric}{first+index}'
-                output = ws.cell(row, column, f"='{TITLE}'!{source}*{weight}")
-                area_values[output.coordinate] = preview[TITLE][source] * weight_value
+            for column, (_, targets, metric, _) in enumerate(offered, 10):
+                # Non-lighting trades never acquire an alternative input or a
+                # comparison row. Carry their original amount into area totals.
+                source_sheet, source = area_alternative_source(targets, parent, metric)
+                output = ws.cell(row, column, f"='{source_sheet}'!{source}*{weight}")
+                area_values[output.coordinate] = preview[source_sheet][source] * weight_value
             for column,source in zip('EFGH','GIJL'):
                 area_values[f'{column}{row}'] = source_values[f'{source}{parent}'] * weight_value
     rule=DataValidation(type='decimal',operator='greaterThanOrEqual',formula1=0);rule.errorTitle='Invalid quantity';rule.error='Enter zero or a positive quantity.';rule.showErrorMessage=True;rule.errorStyle='stop';ws.add_data_validation(rule)
@@ -273,15 +283,20 @@ def excel(wb,line_parent_rows,area_names,preview,option_starts=None):
             for c in row:
                 c.alignment=Alignment(vertical='top',wrap_text=True)
                 if c.column>1:c.number_format='#,##0.00'
+                if sheet == ws and c.column >= 10 and area_values[f'C{c.row}'] not in LIGHTING_CATEGORIES:
+                    c.number_format = ';;;' 
         for col in range(1,sheet.max_column+1):sheet.column_dimensions[get_column_letter(col)].width=32 if col==1 or (sheet==ws and col in (2,3)) else 19
         sheet.print_title_rows='1:1';sheet.page_setup.orientation='landscape';sheet.sheet_properties.pageSetUpPr.fitToPage=True;sheet.page_setup.fitToWidth=1;sheet.page_setup.fitToHeight=0
 
     structured_excel(wb,records,list(area_names or []),preview,allocation_cols)
+    from .estimate_area_report import add_area_summary
+    add_area_summary(wb, preview, tuple((option_starts or {}).keys()))
 
 
 def structured_excel(wb,records,area_names,preview,allocation_cols=()):
     """Formula-linked hierarchical workbook: AREA > CATEGORY > ITEM, common priced once."""
     from collections import OrderedDict
+    from .estimate_options import LIGHTING_CATEGORIES
     from openpyxl.styles import Font,PatternFill,Alignment
     from openpyxl.utils import get_column_letter
     ws=wb.create_sheet('STRUCTURED BREAKDOWN')
@@ -307,7 +322,7 @@ def structured_excel(wb,records,area_names,preview,allocation_cols=()):
     grouped=OrderedDict((name,OrderedDict()) for name in area_names)
     for name,cat,title,uom,source,reference in records:
         grouped.setdefault(name,OrderedDict()).setdefault(cat,[]).append((title,uom,source,reference))
-    first=ws.max_row+1;area_rows=[]
+    first=ws.max_row+1;area_rows=[];unchanged_rows=set()
     for area,categories in grouped.items():
         area_row=ws.max_row+1;area_rows.append(area_row)
         ws.cell(area_row,1,area).data_type = 's'
@@ -316,8 +331,10 @@ def structured_excel(wb,records,area_names,preview,allocation_cols=()):
             cat_row=ws.max_row+1;cat_rows.append(cat_row)
             ws.cell(cat_row,1,'    '+cat)
             item_rows=[]
+            if cat not in LIGHTING_CATEGORIES: unchanged_rows.add(cat_row)
             for name,uom,source,reference in items:
                 row=ws.max_row+1;item_rows.append(row)
+                if cat not in LIGHTING_CATEGORIES: unchanged_rows.add(row)
                 ws.cell(row,1,'        '+name+('  [Ref: '+reference+']' if reference else ''))
                 ws.cell(row,2,f"='AREA ALLOCATIONS'!D{source}")
                 ws.cell(row,3,uom).data_type = 's'
@@ -346,13 +363,14 @@ def structured_excel(wb,records,area_names,preview,allocation_cols=()):
     subtotal(row, area_rows)
     for cell in ws[row]:cell.fill=PatternFill('solid',fgColor=colors['total']);cell.font=Font(name='Aptos',bold=True,color='FFFFFF')
     ws.row_dimensions[row].height=34
-    ws.cell(row+2,1,'Note: Common to All Areas is priced once. Optional totals are shown separately from the included quoted total.')
+    ws.cell(row+2,1,'Note: Common to All Areas is priced once. Optional costs are separate. Alternative totals include unchanged non-lighting trades (blank at item level).')
     ws.merge_cells(start_row=row+2,start_column=1,end_row=row+2,end_column=12)
     ws.cell(row+2,1).font=Font(name='Aptos',size=10,italic=True,color='64748B')
     for r in ws.iter_rows(min_row=2,max_row=row):
         for cell in r:
             if cell.column in (4,6,7,8,10,12) or cell.column>=13:cell.number_format='#,##0.00;[Red](#,##0.00);-'
             if cell.column in (2,5,11):cell.number_format='#,##0.00;[Red](#,##0.00);-'
+            if cell.column>=13 and cell.row in unchanged_rows: cell.number_format=';;;'
             cell.alignment=Alignment(vertical='center',wrap_text=cell.column==1)
     ws.sheet_properties.pageSetUpPr.fitToPage=True;ws.page_setup.fitToWidth=1;ws.page_setup.fitToHeight=0
     ws.print_options.horizontalCentered=True
