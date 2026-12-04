@@ -15,6 +15,7 @@ from openpyxl.worksheet.page import PageMargins
 from .estimate_report import (SUMMARY, CATEGORIES, DETAIL, PALETTE, add_estimate_report,
                               link, rate_ref)
 from .estimate_preview import detail_values, save_workbook
+from .estimate_alternative_report import add_alternatives
 from .estimate_options import LIGHTING_CATEGORIES, primary_component
 from .estimate_sections import excluded_categories, section_key
 from .projects import calculate_project
@@ -226,7 +227,7 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
         if excluded:
             ws.cell(parent_row,14, str(values[14] or '') + ' · Excluded mark-ups: ' + ', '.join(excluded))
         # A copied supply fitting retains its own price; fitting allowances are
-        # applied only for the two lighting categories, just as in the estimator.
+        # applied only for lighting categories with a fitting supply allowance, just as in the estimator.
         primary_supply = primary_component(components)
         candidate_rows = []
         for offset, component in enumerate(components):
@@ -448,10 +449,6 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
         detail.cell(detail_header_row, col)._style = detail.cell(detail_header_row, 14)._style
     detail.print_area=f'A1:P{optional_total_row}'
     preview = {DETAIL: detail_values(project, line_parent_rows, total_row), SUMMARY: {}, CATEGORIES: {}}
-    from .estimate_areas import excel
-    if project.get('breakdown_enabled') and (data.get('area_names') or any(
-            line.get('area_allocations') not in (None,'','[]',[]) for line,_ in line_parent_rows)):
-        excel(wb,line_parent_rows,data.get('area_names',[]),preview)
 
     for name in ('V','W','AD','AE','AF','AG','AH','AI','AJ','AK','AL'):
         detail.column_dimensions[name].hidden = True
@@ -467,6 +464,11 @@ def export_estimate(data: dict[str, Any], output_path: str | Path) -> Path:
         for col in ('AB','AC'):
             detail[f'{col}{row}'].number_format = money
     add_estimate_report(summary, categories, data, line_parent_rows, total_row, money, preview)
+    option_starts = add_alternatives(wb, line_parent_rows, money, preview)
+    from .estimate_areas import excel
+    if project.get('breakdown_enabled') and (data.get('area_names') or any(
+            line.get('area_allocations') not in (None,'','[]',[]) for line,_ in line_parent_rows)):
+        excel(wb,line_parent_rows,data.get('area_names',[]),preview,option_starts)
     save_workbook(wb, output, preview)
     return output
 

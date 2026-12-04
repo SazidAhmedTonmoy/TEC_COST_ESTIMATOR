@@ -93,6 +93,9 @@ def redeploy_revision(conn, pid, rid, user, payload):
     def insert(table, row):
         columns = {r[1] for r in conn.execute('PRAGMA table_info('+table+')')}
         data = {k: v for k, v in row.items() if k in columns}
+        if table == 'project_lines' and 'alternative_supply_costs' in data:
+            from .lighting_alternatives import encode_prices
+            data['alternative_supply_costs'] = encode_prices(data['alternative_supply_costs'])
         # Archived IDs preserve useful revision comparisons; never overwrite another row.
         if data.get('id') and conn.execute('SELECT 1 FROM '+table+' WHERE id=?', (data['id'],)).fetchone():
             data.pop('id')
@@ -115,14 +118,19 @@ def redeploy_revision(conn, pid, rid, user, payload):
 
 
 def compare_snapshots(before,after):
-    fields=('area_allocations','exclude_material_markup','exclude_hours_markup','exclude_final_markup','reference_name','name_snapshot','size_snapshot','sort_order','category_snapshot','quantity','uom','work_type_snapshot','notes','quoted_total','supply_quantity_override','supply_unit_cost_override')
+    fields=('area_allocations','exclude_material_markup','exclude_hours_markup','exclude_final_markup','reference_name','name_snapshot','size_snapshot','sort_order','category_snapshot','quantity','uom','work_type_snapshot','notes','quoted_total','alternative_supply_costs','supply_quantity_override','supply_unit_cost_override')
     component_fields=('description','size','is_supply_copy','fixed_quantity','source_quantity','quantity_per_unit','uom','unit_material','material_factor','unit_hours','labor_factor','labor_pricing','unit_labor_price')
     old={r['id']:r for r in before['lines']};new={r['id']:r for r in after['lines']}
     changes=[]
     for key in sorted(old.keys()|new.keys()):
         a,b=old.get(key),new.get(key)
         kind='Added' if not a else 'Removed' if not b else 'Changed'
-        def field_value(row, field):return row.get(field,0 if field.startswith('exclude_') else None) if row else None
+        def field_value(row, field):
+            if not row:
+                return None
+            if field == 'alternative_supply_costs':
+                return row.get(field, {})
+            return row.get(field, 0 if field.startswith('exclude_') else None)
         delta={f:{'before':field_value(a,f),'after':field_value(b,f)} for f in fields if not a or not b or field_value(a,f)!=field_value(b,f)}
         def parts(line):return [{f:c.get(f) for f in component_fields} for c in line.get('components',[])] if line else []
         if a and b and parts(a)!=parts(b):delta['components']={'before':parts(a),'after':parts(b)}

@@ -1,4 +1,8 @@
-# TEC Flow — v3.8.27
+# TEC Flow — v3.9
+
+In Build Estimate, use the branching-arrow button on a lighting item to compare alternative fitting supply prices. Each numbered alternative uses the original price on items without a price for that option. Compare supply, total material and quoted prices in the estimate, its shared view and its editable Excel export. General Lighting and External Lighting also support fitting references and supply pricing.
+
+The v3.9 updated-only package applies to v3.8.27. Existing estimates acquire the alternative-pricing field on startup. Priced quote revisions appear green in Tender Calendar. Revisions awaiting a price remain pink.
 
 **Tenders → Reminders** shows the signed-in user’s follow-ups, due count and alerts. Project Chase-up and Tender Calendar still show the shared schedule.
 
@@ -10,7 +14,7 @@ Select your name or photo in either workspace to open My Profile. Use **Change P
 
 The Estimator Project Board opens on Recent. It includes submission deadlines from 14 days before today through 15 days after today in Sydney. Selecting a month shows that full calendar month. Takeoff appears below Estimate and currently displays **Under Development**.
 
-Excel exports group every category on one editable Estimate Detail sheet. Select a category in Category Breakdown to highlight its full range, from the first item through the last component. Saved formula results are available in read-only previews. Approved opportunities in the Tender Calendar show every deadline in Month and Week. Administrators can reach Manage Users and App Settings from My Profile.
+Excel exports group every category on one editable Estimate Detail sheet. Select a category in Category Breakdown to go to the first item in that category. Saved formula results are available in read-only previews. Approved opportunities in the Tender Calendar show every deadline in Month and Week. Administrators can reach Manage Users and App Settings from My Profile.
 
 Opportunity searches cover the whole register. Status cards narrow the matching results. If a user had no team when they created an opportunity, any active team member can manage that opportunity. Estimates support a project-wide D&C Factor after final mark-up. Schema 37 sets existing estimates to 0% on upgrade. New estimates inherit the App Settings default. The Excel estimate report displays builder names below the project title. Each category bar has a visible name and quoted price, and the cost chart breaks down supply materials, installation materials and labour. Its three main sheets link to the estimate’s own prices. Saved area breakdowns add their own sheets. Portable project JSON and saved revisions retain the estimate’s factor.
 
@@ -36,28 +40,9 @@ contains the current app, frontend source, required database migration code, and
 See [USER_GUIDE.md](USER_GUIDE.md) or **? Help → User Guide** for feature instructions.
 See [OPERATIONS.md](OPERATIONS.md) for encryption keys, recovery, load checks and monitoring.
 
-## Updating from v3.8.12
+## Updating from v3.8.27
 
-Help opens the searchable user guide in both workspaces. The first estimate and first
-quotation walkthroughs include screenshots and worked examples. Catalogue matching
-uses the local database. The upgrade removes retired provider settings, including
-the stored provider key, when the application opens its database.
-
-For the updated-only source package, overlay the files on the v3.8.12 source
-tree and remove these retired files from that tree before building:
-
-```text
-assets/app.f7ecc7922ad0.js
-assets/styles.1725e0d1f799.css
-assets/help_chat.js
-conest_app/assistant.py
-conest_app/assistant_actions.py
-conest_app/help_chat.py
-```
-
-The corrected source includes tests/test_help_assistant.py to replace the retired assistant tests when copying over an existing checkout. Keep this compatibility test.
-
-Build Tenders and deploy using the normal deployment workflow below.
+Overlay the v3.9 updated-only files on the v3.8.27 source tree, or use the full v3.9 source package. Rebuild the Estimator assets with `python tools/build_frontend.py` and build Tenders with the deployment workflow below. The Estimator build removes superseded fingerprinted bundles. The server upgrades the existing Estimator database to schema 38 at startup.
 
 ## Notification and screenshot import correction (v3.8.12)
 
@@ -194,8 +179,8 @@ the database to another path or host, configure the original key using
 
 ## Data compatibility
 
-- Application version: **3.8.27**
-- Estimator SQLite schema: **37**
+- Application version: **3.9.0**
+- Estimator SQLite schema: **38**
 - Tender data: additive shared contact directory and selection tables.
 - Database migration for v3.8.3: automatic, idempotent import of existing Tender and Open-Awarded contacts; original source records are preserved during migration.
 - v3.8.4 automatically adds deleted-contact records to prevent stale forms from restoring a removed contact.

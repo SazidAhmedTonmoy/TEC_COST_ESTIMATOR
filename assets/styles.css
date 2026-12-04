@@ -2556,7 +2556,7 @@ html[data-theme="dark"] #estimate-lines .assembly-row.catalog-highlight-red>td{b
 .revision-metric-grid strong{font-size:16px;overflow-wrap:anywhere}
 .revision-snapshot-table,.revision-comparison-table{width:100%;min-width:530px}
 .revision-snapshot-table small{display:block;margin-top:3px;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
-.revision-line-notes{white-space:pre-wrap}
+.revision-line-notes{white-space:pre-wrap;overflow-wrap:anywhere}
 .revision-readonly-note{color:var(--muted);font-size:12px;line-height:1.5;margin:14px 0 0}
 .revision-compare-setup{display:flex;align-items:end;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--canvas);margin-bottom:12px}
 .revision-compare-setup label{flex:1 1 230px;display:grid;gap:5px;margin:0;color:var(--muted);font-size:12px}
@@ -2686,3 +2686,29 @@ html[data-theme="dark"] .estimator-calendar-preview .calendar-preview-heading{ba
 html[data-theme="dark"] .estimator-calendar-preview .calendar-preview-heading.is-review{background:#7c5b10;color:white}
 @media(max-width:1100px){.estimator-calendar .calendar-metric>strong{font-size:19px}}
 @media(max-width:700px){.estimator-calendar{padding:12px}.estimator-calendar .estimator-calendar-toolbar{grid-template-columns:1fr auto;gap:10px}.estimator-calendar-toolbar h2{grid-column:1/-1;grid-row:1}.estimator-calendar-toolbar .inline-actions{grid-column:1;grid-row:2}.estimator-calendar-toolbar input{grid-column:2;grid-row:2;width:142px}.estimator-calendar-toolbar .calendar-toolbar-nav .button{padding-inline:9px}.estimator-calendar .calendar-grid{min-width:560px}.estimator-calendar .calendar-day{min-height:95px;padding:5px}.estimator-calendar .calendar-event{font-size:10px}.estimator-calendar-legend{gap:8px 14px}.estimator-calendar-legend>span:last-child{margin-left:0;width:100%;font-size:10px}.estimator-calendar .calendar-agenda-heading{align-items:flex-start}.estimator-calendar .calendar-agenda-heading .button{white-space:nowrap}.estimator-calendar .calendar-metric{padding:11px}}
+.catalog-row-controls .alternative-add {display:grid;place-items:center;width:28px;height:28px;padding:3px;color:var(--teal-dark,#087771);background:transparent;border:1px solid transparent;border-radius:6px}
+.catalog-row-controls .alternative-add:hover,.catalog-row-controls .alternative-add:focus-visible {border-color:currentColor}
+.alternative-fields {display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:flex-start;gap:.8rem;padding:.45rem .75rem .7rem}
+.alternative-fields label {display:grid;gap:.35rem;margin:0;text-align:left;font-size:.75rem}
+.alternative-fields input {width:8rem;max-width:100%;box-sizing:border-box}
+.alternative-input {display:flex;align-items:flex-end;gap:.2rem}
+.alternative-input .alternative-remove {padding:.25rem .45rem;min-height:2rem;background:transparent;color:var(--danger,#d75360);font-size:1.15rem}
+.alternative-amount,.estimate-comparison td small {display:block;margin-top:.24rem;font-size:.75rem;font-weight:500;line-height:1.35}
+.alternative-amount span {display:block}
+.estimate-comparison {min-width:0}
+.estimate-comparison[hidden] {display:none}
+.estimate-comparison .table-scroll {overflow-x:auto}
+.estimate-comparison table {width:100%;border-collapse:collapse}
+.estimate-comparison caption {text-align:left;padding:.25rem 0 .65rem}
+.estimate-comparison td,.estimate-comparison th {padding:.5rem;text-align:right}
+.estimate-comparison th:first-child {text-align:left}
+.line-remarks,.breakdown-item-remarks {white-space:pre-wrap;overflow-wrap:anywhere}
+html[data-theme=dark] .catalog-row-controls .alternative-add {color:var(--mint,#81e0d6)}
+html[data-theme=dark] .alternative-input .alternative-remove {color:#ff9b9f}
+.estimate-table .alternative-editor td::before {content:none}
+@media(max-width:820px) {
+  .estimate-table .alternative-editor,.estimate-table .alternative-editor>td {display:block;width:100%}
+  .estimate-table .alternative-editor .alternative-spacer {display:none}
+  .alternative-fields {gap:.6rem;padding:.4rem}
+  .alternative-fields label {max-width:100%}
+}

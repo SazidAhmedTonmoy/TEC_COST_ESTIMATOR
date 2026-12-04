@@ -102,6 +102,7 @@ const revisionCtx={console,Date,Map,Set,document:{addEventListener(){}},$:(s)=>e
    comparison:{before_currency:'AUD',after_currency:'AUD',before_totals:{material:100,hours:1,labor:70,quoted:200},after_totals:{material:120,hours:2,labor:80,quoted:230},changes:[{name:'Downlight',kind:'Changed',fields:{quantity:{before:10,after:12},quoted_total:{before:200,after:230}}}],settings:{}}};
  }};
 vm.createContext(revisionCtx);
+vm.runInContext(read('lighting_alternatives.js'),revisionCtx);
 const ps=read('productivity.js');
 vm.runInContext(ps.slice(ps.indexOf('function revisionRow('),ps.indexOf('function renderImportPreview(')),revisionCtx);
 (async()=>{

@@ -10,3 +10,9 @@
 .breakdown-nested>.estimate-item{margin:8px 10px 8px 25px}
 .breakdown-optional{color:#c99a43;font-size:12px;font-weight:700;margin:8px 15px 15px 28px}
 @media(max-width:600px){.area-breakdown>.breakdown-nested{margin:6px}.breakdown-nested>.estimate-item{margin:6px}}
+dd,.component-scroll td:last-child,.area-item-remarks {white-space:pre-wrap;overflow-wrap:anywhere}
+.alternative-prices {margin:.8rem 0}
+.alternative-prices caption {text-align:left;font-weight:700;padding:.5rem 0}
+.alternative-prices th,.alternative-prices td {text-align:right}
+.alternative-prices th:first-child {text-align:left}
+.alternative-prices td small {display:block;font-size:.78rem}

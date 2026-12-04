@@ -90,7 +90,9 @@
   const valueParts=(e,qty)=>{
    const weight=e.quantity>0?qty/e.quantity:1;
    const l=e.line;
-   return {material:Number(l.total_material||0)*weight,hours:Number(l.total_hours||0)*weight,
+   const alternatives = Object.fromEntries(Object.entries(l.alternative_totals || {}).map(([slot, prices]) =>
+    [slot, Object.fromEntries(Object.entries(prices).map(([key, amount]) => [key, amount * weight]))]));
+   return {alternative_totals:alternatives,supply:Number(l.supply_material||0)*weight,material:Number(l.total_material||0)*weight,hours:Number(l.total_hours||0)*weight,
     labor:Number(l.total_labor||0)*weight,quoted:Number(l.quoted_total||0)*weight,
     optional:l.included_in_total===false};
   };
@@ -108,10 +110,26 @@
      if(!node.categories.has(cat))node.categories.set(cat,{name:cat,items:[],quoted:0,optional:0,material:0,hours:0,labor:0});
      const group=node.categories.get(cat);const item={e,qty:p.quantity,...cost};group.items.push(item);
      for(const key of ['material','hours','labor']){if(!cost.optional){node[key]+=cost[key];group[key]+=cost[key]}}
+     if (!cost.optional) {
+      for (const section of [node, group]) {
+       section.supply=(section.supply||0)+cost.supply;
+       for (const [slot, prices] of Object.entries(cost.alternative_totals)) {
+        section.deltas ||= {};
+        const totals=section.deltas[slot] ||= {supply:0,material:0,quoted:0};
+        for (const key of Object.keys(totals)) totals[key]+=prices[key]-cost[key];
+       }
+      }
+     }
      const costKey=cost.optional?'optional':'quoted';node[costKey]+=cost.quoted;group[costKey]+=cost.quoted;
      node.quantity+=p.quantity;node.units.set(e.line.uom,(node.units.get(e.line.uom)||0)+p.quantity);node.count++;
     });
    });
+   for (const node of map.values()) {
+    for (const section of [node, ...node.categories.values()]) {
+     section.alternative_totals=Object.fromEntries(Object.entries(section.deltas||{}).map(([slot, delta]) =>
+      [slot,Object.fromEntries(Object.entries(delta).map(([key,value])=>[key,section[key]+value]))]));
+    }
+   }
    return [...map.values()].filter(node=>node.count || names.includes(node.name));
   };
   const renderTree=()=>{
@@ -121,7 +139,7 @@
    const total=allGroups.reduce((sum,area)=>sum+area.quoted,0);
    const optional=allGroups.reduce((sum,area)=>sum+area.optional,0);
    let body='';
-   const totals=node=>`<span class="breakdown-summary-metrics"><span><small>Total Material</small><b>${money(node.material,currency)}</b></span><span><small>Total Hours</small><b>${fmt(node.hours)} hrs</b></span><span><small>Total Labour</small><b>${money(node.labor,currency)}</b></span><span><small>Quoted Total</small><b>${money(node.quoted,currency)}</b></span></span>`;
+   const totals=node=>`<span class="breakdown-summary-metrics"><span><small>Total Material</small><b>${money(node.material,currency)}</b>${alternativeAmounts(node,'material',node.material,currency)}</span><span><small>Total Hours</small><b>${fmt(node.hours)} hrs</b></span><span><small>Total Labour</small><b>${money(node.labor,currency)}</b></span><span><small>Quoted Total</small><b>${money(node.quoted,currency)}</b>${alternativeAmounts(node,'quoted',node.quoted,currency)}</span></span>`;
    for(const area of groups){
     const categories=[...area.categories.values()].map(g=>({...g,items:g.items.filter(x=>!filter||[area.name,g.name,x.e.line.name_snapshot,x.e.line.reference_name,x.e.line.notes].some(v=>String(v||'').toLowerCase().includes(filter)))})).filter(g=>g.items.length);
     if(filter&&!categories.length&&!area.name.toLowerCase().includes(filter))continue;
@@ -133,7 +151,7 @@
      for(const item of category.items){
       const l=item.e.line;
       const itemKey=nodeKey('item',area.name,category.name,l.id);
-      body+=`<details class="breakdown-tree-item" data-tree-node="${safe(itemKey)}" ${filter||openNodes.has(itemKey)?'open':''}><summary><span>${safe(l.name_snapshot)}${l.reference_name?` <span class="breakdown-item-ref" title="${safe(l.reference_name)}">Ref: ${safe(l.reference_name)}</span>`:''}${l.notes?` <span class="breakdown-item-remarks" title="${safe(l.notes)}">Remarks: ${safe(l.notes)}</span>`:''} <small>${fmt(item.qty)} ${safe(l.uom)}</small></span><strong>${item.optional?'<span class="area-optional">Optional</span> ':''}${money(item.quoted,currency)}</strong></summary><div class="breakdown-item-metrics"><span>Material: ${money(item.material,currency)}</span><span>Hours: ${fmt(item.hours)}</span><span>Labour: ${money(item.labor,currency)}</span><span>Quoted: ${money(item.quoted,currency)}</span></div></details>`;
+      body+=`<details class="breakdown-tree-item" data-tree-node="${safe(itemKey)}" ${filter||openNodes.has(itemKey)?'open':''}><summary><span>${safe(l.name_snapshot)}${l.reference_name?` <span class="breakdown-item-ref" title="${safe(l.reference_name)}">Ref: ${safe(l.reference_name)}</span>`:''}${l.notes?` <span class="breakdown-item-remarks" title="${safe(l.notes)}">Remarks: ${safe(l.notes)}</span>`:''} <small>${fmt(item.qty)} ${safe(l.uom)}</small></span><strong>${item.optional?'<span class="area-optional">Optional</span> ':''}${money(item.quoted,currency)}</strong></summary><div class="breakdown-item-metrics"><span>Material: ${money(item.material,currency)}</span><span>Hours: ${fmt(item.hours)}</span><span>Labour: ${money(item.labor,currency)}</span><span>Quoted: ${money(item.quoted,currency)}</span></div>${projectComparison(item,currency,'Allocated lighting supply alternatives')}</details>`;
      }
      body+='</details>';
     }

@@ -8,6 +8,9 @@ import {CalendarMonthToolbar,MonthCalendar,CalendarEventButton,type MonthCalenda
 type CalendarOpportunity={id:string;eventId?:string;revisionDeadline?:boolean;project:string;due:string;region:string;builders:string[];quoted:boolean;documentsAvailable:boolean;assignedTeamIds:number[]};
 type CalendarResponse={month:string;items:CalendarOpportunity[];total:number;quoted:number;teams:{id:number;name:string}[]};
 const revisionAccent='#d946a8';
+function revisionStatus(event:CalendarOpportunity) {
+  return event.quoted?'Revision completed':'Revision due';
+}
 const label=(date:string)=>new Date(date+'T12:00:00').toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
 const sydDate=()=>{const parts=new Intl.DateTimeFormat('en-AU',{timeZone:'Australia/Sydney',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const get=(key:string)=>parts.find(p=>p.type===key)?.value||'';return `${get('year')}-${get('month')}-${get('day')}`};
 const plusDate=(iso:string,n:number)=>{const d=new Date(iso+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
@@ -81,11 +84,11 @@ export function ApprovedOpportunityCalendar({month,setMonth,onOpen}:{month:strin
   const dueInDays=(date:string)=>Math.round((Date.parse(date+'T12:00:00Z')-Date.parse(today+'T12:00:00Z'))/86400000);
   const previewEvent=(event:CalendarOpportunity):MonthCalendarEvent=>{
       const appearance=calendarTeamAppearance(event.assignedTeamIds,teams,palette);
-      return {id:event.eventId??event.id,date:event.due,title:event.revisionDeadline?'Quote revision · '+event.project:event.project,kind:event.revisionDeadline?'Quote revision due':event.quoted?'Approved · Quoted / linked':'Approved · Needs quote',
-        accent:event.revisionDeadline?revisionAccent:event.quoted?'#18a785':appearance.color.accent,documentsAvailable:event.documentsAvailable,actionLabel:'Open opportunity',onOpen:()=>onOpen(event.id),
+      return {id:event.eventId??event.id,date:event.due,title:event.revisionDeadline?'Quote revision · '+event.project:event.project,kind:event.revisionDeadline?revisionStatus(event):event.quoted?'Approved · Quoted / linked':'Approved · Needs quote',
+        accent:event.quoted?'#18a785':event.revisionDeadline?revisionAccent:appearance.color.accent,documentsAvailable:event.documentsAvailable,actionLabel:'Open opportunity',onOpen:()=>onOpen(event.id),
         details:[{label:'Closing date',value:label(event.due)},{label:'Builders',value:event.builders.join('\n')||'Not specified'},
           {label:'Assigned team',value:appearance.label},{label:'Region',value:event.region||'Not recorded'},
-          {label:'Quote status',value:event.revisionDeadline?'Revision due':event.quoted?'Quoted / linked':'Needs quote'},
+          {label:'Quote status',value:event.revisionDeadline?revisionStatus(event):event.quoted?'Quoted / linked':'Needs quote'},
           {label:'Documents',value:event.documentsAvailable?'Available':'Not available'}]};
     };
   return <section className="approved-calendar" aria-label="Approved opportunity deadlines">
@@ -107,8 +110,8 @@ export function ApprovedOpportunityCalendar({month,setMonth,onOpen}:{month:strin
     </div>}
     <div className="calendar-legend team-calendar-legend" aria-label="Calendar team colours">
       {needsQuoteTeams.map(team=><span key={team.key} title={'Needs quote · '+team.name}><i className="legend-dot" style={{background:team.color.accent}}/>Needs quote · {team.name}</span>)}
-      <span><i className="legend-dot" style={{background:'#18a785'}}/>Quoted / linked</span>
-      <span><i className="legend-dot" style={{background:revisionAccent}}/>Quote revision</span>
+      <span><i className="legend-dot" style={{background:'#18a785'}}/>Quoted / linked · Completed revision</span>
+      <span><i className="legend-dot" style={{background:revisionAccent}}/>Revision due</span>
       <span>{rows.length} approved deadlines {displayMode==='month'?'this month':displayMode==='week'?'this week':`in the next ${agendaDays} days`}</span>
     </div>
     <div className="calendar-summary"><div><span>Approved deadlines</span><strong>{rows.length}</strong></div><div><span>Need to quote</span><strong>{rows.filter(item=>!item.quoted).length}</strong></div><div><span>Already quoted</span><strong>{rows.filter(item=>item.quoted).length}</strong></div><div><span>Builders represented</span><strong>{new Set(rows.flatMap(item=>item.builders)).size}</strong></div></div>
@@ -116,12 +119,12 @@ export function ApprovedOpportunityCalendar({month,setMonth,onOpen}:{month:strin
     {loading&&<p role="status" className="calendar-help"><RefreshCw size={15}/> Loading approved opportunities…</p>}
     {displayMode!=='agenda'&&<><MonthCalendar month={month} showAllEvents weekStart={displayMode==='week'?weekStart:undefined} today={today} selectedDay={day} onSelectDate={selectDate} label="Approved opportunity deadline calendar" events={rows.map(previewEvent)}/>
     <section ref={agendaRef} className="panel agenda" aria-live="polite"><div className="panel-heading"><h2>{day?label(day):'Approved deadline agenda'}</h2>{day&&<button className="text-btn" onClick={()=>setDay('')}>Show full {displayMode}</button>}</div>{agenda.map(item=>{
-      const appearance=item.quoted?null:needsQuoteAppearance(item);
-      return <CalendarEventButton key={item.eventId??item.id} event={previewEvent(item)} className="agenda-row"><div className="agenda-date">{label(item.due)}</div><span className={'calendar-quote-state '+(item.revisionDeadline?'is-revision':item.quoted?'is-quoted':'needs-quote team-coded')} style={appearance?.style}>{item.revisionDeadline?'Quote revision':item.quoted?'Quoted':'Need quote · '+appearance?.label}</span><button className="project-name" onClick={()=>onOpen(item.id)}>{item.project}<span className="sub-line">{item.builders.join(' · ')||'Builder not specified'} · {item.region}</span></button></CalendarEventButton>;
+      const appearance=item.quoted||item.revisionDeadline?null:needsQuoteAppearance(item);
+      return <CalendarEventButton key={item.eventId??item.id} event={previewEvent(item)} className="agenda-row"><div className="agenda-date">{label(item.due)}</div><span className={'calendar-quote-state '+(item.quoted?'is-quoted':item.revisionDeadline?'is-revision':'needs-quote team-coded')} style={appearance?.style}>{item.revisionDeadline?revisionStatus(item):item.quoted?'Quoted':'Need quote · '+appearance?.label}</span><button className="project-name" onClick={()=>onOpen(item.id)}>{item.project}<span className="sub-line">{item.builders.join(' · ')||'Builder not specified'} · {item.region}</span></button></CalendarEventButton>;
     })}{!loading&&!error&&!agenda.length&&<div className="empty-state"><CalendarDays/><h3>{day?'No deadlines on this date':'No approved opportunities for this period'}</h3><p>{day?`Select another date or show the full ${displayMode}.`:'Choose another period or switch to the Chase-up calendar.'}</p></div>}</section></>}
     {displayMode==='agenda'&&<section className="panel opportunity-rolling-agenda" aria-label={`Approved deadlines in the next ${agendaDays} days`}>
       <div className="panel-heading"><div><h2>Upcoming approved deadlines</h2><p>{label(today)} – {label(end)} · {rows.length} opportunities</p></div></div>
-      {Object.entries(agendaGroups).sort(([a],[b])=>a.localeCompare(b)).map(([date,items])=><div key={date} className="calendar-agenda-day"><h3>{label(date)} <span className={'agenda-urgency '+(dueInDays(date)<=3?'urgent':dueInDays(date)<=7?'soon':'upcoming')}>{dueInDays(date)===0?'Due today':dueInDays(date)===1?'Due tomorrow':`In ${dueInDays(date)} days`}</span><small>{items.length} project{items.length===1?'':'s'}</small></h3>{items.map(item=>{const appearance=item.quoted?null:needsQuoteAppearance(item);return <CalendarEventButton key={item.eventId??item.id} event={previewEvent(item)} className="calendar-agenda-entry"><span className={'calendar-quote-state '+(item.revisionDeadline?'is-revision':item.quoted?'is-quoted':'needs-quote team-coded')} style={appearance?.style}>{item.revisionDeadline?'Quote revision':item.quoted?'Quoted / linked':'Need quote · '+appearance?.label}</span><div><b>{item.project}</b><small>{item.builders.join(' · ')||'Builder not specified'} · {item.region}</small></div><button className="secondary-btn" onClick={()=>onOpen(item.id)}>Open opportunity</button></CalendarEventButton>})}</div>)}
+      {Object.entries(agendaGroups).sort(([a],[b])=>a.localeCompare(b)).map(([date,items])=><div key={date} className="calendar-agenda-day"><h3>{label(date)} <span className={'agenda-urgency '+(dueInDays(date)<=3?'urgent':dueInDays(date)<=7?'soon':'upcoming')}>{dueInDays(date)===0?'Due today':dueInDays(date)===1?'Due tomorrow':`In ${dueInDays(date)} days`}</span><small>{items.length} project{items.length===1?'':'s'}</small></h3>{items.map(item=>{const appearance=item.quoted||item.revisionDeadline?null:needsQuoteAppearance(item);return <CalendarEventButton key={item.eventId??item.id} event={previewEvent(item)} className="calendar-agenda-entry"><span className={'calendar-quote-state '+(item.quoted?'is-quoted':item.revisionDeadline?'is-revision':'needs-quote team-coded')} style={appearance?.style}>{item.revisionDeadline?revisionStatus(item):item.quoted?'Quoted / linked':'Need quote · '+appearance?.label}</span><div><b>{item.project}</b><small>{item.builders.join(' · ')||'Builder not specified'} · {item.region}</small></div><button className="secondary-btn" onClick={()=>onOpen(item.id)}>Open opportunity</button></CalendarEventButton>})}</div>)}
       {!loading&&!error&&rows.length===0&&<div className="empty-state"><CalendarDays/><h3>No approved deadlines coming up</h3><p>Choose 30 days or return to the month calendar.</p></div>}
     </section>}
   </section>;

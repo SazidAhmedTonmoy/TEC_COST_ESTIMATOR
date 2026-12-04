@@ -112,7 +112,8 @@ SECTIONS = [
             'Review included and optional totals, references, remarks and active Breakdown allocations.',
             'Choose Export Excel. Estimate Summary shows the included estimate, material cost, labour cost and hours. Optional pricing is shown separately.',
             'Each bar in Quoted value by category identifies its category and the price of the included items. Direct cost by type shows supply materials, installation materials and labour before final mark-up and D&C. Both hourly and fixed-price labour are included.',
-            'Select a category in Category Breakdown to select its full range in Estimate Detail, from the first item through the last component. Use Category breakdown above the column headings to return to the list. Edit blue rates, quantities and unit prices to recalculate the workbook. When area breakdowns are available, edit allocated quantities on Area Allocations.',
+            'Select a category in Category Breakdown to open its first item in Estimate Detail. Use Category breakdown above the column headings to return to the list. Edit blue rates, quantities and unit prices to recalculate the workbook. When area breakdowns are available, edit allocated quantities on Area Allocations.',
+            'For Lighting, General Lighting, External Lighting or Emergency & Exit Lighting, select the branching arrow beside an item to compare fitting supply prices. A blank uses the original price and zero means free supply. Compare the savings in the estimate, share link or Lighting Alternatives workbook sheet.',
             'Export project JSON to transfer the estimate and its D&C Factor into TEC Flow. Excel edits apply to that workbook only.',
             'Use Share to generate a read-only project view according to its sharing settings.',
         ], 'Sharing or exporting does not give the recipient permission to edit the project.'),
@@ -196,7 +197,7 @@ SECTIONS = [
         ], 'Project value may use the highest builder quote; builder submissions remain separate.'),
         ('tender-calendar', 'Calendar, deadlines and reminders', [
             'Open Tender Calendar for approved opportunity deadlines and Project Chase-up.',
-            'Under Approved opportunities, Month and Week show every deadline, including quote revisions. Select Week and use Back, Next or the date picker to move between Monday–Sunday weeks. Select a date for its agenda.',
+            'Under Approved opportunities, Month and Week show every deadline, including quote revisions. A price marks that builder’s revision completed in green. Pending revisions appear pink. Select Week and use Back, Next or the date picker to move between Monday–Sunday weeks. Select a date for its agenda.',
             'Open Reminders to review your own follow-ups and due count. Open Project Chase-up or the Tender Calendar for the shared schedule.',
         ], 'Notifications may require browser permission; in-app reminders do not.'),
         ('tender-import', 'Import and export tender registers', [

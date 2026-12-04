@@ -398,3 +398,15 @@ html[data-shell] .conest-brand .workspace-tabs .workspace-tab {
   #authenticated-app > .sidebar:not(.menu-open) .workspace-tab, .main-shell .mobile-brand-bar .workspace-tab { min-height: var(--flow-control-height); }
   .main-shell .topbar .mobile-trigger { display: none; }
 }
+:root { --form-dialog-width: 61rem; }
+@media (min-width: 768px) {
+  [data-slot=dialog-content]:is(.op-dialog,.tender-dialog,.tender-import-dialog) {
+    width:min(var(--form-dialog-width),calc(100vw - 2rem)); max-width:min(var(--form-dialog-width),calc(100vw - 2rem));
+  }
+  dialog:is(#project-dialog,#project-brief-dialog,#user-dialog,#team-dialog,#notes-dialog,#project-json-dialog,#project-share-dialog,#quick-search-dialog) {
+    width:min(var(--form-dialog-width),calc(100vw - 2rem)); max-width:calc(100vw - 2rem);
+  }
+  dialog:is(#project-dialog,#project-brief-dialog,#user-dialog,#team-dialog,#notes-dialog,#project-json-dialog,#quick-search-dialog) .dialog-card {
+    width:100%; max-width:none; box-sizing:border-box;
+  }
+}

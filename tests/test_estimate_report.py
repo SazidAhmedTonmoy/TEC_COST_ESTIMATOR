@@ -36,7 +36,7 @@ class EstimateReportTests(unittest.TestCase):
         self.addCleanup(book.close)
         return book
 
-    def test_read_only_values_complete_category_selection_and_hidden_inputs(self):
+    def test_read_only_values_first_item_selection_and_hidden_inputs(self):
         from conest_app import estimate_areas
         with connect() as conn:
             projects.update_project_line(conn,self.pid,self.records['second_line_id'],{'category_snapshot':"Power / LV's"})
@@ -74,8 +74,8 @@ class EstimateReportTests(unittest.TestCase):
             self.assertEqual(saved[CATEGORIES][f'A{register_row}'].value, line['category_key'])
             self.assertTrue(formulas[CATEGORIES][f'A{register_row}'].value.startswith('=HYPERLINK('))
             name = saved[CATEGORIES][f'P{register_row}'].value.removeprefix('#')
-            self.assertEqual(list(formulas.defined_names[name].destinations), [(DETAIL, f'$A${start}:$N${end}')])
-            self.assertEqual(saved[CATEGORIES][f'Z{register_row}'].value, end)
+            self.assertEqual(list(formulas.defined_names[name].destinations), [(DETAIL, f'$A${start}')])
+            self.assertIsNone(saved[CATEGORIES][f'Z{register_row}'].value)
             self.assertEqual(saved[DETAIL][f'A{start}'].value, line['category_key'])
             self.assertAlmostEqual(saved[DETAIL][f'L{start}'].value, line['quoted_total'])
             self.assertEqual(saved[DETAIL][f'B{start+1}'].value, line['components'][0]['description'])
@@ -93,7 +93,7 @@ class EstimateReportTests(unittest.TestCase):
                         if value.data_type!='str':
                             self.assertIsNotNone(value.value,f'{sheet.title}!{cell.coordinate}')
 
-    def test_interleaved_categories_link_to_whole_blocks_on_one_detail_sheet(self):
+    def test_interleaved_categories_link_to_first_item_on_one_detail_sheet(self):
         with connect() as conn:
             estimate = projects.calculate_project(conn, self.pid)
         original = estimate['lines'][0]
@@ -123,14 +123,14 @@ class EstimateReportTests(unittest.TestCase):
             end = first_row + sum(sizes[i] for i in items) - 1
             name = register[f'P{helper_row}'].value.removeprefix('#')
             self.assertEqual(list(book.defined_names[name].destinations),
-                             [(DETAIL, f'$A${first_row}:$N${end}')])
+                             [(DETAIL, f'$A${first_row}')])
             blocks[category] = (first_row, end)
             for i in items:
                 self.assertEqual(detail[f'A{first_row}'].value, category)
                 self.assertEqual(detail[f'B{first_row}'].value.splitlines()[0], f'Item {i}')
                 if i != items[0]:
-                    self.assertEqual(register[f'P{helper_row}'].value, f"#'{DETAIL}'!A{first_row}:N{end}")
-                self.assertEqual(register[f'Z{helper_row}'].value, end)
+                    self.assertEqual(register[f'P{helper_row}'].value, f"#'{DETAIL}'!A{first_row}")
+                self.assertIsNone(register[f'Z{helper_row}'].value)
                 first_row += sizes[i]
                 helper_row += 1
         for category in (power.lower(), emergency, power, emergency):

@@ -1,5 +1,6 @@
 """Quantity-based location allocations; fixed costs are apportioned, never duplicated."""
 import json, math
+from .lighting_alternatives import BASE_FIELDS, comparison
 FIELDS={'material':'total_material','hours':'total_hours','labor':'total_labor','quoted':'quoted_total'}
 DEFAULT='Unallocated'
 COMMON='Common to All Areas'
@@ -37,6 +38,11 @@ def summary(lines, area_names=None):
             values={k:line[f]*weight for k,f in FIELDS.items()}
             target=group['optional' if line.get('included_in_total') is False else 'included']
             for k in FIELDS:target[k]+=values[k]
+            values['supply'] = line.get('supply_material', 0) * weight
+            values['supply_quoted'] = line.get('supply_quoted', 0) * weight
+            values['alternative_totals'] = {
+                slot: {key: amount * weight for key, amount in option.items()}
+                for slot, option in line.get('alternative_totals', {}).items()}
             group['items'].append({'id':line['id'],'name':line['name_snapshot'],'reference':line.get('reference_name') or '', 'remarks':line.get('notes') or '', 'category':line['category_key'],'quantity':qty,'uom':line['uom'],'optional':line.get('included_in_total') is False,**values})
     for group in groups.values():
         categories={}
@@ -47,6 +53,12 @@ def summary(lines, area_names=None):
             target=category['optional' if item['optional'] else 'included']
             for field in FIELDS:target[field]+=item[field]
         group['categories']=list(categories.values())
+        for section in [group, *group['categories']]:
+            if any(item['alternative_totals'] for item in section['items']):
+                area_fields = {key: key for key in BASE_FIELDS}
+                for optional, bucket in ((False, 'included'), (True, 'optional')):
+                    items = (item for item in section['items'] if item['optional'] == optional)
+                    section[bucket].update(comparison(items, area_fields))
         group['item_count']=len(group['items'])
         group['quantity_total']=sum(item['quantity'] for item in group['items'])
         units={}
@@ -164,7 +176,8 @@ def save_breakdown(conn,pid,user,payload):
     for lid,q,assigned,old in changed:
         # Lighting's special supply quantity override is normalized on main-quantity edits,
         # identically to the regular estimate item editor.
-        reset_supply=(old['category_snapshot'] in ('Lighting','Emergency & Exit Lighting')
+        from .estimate_options import LIGHTING_CATEGORIES
+        reset_supply=(old['category_snapshot'] in LIGHTING_CATEGORIES
                       and not math.isclose(q,old['quantity'],abs_tol=tolerance,rel_tol=0))
         if reset_supply:
             conn.execute('''UPDATE project_lines SET quantity=?,area_allocations=?,supply_quantity_override=NULL,
@@ -179,19 +192,29 @@ def save_breakdown(conn,pid,user,payload):
     return calculate_project(conn,pid)
 
 
-def excel(wb,line_parent_rows,area_names,preview):
+def excel(wb,line_parent_rows,area_names,preview,option_starts=None):
     from openpyxl.styles import Font,PatternFill,Alignment
     from openpyxl.utils import get_column_letter
     from openpyxl.worksheet.datavalidation import DataValidation
     from openpyxl.comments import Comment
     ws=wb.create_sheet('AREA ALLOCATIONS');overview=wb.create_sheet('AREA SUMMARY')
     ws.append(['Area / floor / room','Item','Category','Quantity (edit here)','Material','Hours','Labour','Quoted','Included / Optional'])
+    from .estimate_alternative_report import TITLE
+    metrics = ('Supply', 'Material', 'Quoted')
+    offered = [(slot, start, col, label) for slot,start in (option_starts or {}).items()
+               for col,label in zip('EFG',metrics)]
+    for index, (slot, _, _, label) in enumerate(offered, 10):
+        ws.cell(1, index, f'Alt {slot} · {label}')
+    allocation_cols = []
+    for status in ('Included','Optional'):
+        for index, (slot, _, _, label) in enumerate(offered, 10):
+            allocation_cols.append((f'Alt {slot} · {status.lower()} {label.lower()}', get_column_letter(index), status))
     area_rows={};records=[];detail=wb['Estimate Detail']
     source_values = preview[detail.title]
     area_values = preview[ws.title] = {}
     summary_values = preview[overview.title] = {}
     for name in area_names or []:area_rows.setdefault(name.casefold(),(name,[]))
-    for line,parent in line_parent_rows:
+    for index,(line,parent) in enumerate(line_parent_rows):
         entries=parts(line);start=ws.max_row+1;end=start+len(entries)-1
         if allocations(line.get('area_allocations','[]')):detail.cell(parent,4,f"=SUM('AREA ALLOCATIONS'!D{start}:D{end})")
         if allocations(line.get('area_allocations','[]')):detail.cell(parent,4).comment=Comment('Quantity is linked to AREA ALLOCATIONS. Edit the area quantities there. Fixed-total components are distributed proportionally, once per item.','TEC')
@@ -211,22 +234,36 @@ def excel(wb,line_parent_rows,area_names,preview):
             ws.cell(row,4).fill=PatternFill('solid',fgColor='FFF7E4')
             area_values.update({f'B{row}':detail[f'B{parent}'].value, f'C{row}':detail[f'A{parent}'].value,
                                 f'D{row}':qty, f'I{row}':'Included' if source_values[f'P{parent}'] else 'Optional'})
+            for column, (_, first, metric, _) in enumerate(offered, 10):
+                source = f'{metric}{first+index}'
+                output = ws.cell(row, column, f"='{TITLE}'!{source}*{weight}")
+                area_values[output.coordinate] = preview[TITLE][source] * weight_value
             for column,source in zip('EFGH','GIJL'):
                 area_values[f'{column}{row}'] = source_values[f'{source}{parent}'] * weight_value
     rule=DataValidation(type='decimal',operator='greaterThanOrEqual',formula1=0);rule.errorTitle='Invalid quantity';rule.error='Enter zero or a positive quantity.';rule.showErrorMessage=True;rule.errorStyle='stop';ws.add_data_validation(rule)
     if ws.max_row>1:rule.add(f'D2:D{ws.max_row}')
     overview.append(['Area / floor / room','Material','Hours','Labour','Quoted total','Optional material','Optional hours','Optional labour','Optional quoted'])
+    for index, (label, _, _) in enumerate(allocation_cols, 10):
+        overview.cell(1,index,label)
+    metric_columns = [(target + offset, source, status)
+                      for offset,status in ((0,'Included'), (4,'Optional'))
+                      for target,source in ((2,'E'), (3,'F'), (4,'G'), (5,'H'))]
+    metric_columns.extend((i, col, status) for i, (_, col, status) in enumerate(allocation_cols, 10))
+    last_allocation = ws.max_row
     for name,rows in area_rows.values():
-        row=overview.max_row+1;overview.cell(row,1,name).data_type='s'
-        for offset,status in [(0,'Included'),(4,'Optional')]:
-            for col,source in [(2,'E'),(3,'F'),(4,'G'),(5,'H')]:
-                n=ws.max_row
-                overview.cell(row,col+offset,f"=SUMPRODUCT(--('AREA ALLOCATIONS'!$A$2:$A${n}=$A{row}),--('AREA ALLOCATIONS'!$I$2:$I${n}=\"{status}\"),'AREA ALLOCATIONS'!${source}$2:${source}${n})")
-                letter = get_column_letter(col+offset)
-                summary_values[f'{letter}{row}'] = sum(area_values[f'{source}{r}'] for r in rows if area_values[f'I{r}']==status)
+        row = overview.max_row + 1
+        overview.cell(row, 1, name).data_type = 's'
+        for column, source, status in metric_columns:
+            source_sheet = "'AREA ALLOCATIONS'!"
+            areas = f'{source_sheet}$A$2:$A${last_allocation}'
+            treatments = f'{source_sheet}$I$2:$I${last_allocation}'
+            amounts = f'{source_sheet}${source}$2:${source}${last_allocation}'
+            expression = f'=SUMPRODUCT(--({areas}=$A{row}),--({treatments}="{status}"),{amounts})'
+            cell = overview.cell(row, column, expression)
+            summary_values[cell.coordinate] = sum(area_values[f'{source}{r}'] for r in rows if area_values[f'I{r}']==status)
     last=overview.max_row;overview.append(['TOTAL'])
-    for col in range(2,10):overview.cell(last+1,col,f'=SUM({get_column_letter(col)}2:{get_column_letter(col)}{last})' if last>1 else '=0')
-    for letter in 'BCDEFGHI':
+    for col in range(2,10+len(allocation_cols)):overview.cell(last+1,col,f'=SUM({get_column_letter(col)}2:{get_column_letter(col)}{last})' if last>1 else '=0')
+    for letter in map(get_column_letter,range(2,10+len(allocation_cols))):
         summary_values[f'{letter}{last+1}'] = sum(summary_values[f'{letter}{r}'] for r in range(2,last+1))
     for sheet in (ws,overview):
         sheet.freeze_panes='D2' if sheet==ws else 'B2';sheet.auto_filter.ref=sheet.dimensions
@@ -236,13 +273,13 @@ def excel(wb,line_parent_rows,area_names,preview):
             for c in row:
                 c.alignment=Alignment(vertical='top',wrap_text=True)
                 if c.column>1:c.number_format='#,##0.00'
-        for col in range(1,10):sheet.column_dimensions[get_column_letter(col)].width=32 if col==1 or (sheet==ws and col in (2,3)) else 19
+        for col in range(1,sheet.max_column+1):sheet.column_dimensions[get_column_letter(col)].width=32 if col==1 or (sheet==ws and col in (2,3)) else 19
         sheet.print_title_rows='1:1';sheet.page_setup.orientation='landscape';sheet.sheet_properties.pageSetUpPr.fitToPage=True;sheet.page_setup.fitToWidth=1;sheet.page_setup.fitToHeight=0
 
-    structured_excel(wb,records,list(area_names or []),preview)
+    structured_excel(wb,records,list(area_names or []),preview,allocation_cols)
 
 
-def structured_excel(wb,records,area_names,preview):
+def structured_excel(wb,records,area_names,preview,allocation_cols=()):
     """Formula-linked hierarchical workbook: AREA > CATEGORY > ITEM, common priced once."""
     from collections import OrderedDict
     from openpyxl.styles import Font,PatternFill,Alignment
@@ -251,10 +288,13 @@ def structured_excel(wb,records,area_names,preview):
     cache = preview[ws.title] = {}
     allocated = preview['AREA ALLOCATIONS']
     def subtotal(row, children):
-        for letter in 'DEFGHJKL':
+        for letter in [*'DEFGHJKL', *map(get_column_letter,range(13,13+len(allocation_cols)))]:
             ws[f'{letter}{row}'] = '=SUM('+','.join(f'{letter}{r}' for r in children)+')' if children else '=0'
             cache[f'{letter}{row}'] = sum(cache[f'{letter}{r}'] for r in children)
     ws.append(['Area / category / item','Item qty','Unit','Included material','Included hours','Included labour','Included quoted','Optional quoted','Cost treatment','Optional material','Optional hours','Optional labour'])
+    for index,(label, _, _) in enumerate(allocation_cols, 13):
+        ws.cell(1,index,label)
+        ws.column_dimensions[get_column_letter(index)].width=23
     ws.freeze_panes='D2';ws.sheet_view.showGridLines=False
     ws.row_dimensions[1].height=36
     for cell in ws[1]:
@@ -284,7 +324,10 @@ def structured_excel(wb,records,area_names,preview):
                 ws.cell(row,9,f"='AREA ALLOCATIONS'!I{source}")
                 cache[f'B{row}'] = allocated[f'D{source}']
                 cache[f'I{row}'] = allocated[f'I{source}']
-                for target,source_col,status in [(4,'E','Included'),(5,'F','Included'),(6,'G','Included'),(7,'H','Included'),(8,'H','Optional'),(10,'E','Optional'),(11,'F','Optional'),(12,'G','Optional')]:
+                columns = [(4,'E','Included'),(5,'F','Included'),(6,'G','Included'),(7,'H','Included'),
+                           (8,'H','Optional'),(10,'E','Optional'),(11,'F','Optional'),(12,'G','Optional')]
+                columns.extend((i, col, status) for i, (_, col, status) in enumerate(allocation_cols, 13))
+                for target,source_col,status in columns:
                     ws.cell(row,target,f'=IF(I{row}="{status}",' + f"'AREA ALLOCATIONS'!{source_col}{source},0)")
                     cache[f'{get_column_letter(target)}{row}'] = allocated[f'{source_col}{source}'] if cache[f'I{row}']==status else 0
                 ws.cell(row,1).alignment=Alignment(indent=2,vertical='center',wrap_text=True)
@@ -308,7 +351,7 @@ def structured_excel(wb,records,area_names,preview):
     ws.cell(row+2,1).font=Font(name='Aptos',size=10,italic=True,color='64748B')
     for r in ws.iter_rows(min_row=2,max_row=row):
         for cell in r:
-            if cell.column in (4,6,7,8,10,12):cell.number_format='#,##0.00;[Red](#,##0.00);-'
+            if cell.column in (4,6,7,8,10,12) or cell.column>=13:cell.number_format='#,##0.00;[Red](#,##0.00);-'
             if cell.column in (2,5,11):cell.number_format='#,##0.00;[Red](#,##0.00);-'
             cell.alignment=Alignment(vertical='center',wrap_text=cell.column==1)
     ws.sheet_properties.pageSetUpPr.fitToPage=True;ws.page_setup.fitToWidth=1;ws.page_setup.fitToHeight=0

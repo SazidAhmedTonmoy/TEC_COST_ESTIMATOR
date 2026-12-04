@@ -15,6 +15,10 @@ from .estimate_options import display_title, supply_component, LIGHTING_CATEGORI
 from .estimate_sections import excluded_categories, prune_exclusions, section_key
 
 
+from .lighting_alternatives import comparison, encode_prices, price_line
+from .utils import multiline_text
+
+
 def _project_row(conn: sqlite3.Connection, project_id: int) -> sqlite3.Row:
     row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
     if not row:
@@ -95,7 +99,7 @@ def create_project(conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[st
             max(0.0, as_float(payload.get("labor_rate"), 120.0)),
             max(0.0, as_float(payload.get("overhead_markup"), 0.10)),
             dc_factor(payload.get('dc_factor', defaults.get('default_dc_factor', 0))),
-            clean_text(payload.get("notes")),
+            multiline_text(payload.get("notes")),
             now,
             now,
         ),
@@ -125,7 +129,7 @@ def update_project(conn: sqlite3.Connection, project_id: int, payload: dict[str,
             max(0.0, as_float(current.get("labor_rate"), 120.0)),
             max(0.0, as_float(current.get("overhead_markup"), 0.10)),
             dc_factor(current["dc_factor"]),
-            clean_text(current.get("notes")),
+            multiline_text(current.get("notes")),
             utc_now(),
             project_id,
         ),
@@ -275,6 +279,8 @@ def save_manual_estimate_item(conn, project_id, payload, line_id=None):
              clean_text(raw.get('assembly_size')),utc_now(),line_id,project_id))
         _copy_line_components(conn,line_id,{'components':components})
     conn.execute('UPDATE project_lines SET '+','.join(f'{k}=?' for k in exclusions)+' WHERE id=?', (*exclusions.values(),line_id))
+    if line is not None and category not in LIGHTING_CATEGORIES:
+        conn.execute("UPDATE project_lines SET alternative_supply_costs='{}' WHERE id=?", (line_id,))
     conn.execute('UPDATE project_lines SET supply_unit_cost_override=?,size_snapshot=? WHERE id=?',
                  (supply_price,clean_text(raw.get('assembly_size')),line_id))
     conn.execute('UPDATE projects SET updated_at=? WHERE id=?',(utc_now(),project_id))
@@ -298,6 +304,12 @@ def update_project_line(conn: sqlite3.Connection, project_id: int, line_id: int,
     if not name or len(name)>500:raise ValueError('Estimate name must be 1–500 characters')
     from .release_v31_item_markups import markup_options
     extra={'name_snapshot':name,**markup_options(payload,line)}
+    if 'alternative_supply_costs' in payload:
+        if category not in LIGHTING_CATEGORIES:
+            raise ValueError('Alternative supply prices apply only to lighting categories.')
+        extra['alternative_supply_costs'] = encode_prices(payload['alternative_supply_costs'])
+    elif category not in LIGHTING_CATEGORIES and line['alternative_supply_costs'] != '{}':
+        extra['alternative_supply_costs'] = '{}'
     from .estimate_areas import allocations
     assigned=allocations(payload.get('area_allocations',line['area_allocations']))
     if assigned:
@@ -311,7 +323,7 @@ def update_project_line(conn: sqlite3.Connection, project_id: int, line_id: int,
         reference=clean_text(payload['reference_name'])
         if len(reference)>120:raise ValueError('Reference name must be 120 characters or fewer')
         if reference and category not in LIGHTING_CATEGORIES:
-            raise ValueError('Lighting references apply only to Lighting and Emergency & Exit Lighting')
+            raise ValueError('Lighting references apply only to lighting categories')
         extra['reference_name']=reference
     if 'size_snapshot' in payload:
         size=clean_text(payload['size_snapshot'])
@@ -337,7 +349,7 @@ def update_project_line(conn: sqlite3.Connection, project_id: int, line_id: int,
 
     for field in ('supply_quantity_override','supply_unit_cost_override'):
         if field in payload:
-            if category not in LIGHTING_CATEGORIES:raise ValueError('Supply overrides apply to Lighting and Emergency & Exit Lighting')
+            if category not in LIGHTING_CATEGORIES:raise ValueError('Supply overrides apply to lighting categories')
             extra[field]=None if payload[field] is None else _nonnegative(payload[field],field.replace('_',' '))
     conn.execute('UPDATE project_lines SET '+','.join(f'{k}=?' for k in extra)+' WHERE id=? AND project_id=?',tuple(extra.values())+(line_id,project_id))
     conn.execute(
@@ -345,7 +357,7 @@ def update_project_line(conn: sqlite3.Connection, project_id: int, line_id: int,
            WHERE id=? AND project_id=?""",
         (
             quantity,
-            clean_text(payload.get("notes", line["notes"])),
+            multiline_text(payload.get("notes", line["notes"])),
             int(as_float(payload.get("sort_order", line["sort_order"]), line["sort_order"])),
             utc_now(),
             category,
@@ -460,6 +472,7 @@ def _calculate_rows(project, line_rows, component_rows, include_components=True)
         supply=supply_component(line['category_key'],[dict(c) for c in component_rows])
         supply_id=supply['id'] if supply else None
         supply_material=0.0
+        fitting_material=0.0
         for component_row in component_rows:
             component = dict(component_row)
             component['is_supply_allowance']=component['id']==supply_id or bool(supply_id is not None and component.get('is_supply_copy'))
@@ -483,6 +496,7 @@ def _calculate_rows(project, line_rows, component_rows, include_components=True)
                     "grand_total": grand,
                 }
             )
+            if component['id']==supply_id:fitting_material=material
             if component['is_supply_allowance']:supply_material+=material
             line_material += material
             line_hours += hours
@@ -526,6 +540,7 @@ def _calculate_rows(project, line_rows, component_rows, include_components=True)
                 "components": components,
             }
         )
+        price_line(line, fitting_material, material_markup, (1+overhead_markup)*(1+design_factor))
         if line['included_in_total']:
             total_material += line_material
             total_hours += line_hours
@@ -550,13 +565,22 @@ def _calculate_rows(project, line_rows, component_rows, include_components=True)
         summary["assemblies"] += 1
         for output, field in (("material", "total_material"), ("hours", "total_hours"), ("labor", "total_labor"), ("quoted", "quoted_total")):
             summary[output] += line[field]
+    from collections import defaultdict
+    by_scope = defaultdict(list)
+    by_work = defaultdict(list)
+    for line in lines:
+        by_scope[line['category_key']].append(line)
     for category,summary in scope_summary.items():
+        summary.update(comparison(by_scope[category]))
         if category in LIGHTING_CATEGORIES:
             supply=sum(l['supply_material'] for l in lines if l['category_key']==category)
             quoted=sum(l['supply_quoted'] for l in lines if l['category_key']==category)
             summary['subcategories']=[
                 {'category':'Supply cost','included':summary['included'],'assemblies':summary['assemblies'],'material':supply,'hours':0,'labor':0,'quoted':quoted},
                 {'category':'Installation cost','included':summary['included'],'assemblies':summary['assemblies'],'material':summary['material']-supply,'hours':summary['hours'],'labor':summary['labor'],'quoted':summary['quoted']-quoted}]
+            summary['subcategories'][0]['alternative_totals'] = {
+                slot: {'supply': alt['supply'], 'material': alt['supply'], 'quoted': alt['supply_quoted']}
+                for slot, alt in summary['alternative_totals'].items()}
     from .taxonomy import WORK_TYPES
     work_summary={}
     for line in lines:
@@ -565,10 +589,15 @@ def _calculate_rows(project, line_rows, component_rows, include_components=True)
         kind=line.get('work_type_snapshot') or 'assembly'
         label=WORK_TYPES.get(kind, 'Installation')
         if kind in ('assembly','installation_only'):label='Installation'
+        by_work[label].append(line)
         row=work_summary.setdefault(label,dict(category=label,assemblies=0,material=0.,hours=0.,labor=0.,quoted=0.))
         row['assemblies']+=1
         for out,key in [('material','total_material'),('hours','total_hours'),('labor','total_labor'),('quoted','quoted_total')]:row[out]+=line[key]
+    for label, row in work_summary.items():
+        row.update(comparison(by_work[label]))
+    included_prices = comparison(line for line in lines if line['included_in_total'])
     return {
+        "optional_totals": comparison(line for line in lines if not line['included_in_total']),
         "crew_plan":{'crew_size':project.get('crew_size',2),'hours_per_day':project.get('hours_per_day',8),'crew_hours_per_day':project.get('crew_size',2)*project.get('hours_per_day',8),'person_days':total_hours/project.get('hours_per_day',8),'working_days':total_hours/(project.get('crew_size',2)*project.get('hours_per_day',8))},
         "area_summary":__import__(__package__+'.estimate_areas',fromlist=['summary']).summary(lines),
         "work_summary":list(work_summary.values()),
@@ -576,6 +605,7 @@ def _calculate_rows(project, line_rows, component_rows, include_components=True)
         "lines": lines,
         "scope_summary": list(scope_summary.values()),
         "totals": {
+            **included_prices,
             "material": total_material,
             "hours": total_hours,
             "labor": total_labor,

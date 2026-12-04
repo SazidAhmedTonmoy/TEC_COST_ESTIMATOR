@@ -48,9 +48,13 @@ class BuilderRevisionTests(unittest.TestCase):
         result = save(self.store, req, self.admin)
         rows = {s['id']:s['quoteRevision'] for s in result['journey']['quotation']['builderSubmissions']}
         self.assertEqual(rows,{a:{'due':req['due'],'value':125}, b:{'due':req['due'],'value':None}})
+        events = op.approved_calendar(self.store, {'month':'2099-04'}, self.admin)['items']
+        self.assertCountEqual([event['quoted'] for event in events if event.get('revisionDeadline')], [True, False])
         req.update(revision=result['opportunity']['revision'], value=0)
         result = save(self.store, req, self.admin)
         self.assertTrue(all(s['quoteRevision']['value']==0 for s in result['journey']['quotation']['builderSubmissions']))
+        events = op.approved_calendar(self.store, {'month':'2099-04'}, self.admin)['items']
+        self.assertEqual([event['quoted'] for event in events if event.get('revisionDeadline')], [True, True])
         req.update(revision=result['opportunity']['revision'], enabled=False)
         with self.assertRaises(tenders.ValidationError):
             save(self.store, dict(req, submissionIds=[a,'invalid']), self.admin)

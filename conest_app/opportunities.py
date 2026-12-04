@@ -1006,7 +1006,7 @@ def approved_calendar(store, filters, user):
             events.append({'id': item['id'], 'eventId': 'revision:' + sub['id'],
                            'project': item['project'], 'revisionDeadline': True,
                            'due': sub['quoteRevision']['due'], 'region': item['region'],
-                           'builders': [sub['builder']], 'quoted': False,
+                           'builders': [sub['builder']], 'quoted': sub['quoteRevision'].get('value') is not None,
                            'assignedTeamIds': item.get('assignedTeamIds', []),
                            'documentsAvailable': item.get('documentsAvailable') is True})
     events.sort(key=lambda e: (e['due'], e['project'].casefold(), e.get('eventId', e['id'])))

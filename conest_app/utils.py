@@ -24,6 +24,10 @@ def clean_text(value: Any) -> str:
     return SPACE_RE.sub(" ", str(value).replace("\u00a0", " ").strip())
 
 
+def multiline_text(value: Any) -> str:
+    return str(value or '').replace('\r\n', '\n').replace('\r', '\n')
+
+
 def normalize_text(value: Any) -> str:
     text = clean_text(value).lower()
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")

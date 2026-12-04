@@ -142,7 +142,7 @@ def category_register(ws, parents, total, money, groups, ranked, preview):
     ws.row_dimensions[2].height=25
     jump(ws,'A4',SUMMARY)
     jump(ws,'B4',DETAIL,end='C4')
-    write(ws,'A5','Select a category to highlight all its items and components in Estimate Detail.',role='sub',end='D5')
+    write(ws,'A5','Select a category to open its first item in Estimate Detail.',role='sub',end='D5')
     write(ws,'E5','Included estimate',role='total_label',end='F5')
     write(ws,'G5',f"='{DETAIL}'!L{total}",role='total',end='H5',fmt=money)
     labels=('Category','Supply materials','Installation materials','Labour','Labour hours',
@@ -173,7 +173,7 @@ def category_register(ws, parents, total, money, groups, ranked, preview):
     names = list(groups)
     rank = {name:i for i,(name,amount) in enumerate(sorted(groups.items(), key=lambda pair:-pair[1]['G']),1)
             if amount['G']>0}
-    write_detail_targets(ws, DETAIL, parents, first, total, cache)
+    write_detail_targets(ws, DETAIL, parents, first)
     seen = set()
     for i,(line,parent) in enumerate(parents):
         row=first+i

@@ -12,6 +12,7 @@ from uuid import uuid4
 from .database import refresh_catalog_index
 from .read_cache import catalog_read_cache
 from .taxonomy import CATALOG_CATEGORIES, WORK_TYPES, catalog_data_status, catalog_family_key, catalog_quality_score, catalog_specification
+from .utils import multiline_text
 from .utils import as_float, clean_text, normalize_text, stable_hash, utc_now
 
 
@@ -538,7 +539,7 @@ def _validated_components(payload: dict[str, Any]) -> list[dict[str, Any]]:
                 "unit_labor_price": price if labor_pricing == "fixed" else 0.0,
                 "is_parent": 1 if index == parent_index else 0,
                 "is_supply_copy": 1 if component.get("is_supply_copy") else 0,
-                "notes": clean_text(component.get("notes")),
+                "notes": multiline_text(component.get("notes")),
             }
         )
     return result
@@ -553,7 +554,7 @@ def create_manual_catalog_item(conn: sqlite3.Connection, payload: dict[str, Any]
     work_type, category = _manual_options(payload)
     components = _validated_components(payload)
     code = clean_text(payload.get("code"))
-    description = clean_text(payload.get("description") or name)
+    description = multiline_text(payload.get("description") or name)
     phase = clean_text(payload.get("phase") or "Manual items")
     subphase = clean_text(payload.get("subphase"))
     scope = clean_text(payload.get("scope") or phase)
@@ -661,7 +662,7 @@ def update_manual_catalog_item(conn: sqlite3.Connection, item_id: int, payload: 
     work_type, category = _manual_options(merged)
     components = _validated_components(merged)
     code = clean_text(merged.get("code"))
-    description = clean_text(merged.get("description") or name)
+    description = multiline_text(merged.get("description") or name)
     phase = clean_text(merged.get("phase") or "Manual items")
     subphase = clean_text(merged.get("subphase"))
     scope = clean_text(merged.get("scope") or phase)

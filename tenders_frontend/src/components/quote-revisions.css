@@ -24,3 +24,5 @@
 .qr-fields input {width:100%;min-width:0}
 .qr-form footer {flex-wrap:wrap}
 .qr-cancel {margin-left:auto}
+.qr-complete {background:#d4efdf;color:#155d42}
+html[data-theme=dark] .qr-complete {background:#1e4b3c;color:#aff1d1}

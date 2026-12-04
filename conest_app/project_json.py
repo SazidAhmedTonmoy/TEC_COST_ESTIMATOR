@@ -9,7 +9,7 @@ from .taxonomy import WORK_TYPES
 from .estimate_sections import excluded_categories, encode_exclusions, section_key
 
 PROJECT='name client currency material_markup labor_rate labor_hours_markup overhead_markup dc_factor crew_size hours_per_day notes scope_of_work submission_deadline status review_deadline award_status scope_order excluded_categories'.split()
-LINE='area_allocations name_snapshot description_snapshot scope_snapshot category_snapshot quantity uom work_type_snapshot notes reference_name size_snapshot supply_unit_cost_override supply_quantity_override exclude_material_markup exclude_hours_markup exclude_final_markup'.split()
+LINE='alternative_supply_costs area_allocations name_snapshot description_snapshot scope_snapshot category_snapshot quantity uom work_type_snapshot notes reference_name size_snapshot supply_unit_cost_override supply_quantity_override exclude_material_markup exclude_hours_markup exclude_final_markup'.split()
 COMPONENT='description quantity_per_unit uom size unit_material material_factor unit_hours labor_factor is_parent notes labor_pricing unit_labor_price is_supply_copy fixed_quantity source_quantity'.split()
 NUMBERS=set('material_markup labor_rate labor_hours_markup overhead_markup dc_factor crew_size hours_per_day quantity quantity_per_unit unit_material material_factor unit_hours labor_factor unit_labor_price source_quantity supply_unit_cost_override supply_quantity_override'.split())
 FLAGS=set('is_parent is_supply_copy fixed_quantity exclude_material_markup exclude_hours_markup exclude_final_markup'.split())
@@ -32,7 +32,10 @@ def checked(raw,fields,label):
   if value is None:
    if key in NULLABLE:result[key]=None;continue
    if key not in NUMBERS|FLAGS:value=''
-  if key in NUMBERS:
+  if key=='alternative_supply_costs':
+   from .lighting_alternatives import encode_prices
+   value=encode_prices(value)
+  elif key in NUMBERS:
    if type(value) not in (int,float) or not math.isfinite(value) or not 0<=value<=1e12:raise ValueError(label+'.'+key+' must be a finite non-negative number')
   elif key in FLAGS:
    if type(value) not in (int,bool) or value not in (0,1):raise ValueError(label+'.'+key+' must be 0 or 1')

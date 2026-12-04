@@ -760,7 +760,7 @@ class ConEstHandler(ProductivityHTTP, WorkspaceHTTP, BaseHTTPRequestHandler):
             if match:
                 with self._write_connection() as conn:
                     project = update_project_line(conn, int(match.group(1)), int(match.group(2)), payload)
-                    self._audit(conn, int(match.group(1)), 'Updated estimate item', 'Line ' + match.group(2) + ': ' + json.dumps({k: payload[k] for k in ('quantity', 'category_snapshot', 'notes', 'name_snapshot', 'reference_name', 'size_snapshot', 'supply_quantity_override', 'supply_unit_cost_override') if k in payload}, ensure_ascii=False))
+                    self._audit(conn, int(match.group(1)), 'Updated estimate item', 'Line ' + match.group(2) + ': ' + json.dumps({k: payload[k] for k in ('quantity', 'category_snapshot', 'notes', 'name_snapshot', 'reference_name', 'size_snapshot', 'supply_quantity_override', 'supply_unit_cost_override', 'alternative_supply_costs') if k in payload}, ensure_ascii=False))
                     project = self._estimate_delta(self._project_payload(conn, project),payload)
                     conn.commit()
                 self._send_json({"success": True, **project})

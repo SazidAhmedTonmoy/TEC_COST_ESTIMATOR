@@ -13,6 +13,7 @@ export function QuoteRevisions({error,builders,editable,busy,save}:Props) {
   const [due,setDue] = useState('');
   const [price,setPrice] = useState('');
   const active = builders.filter(b=>b.quoteRevision);
+  const completed = active.filter(b=>b.quoteRevision?.value!=null).length;
   const all = builders.length>0 && ids.length===builders.length;
   function open() {
     const initial = active.length===1?active[0]:builders.length===1?builders[0]:undefined;
@@ -31,12 +32,12 @@ export function QuoteRevisions({error,builders,editable,busy,save}:Props) {
   }
   return <section className="qr-panel" aria-label="Builder quote revisions">
     <header className="qr-heading"><div><FilePenLine size={18} aria-hidden="true"/><strong>Quote revisions</strong>
-      <span className={'qr-status'+(active.length?' qr-on':'')}>{active.length?'Active':'Off'}</span></div>
+      <span className={'qr-status'+(active.length && completed===active.length?' qr-complete':active.length?' qr-on':'')}>{active.length ? completed===active.length?'Completed':completed ? completed+' of '+active.length+' completed':'Pending' : 'Off'}</span></div>
       {editable&&!editing&&<button type="button" className="secondary-btn" disabled={busy||!builders.length} onClick={open}>{active.length?'Manage revisions':'Add revision'}</button>}
     </header>
     {!!active.length&&<div className="qr-list"><table><thead><tr><th>Builder</th><th>Revision due</th><th>Revised price</th></tr></thead>
       <tbody>{active.map(({id,builder,quoteRevision:r})=><tr key={id}><th scope="row">{builder}</th><td>{opportunityDate(r!.due)}</td>
-        <td>{r!.value==null?<span className="qr-muted">Pending</span>:currency.format(r!.value)}</td></tr>)}</tbody></table></div>}
+        <td>{r!.value==null?<span className="qr-muted">Pending</span>:<span className="qr-status qr-complete">{currency.format(r!.value)} · Completed</span>}</td></tr>)}</tbody></table></div>}
     {editing&&<form className="qr-form" onSubmit={e=>{e.preventDefault();void submit(true)}}>
       {error&&<p role="alert" className="error-banner">{error}</p>}
       <fieldset disabled={busy}><legend>Builders</legend>

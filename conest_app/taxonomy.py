@@ -7,6 +7,8 @@ from .utils import clean_text, normalize_text, stable_hash
 
 CATALOG_CATEGORIES = (
     "Lighting",
+    "General Lighting",
+    "External Lighting",
     "Emergency & Exit Lighting",
     "Lighting Controls",
     "Power",

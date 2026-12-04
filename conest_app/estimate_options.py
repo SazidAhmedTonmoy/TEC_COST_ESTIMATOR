@@ -2,7 +2,7 @@
 import re
 from .utils import clean_text
 
-LIGHTING_CATEGORIES=('Lighting','Emergency & Exit Lighting')
+LIGHTING_CATEGORIES=('Lighting','General Lighting','External Lighting','Emergency & Exit Lighting')
 
 def display_title(value):
     text=clean_text(value)
@@ -34,6 +34,8 @@ def annotate_catalog(item,components):
 def initialize_options(conn):
     from .estimate_areas import initialize_breakdown_areas
     initialize_breakdown_areas(conn)
+    from .lighting_alternatives import initialize as initialize_alternatives
+    initialize_alternatives(conn)
     if 'area_allocations' not in {r['name'] for r in conn.execute('PRAGMA table_info(project_lines)')}:
         conn.execute("ALTER TABLE project_lines ADD COLUMN area_allocations TEXT NOT NULL DEFAULT '[]'")
     for table,column in [('catalog_items','assembly_size'),('project_lines','size_snapshot')]:
