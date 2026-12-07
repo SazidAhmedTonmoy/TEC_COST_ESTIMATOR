@@ -8,10 +8,13 @@ from .takeoff_import import parse_workbook, words
 
 def route(handler, path, import_slots):
     match = re.fullmatch(r'/api/(projects/(\d+)/takeoff|takeoff/drafts/(\d+))(?:/(import|generate|measurement|attach))?',path)
-    if not match and path not in ('/api/takeoff/drafts','/api/takeoff/rules'):
+    if not match and path not in ('/api/takeoff/directory','/api/takeoff/drafts','/api/takeoff/rules'):
         return False
     method = handler.command
-    if path == '/api/takeoff/drafts' and method=='GET':
+    if path == '/api/takeoff/directory' and method=='GET':
+        with handler._read_connection() as conn:
+            result = dict(takeoffs=takeoffs.directory(conn,handler.user))
+    elif path == '/api/takeoff/drafts' and method=='GET':
         with handler._read_connection() as conn:
             result = dict(drafts=takeoffs.draft_list(conn,handler.user))
     elif path == '/api/takeoff/drafts' and method=='POST':

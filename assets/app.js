@@ -237,12 +237,13 @@ function setView(name, load = true, remember = true) {
   if (state.user?.must_change_password) name = 'profile';
   if(state.view==='estimate'&&name!=='estimate'&&typeof canLeaveEstimate==='function'&&!canLeaveEstimate())return false;
   if (['users','settings'].includes(name) && state.user?.role !== 'admin') name = 'home';
+  if (state.view === 'takeoff' && name !== 'takeoff') resetTakeoff();
   if(state.view !== name) { state.projectLoadRequest=(state.projectLoadRequest||0)+1; state.catalogDetailRequest=(state.catalogDetailRequest||0)+1; }
   state.view = name;
   const profileLink = $(".account-name-link");
   if (name === "profile") profileLink.setAttribute("aria-current", "page");
   else profileLink.removeAttribute("aria-current");
-  if(remember && typeof rememberPage==='function') rememberPage(name);
+  if(remember && typeof rememberPage==='function') rememberPage(name, name==='takeoff'?null:undefined);
   $$(".nav-button").forEach((button) => button.classList.toggle("active", button.dataset.view === name));
   $$(".view").forEach((view) => view.classList.toggle("active", view.id === `${name}-view`));
   const titles = { 'light-prices':'Light Price', home: 'Home', calendar: 'Estimate Calendar', users: 'Manage Users', profile: 'My Profile', estimate: "Build Estimate", takeoff: 'Takeoff', catalog: "Catalog Explorer", imports: "Import Files", settings: "Application Settings" };
@@ -260,8 +261,7 @@ function setView(name, load = true, remember = true) {
   if (name === 'home') { renderHome(); if (load) loadDashboard(false).catch(error => toast(error.message,true)); }
   if (name === 'calendar') { renderCalendar(); if (load) loadDashboard(false).then(renderCalendar).catch(error => toast(error.message,true)); }
   if (name === 'estimate' && state.projectId) renderEstimateOpportunities(state.projectId, true);
-  if (name === 'estimate' && remember && typeof syncEstimateTakeoff === 'function') syncEstimateTakeoff();
-  if (name === 'takeoff' && load) openTakeoffPage(state.projectId);
+  if (name === 'takeoff' && load) openTakeoffPage();
   if (name === 'profile') renderProfile();
   if (load && name === 'users') loadUsers().catch(error => toast(error.message,true));
   if (load && name === "catalog") loadCatalog();
@@ -345,7 +345,7 @@ function percentageInput(fraction) {
 
 function renderProject() {
   $("#share-project-button").disabled=!state.projectData?.project.can_manage;
-  $$("#estimate-view input, #estimate-view textarea, #estimate-view select, #estimate-view button").filter(field=>!field.closest('#estimate-takeoff-host')).forEach(field=>field.disabled=false);
+  $$("#estimate-view input, #estimate-view textarea, #estimate-view select, #estimate-view button").forEach(field=>field.disabled=false);
   const available = Boolean(state.projectData);
   for (const selector of ["#delete-project-button", "#export-button", "#floating-search-button", "#manual-item-button", "#toggle-project-settings"]) $(selector).disabled = !available;
   $$("#project-settings-form input, #project-settings-form button, #smart-search-form input, #smart-search-form button").forEach((field) => { field.disabled = !available; });
@@ -387,12 +387,11 @@ function renderProject() {
   if(typeof renderCollaboration==='function')renderCollaboration();
   if(project.id) refreshNoteBadge(project.id).catch(()=>{});
   if(available && !project.can_edit) {
-    $$('#estimate-view input, #estimate-view textarea, #estimate-view select, #estimate-view button').filter(field=>!field.closest('#estimate-takeoff-host')).forEach(field=>field.disabled=true);
+    $$('#estimate-view input, #estimate-view textarea, #estimate-view select, #estimate-view button').forEach(field=>field.disabled=true);
     $$('#estimate-view [data-revisions], #estimate-view [data-project-brief], #estimate-view [data-project-notes], #estimate-view [data-refresh-estimate], #estimate-view .toggle-details, #estimate-view .toggle-scope, #toggle-all-categories, #find-estimate-button, #estimate-find-input, #estimate-view [data-copy-project], #toggle-project-settings').forEach(field=>field.disabled=false);
     $('#floating-search-button').disabled=true;
   }
   renderEstimateOpportunities(project.id);
-  if (state.view === 'estimate' && typeof syncEstimateTakeoff === 'function') syncEstimateTakeoff();
 }
 
 function showCategorySuggestions(field,showAll=false){

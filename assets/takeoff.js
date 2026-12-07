@@ -1,9 +1,10 @@
-/* Shared surface for the estimate and the standalone Takeoff page. */
+/* Takeoff directory, workbook review and estimate generation. */
 const takeoffUI = {
-  key:null, user:null, request:0, view:null, data:null, drafts:[], selected:new Map(),
-  file:0, filter:'all', page:0, busy:false, error:'', notice:'', dialog:null, catalogSearch:0
+  key:null, user:null, request:0, data:null, cards:null, selected:new Map(), file:null,
+  filter:'all', page:0, loading:false, busy:false, error:'', notice:'', dialog:null, catalogSearch:0
 };
-const takeoffStatuses = {ready:'Ready',review:'Mapping review',quantity:'Quantity review',generated:'Generated',changed:'Source changed'};
+const takeoffPageSize = 25;
+const takeoffStatuses = {ready:'Ready',review:'Needs mapping',quantity:'Check quantity',generated:'Added to estimate',changed:'Source changed'};
 const takeoffScopes = {any:'Any new work',lighting:'General lighting',emergency:'Emergency lighting',controls:'Lighting controls',power:'Power',
   communications:'Communications',distribution:'Distribution',containment:'Tray, conduit & pits',submains:'Submains',
   demolition:'Demolition / removal',existing:'Existing / retained',other:'Other'};
@@ -13,6 +14,7 @@ const takeoffTriggers = {general:'General lighting',emergency:'Emergency lightin
 const takeoffChecks = {'':'Standard keyword match',phase:'Require confirmed single phase',rating:'Match outlet current rating',new_board:'New boards only'};
 const toEscape = value => escapeHtml(value);
 const toFormat = value => Number(value).toLocaleString('en-AU',{maximumFractionDigits:4});
+const toCount = (number, noun) => `${toFormat(number)} ${noun}${number===1?'':'s'}`;
 const toCatalogId = id => 'CAT-'+String(id).padStart(6,'0');
 const toRows = () => (takeoffUI.data?.files || []).flatMap(f=>f.rows);
 const toRow = id => toRows().find(r=>r.id===Number(id));
@@ -28,135 +30,204 @@ function toButton(action,label,extra='',primary=false) {
 }
 function resetTakeoff() {
   takeoffUI.request++;
-  Object.assign(takeoffUI,{key:null,user:null,view:null,data:null,drafts:[],selected:new Map(),file:0,filter:'all',page:0,busy:false,error:'',notice:'',dialog:null});
-  for(const id of ['#takeoff-page-host','#estimate-takeoff-host','#takeoff-picker','#takeoff-dialog-body']){
-    const el=$(id); if(el)el.replaceChildren();
-  }
+  takeoffUI.catalogSearch++;
+  Object.assign(takeoffUI,{key:null,user:null,data:null,cards:null,file:null,selected:new Map(),filter:'all',page:0,
+    loading:false,busy:false,error:'',notice:'',dialog:null});
+  if($('#takeoff-dialog').open)$('#takeoff-dialog').close();
+  for(const id of ['#takeoff-page-host','#takeoff-cards','#takeoff-dialog-body'])$(id).replaceChildren();
+  $('#takeoff-search').value='';
+  $('#takeoff-type').value='all';
 }
 function takeoffCurrent(key,user) {
-  return state.user?.id===user && takeoffUI.key===key && takeoffUI.user===user;
+  return state.view==='takeoff' && state.user?.id===user && takeoffUI.key===key && takeoffUI.user===user;
 }
-function prepareTakeoff(key,view) {
-  const user=state.user?.id, same=takeoffCurrent(key,user);
-  if(!same) {
+async function openTakeoffPage(key=null,file=null) {
+  const user=state.user?.id;
+  const same=takeoffCurrent(key,user);
+  const changed=!same || file!==takeoffUI.file;
+  if(changed && $('#takeoff-dialog').open)$('#takeoff-dialog').close();
+  if(!same){
     takeoffUI.request++;
-    Object.assign(takeoffUI,{key,user,data:null,selected:new Map(),file:0,filter:'all',page:0,busy:false,error:'',notice:''});
-    $('#estimate-takeoff').open=true;
-    if($('#takeoff-dialog').open)$('#takeoff-dialog').close();
+    Object.assign(takeoffUI,{key,user,data:null,loading:false,busy:false,error:'',notice:'',dialog:null});
   }
-  takeoffUI.view=view;
-  return same;
-}
-function syncEstimateTakeoff() {
-  const key=state.projectData?.project?.id;
-  $('#estimate-takeoff').hidden=!key;
-  if(!key) {
-    $('#estimate-takeoff-host').replaceChildren();
-    return;
+  if(changed){
+    takeoffUI.selected.clear();
+    Object.assign(takeoffUI,{file,filter:'all',page:0,notice:''});
   }
-  const previous=takeoffUI.view, same=prepareTakeoff(key,'estimate');
-  if(!same || previous!=='estimate' || !takeoffUI.data && !takeoffUI.loading)void refreshTakeoff();
-}
-async function openTakeoffPage(id) {
-  const key=id==null?null:(String(id).startsWith('draft-')?String(id):Number(id)), user=state.user?.id;
-  prepareTakeoff(key,'takeoff');
-  renderTakeoffPicker();
-  const drafts=api('/api/takeoff/drafts').then(result=>{
-    if(!takeoffCurrent(key,user)||state.view!=='takeoff')return;
-    takeoffUI.drafts=result.drafts;
-    renderTakeoffPicker();
-  }).catch(error=>{if(takeoffCurrent(key,user))toast(error.message,true);});
-  await Promise.all([drafts,refreshTakeoff()]);
-}
-function renderTakeoffPicker() {
-  const selector=$('#takeoff-picker');
-  selector.innerHTML='<option value="">Choose a takeoff</option><optgroup label="Estimates">'+
-    state.projects.filter(p=>p.can_view).map(p=>`<option value="${p.id}">${toEscape(p.name)}</option>`).join('')+'</optgroup>'+
-    '<optgroup label="Standalone takeoffs">'+takeoffUI.drafts.map(d=>`<option value="draft-${d.id}">${toEscape(d.name)}</option>`).join('')+'</optgroup>';
-  selector.value=takeoffUI.key??'';
+  $('#takeoff-directory').hidden=key!==null;
+  $('#takeoff-page-host').hidden=key===null;
+  const missingFile=file!==null && file!==0 && !takeoffUI.data?.files.some(f=>f.id===file);
+  if(key===null || !takeoffUI.data || missingFile || file===0 && !takeoffUI.data.files.length)await refreshTakeoff();
+  else renderTakeoff();
+  if(changed && takeoffCurrent(key,user)){
+    const heading=$(key===null?'#takeoff-directory h2':'#takeoff-page-host h2');
+    heading?.focus();
+  }
 }
 async function refreshTakeoff() {
   const {key,user}=takeoffUI, request=++takeoffUI.request;
-  takeoffUI.loading=true;takeoffUI.error='';renderTakeoff();
+  takeoffUI.loading=true;
+  takeoffUI.error='';
+  renderTakeoff();
   try {
-    const data=key?await api(toPath(key)):null;
+    const result=await api(key===null?'/api/takeoff/directory':toPath(key));
     if(request!==takeoffUI.request || !takeoffCurrent(key,user))return;
-    takeoffUI.data=data;
-    const ready=new Map(toRows().filter(r=>r.status==='ready').map(r=>[r.id,r.token]));
-    for(const [id,token] of takeoffUI.selected)if(ready.get(id)!==token)takeoffUI.selected.delete(id);
-    if(takeoffUI.file && !data?.files.some(f=>f.id===takeoffUI.file))takeoffUI.file=0;
-  } catch(error) {
-    if(request===takeoffUI.request && takeoffCurrent(key,user)){takeoffUI.error=error.message;takeoffUI.data=null;}
-  } finally {
-    if(request===takeoffUI.request && takeoffCurrent(key,user)){takeoffUI.loading=false;renderTakeoff();}
+    if(key===null){
+      takeoffUI.cards=result.takeoffs;
+    }else{
+      takeoffUI.data=result;
+      if(takeoffUI.file!==null && (!result.files.length || takeoffUI.file!==0 && !result.files.some(f=>f.id===takeoffUI.file))){
+        takeoffUI.file=null;
+        takeoffUI.filter='all';
+        takeoffUI.page=0;
+        takeoffUI.selected.clear();
+        takeoffUI.notice=result.files.length?'This workbook is no longer available. Choose another workbook.':'There are no workbooks to review.';
+        history.replaceState(null,'',pageAddress('takeoff',key));
+      }
+      const ready=new Map(toRows().filter(r=>r.status==='ready').map(r=>[r.id,r.token]));
+      for(const [id,token] of takeoffUI.selected)if(ready.get(id)!==token)takeoffUI.selected.delete(id);
+    }
+  }catch(error){
+    if(request===takeoffUI.request && takeoffCurrent(key,user)){
+      takeoffUI.error=error.message;
+      if(key===null)takeoffUI.cards=null;
+      else takeoffUI.data=null;
+    }
+  }finally{
+    if(request===takeoffUI.request && takeoffCurrent(key,user)){
+      takeoffUI.loading=false;
+      renderTakeoff();
+    }
   }
 }
-function filteredTakeoffRows(){
-  return toRows().filter(r=>(!takeoffUI.file||r.file_id===takeoffUI.file)&&(takeoffUI.filter==='all'||r.status===takeoffUI.filter));
+function directoryCard(card) {
+  const linked=typeof card.key==='number', current=linked && card.key===state.projectId;
+  const total=card.files.reduce((n,file)=>n+file.item_count,0);
+  const badges=[current?'Current estimate':'',!card.can_edit?'View only':''].filter(Boolean);
+  const summary=card.files.length?toCount(card.files.length,'workbook')+' · '+toCount(total,'item'):'No workbooks yet';
+  return `<a class="takeoff-card${current?' is-current':''}" href="${pageAddress('takeoff',card.key)}">
+    <span class="to-card-meta">${linked?'Linked estimate':'Standalone takeoff'}${badges.map(b=>`<span class="to-badge">${b}</span>`).join('')}</span>
+    <strong>${toEscape(card.name)}</strong><span class="to-card-footer"><span>${summary}</span><span aria-hidden="true">→</span></span></a>`;
 }
-function takeoffRowHtml(r,edit) {
+function renderTakeoffCards() {
+  const target=$('#takeoff-cards'), {cards,error,loading}=takeoffUI;
+  target.setAttribute('aria-busy',String(loading));
+  if(error){target.innerHTML=`<p role="alert">${toEscape(error)} ${toButton('retry','Try again')}</p>`;return;}
+  if(!cards){target.innerHTML='<p class="helper-text" role="status">Loading takeoffs…</p>';return;}
+  const query=$('#takeoff-search').value.trim().toLocaleLowerCase(), type=$('#takeoff-type').value;
+  const visible=cards.filter(card=>{
+    const draft=typeof card.key==='string';
+    return (type==='all'||(type==='draft')===draft) && (!query ||
+      [card.name,...card.files.flatMap(f=>[f.label,f.filename])].some(s=>s.toLocaleLowerCase().includes(query)));
+  });
+  visible.sort((a,b)=>Number(b.key===state.projectId)-Number(a.key===state.projectId) ||
+    Number(Boolean(b.files.length))-Number(Boolean(a.files.length)) || a.name.localeCompare(b.name,'en-AU',{numeric:true}));
+  target.innerHTML=visible.length?visible.map(directoryCard).join(''):
+    `<p class="to-empty" role="status">${cards.length?'No takeoffs match your search or filter.':'No takeoffs yet. Choose New takeoff to start.'}</p>`;
+}
+function filteredTakeoffRows() {
+  const {data,file,filter}=takeoffUI;
+  if(!data || file===null)return [];
+  const rows=file===0?toRows():data.files.find(f=>f.id===file)?.rows||[];
+  return filter==='all'?rows:rows.filter(r=>r.status===filter);
+}
+function takeoffRowHtml(r,edit,selectable) {
   const reason=r.reason||r.mapping_note||r.plan.warning||'';
-  const allowEdit=edit && !r.line_id;
-  const project=takeoffUI.data.project_id;
   const ref=toEscape(r.ref||r.description);
-  const provenance=`${r.filename} · ${r.sheet} · row ${r.row}`;
   const detail=[r.route,r.ref?r.description:'',r.section].filter(Boolean).join(' · ');
-  const qty=r.quantity==null?(r.raw_quantity && r.raw_quantity!=='0'?r.raw_quantity:'Unmeasured'):toFormat(r.quantity);
-  const editNote=Object.keys(r.overrides).length?' · Reviewed measurement':'';
+  const source=(takeoffUI.file===0?r.filename+' · ':'')+r.sheet+' · row '+r.row;
   const info=[r.note,r.supplier,...Object.entries(r.locations).map(([k,v])=>k+': '+v)].filter(Boolean).join(' · ');
-  const mapped = r.item?[r.item.id?toCatalogId(r.item.id):'',r.item.name].filter(Boolean).join(' · '):r.target;
-  let result=r.status==='generated'||r.status==='changed'?`<a href="${pageAddress('estimate',project)}" data-to="find-line" data-id="${r.line_id}" class="text-button">Estimate item #${r.line_id}</a>`:'';
-  if(allowEdit){
-    result+=`<button class="text-button" type="button" data-to="row-map" data-id="${r.id}">${r.rule_id?'Mapping':'Map item'}</button>`;
-    result+=`<button class="text-button" type="button" data-to="measure" data-id="${r.id}">Measure</button>`;
+  const quantity=r.quantity==null?(r.raw_quantity && r.raw_quantity!=='0'?r.raw_quantity:'Not measured'):toFormat(r.quantity);
+  const unit=/^(?:metre|meter)s?$/i.test(r.unit)?'m':r.unit;
+  const item=r.item?.name||r.target||'No catalog match';
+  let actions='';
+  if(r.line_id)actions=`<a href="${pageAddress('estimate',takeoffUI.data.project_id)}" data-to="find-line" data-id="${r.line_id}" class="text-button">View estimate item</a>`;
+  else if(edit){
+    const mapping=`<button class="text-button" type="button" data-to="row-map" data-id="${r.id}">${r.rule_id?'Edit mapping':'Choose mapping'}</button>`;
+    const measure=`<button class="text-button" type="button" data-to="measure" data-id="${r.id}">Edit quantity</button>`;
+    actions=r.status==='quantity'?measure+mapping:mapping+measure;
   }
-  return `<tr><td><input type="checkbox" data-to-select="${r.id}" aria-label="Select ${ref}" ${edit&&r.status==='ready'?'':'disabled'} ${takeoffUI.selected.has(r.id)?'checked':''}></td>
-    <td><strong>${ref}</strong><small>${toEscape(detail)}</small><small title="${toEscape(info)}">${toEscape(provenance)}</small></td>
-    <td class="to-qty">${toEscape(qty)} ${toEscape(r.unit)}${r.length?`<small>${toFormat(r.length)} m/run</small>`:''}${editNote?'<small>Reviewed</small>':''}</td>
-    <td>${toEscape(mapped||'—')}${r.status==='ready'&&r.plan.quantity!==r.quantity?`<small>Estimate quantity ${toFormat(r.plan.quantity)} ${toEscape(r.item.base_uom||'EA')}</small>`:''}</td>
-    <td><span class="to-status to-${r.status}">${takeoffStatuses[r.status]}</span>${reason?`<small>${toEscape(reason)}</small>`:''}<div class="to-row-actions">${result}</div></td></tr>`;
+  const check=r.status==='ready'?`<input type="checkbox" data-to-select="${r.id}" aria-label="Select ${ref}" ${takeoffUI.selected.has(r.id)?'checked':''}>`:'';
+  return `<tr>${selectable?`<td class="to-select-cell">${check}</td>`:''}
+    <td class="to-item-cell"><strong>${ref}</strong>${detail?`<small>${toEscape(detail)}</small>`:''}<small title="${toEscape(info)}">${toEscape(source)}</small></td>
+    <td data-label="Quantity" class="to-qty">${toEscape(quantity)}${r.quantity==null?`<small>${toEscape(unit)}</small>`:' '+toEscape(unit)}${r.length?`<small>${toFormat(r.length)} m/run</small>`:''}${Object.keys(r.overrides).length?'<small>Reviewed</small>':''}</td>
+    <td data-label="Catalog item">${toEscape(item)}${r.item?.id?`<small>${toCatalogId(r.item.id)}</small>`:''}${r.status==='ready'&&r.plan.quantity!==r.quantity?`<small>Estimate quantity ${toFormat(r.plan.quantity)} ${toEscape(r.item.base_uom||'EA')}</small>`:''}</td>
+    <td data-label="Status"><span class="to-status to-${r.status}">${takeoffStatuses[r.status]}</span>${reason?`<small>${toEscape(reason)}</small>`:''}${actions?`<div class="to-row-actions">${actions}</div>`:''}</td></tr>`;
+}
+function workbookCard(file) {
+  const ready=file.rows.filter(r=>r.status==='ready').length;
+  const added=file.rows.filter(r=>r.status==='generated').length;
+  const review=file.rows.length-ready-added;
+  const counts=[ready?toFormat(ready)+' ready':'',review?toFormat(review)+' to review':'',added?toFormat(added)+' added':''].filter(Boolean);
+  return `<a class="takeoff-card to-workbook-card" href="${pageAddress('takeoff',takeoffUI.key,file.id)}">
+    <strong>${toEscape(file.label)}</strong><span class="to-card-source">${toEscape(file.filename)}</span>
+    <span class="to-card-footer"><span>${[toCount(file.rows.length,'item'),...counts].join(' · ')}</span><span aria-hidden="true">→</span></span></a>`;
+}
+function takeoffOverview(data) {
+  const files=data.files;
+  const review=files.length?`<a class="button secondary small" href="${pageAddress('takeoff',takeoffUI.key,0)}">Review all items</a>`:'';
+  let html=`<div class="panel"><div class="takeoff-heading"><h3>Workbooks${files.length?` <span class="to-count">${files.length}</span>`:''}</h3>
+    <div class="to-actions"><button type="button" class="text-button" data-to="retry">Refresh</button>${review}</div></div>`;
+  if(files.length)html+=`<div class="takeoff-cards">${files.map(workbookCard).join('')}</div>`;
+  else html+=`<p class="to-empty"><strong>No workbooks yet</strong>${data.can_edit?'<span>Use Upload workbooks to add up to four Excel files at a time.</span>':''}</p>`;
+  html+='</div>';
+  const pending=data.allowances.filter(a=>a.triggered&&!a.added);
+  if(pending.length){
+    html+=`<div class="panel to-allowances"><h3>Pending allowances</h3>${pending.map(a=>`<p><strong>${toEscape(a.target)}</strong><small>${toEscape(a.reason||'Ready to add at zero quantity')}</small></p>`).join('')}${data.can_edit&&pending.some(a=>!a.reason)?toButton('allowances','Add ready allowances'):''}</div>`;
+  }
+  return html;
+}
+function takeoffReview(data,workbook) {
+  const rows=filteredTakeoffRows(), edit=data.can_edit;
+  takeoffUI.page=Math.min(takeoffUI.page,Math.max(0,Math.ceil(rows.length/takeoffPageSize)-1));
+  const start=takeoffUI.page*takeoffPageSize, page=rows.slice(start,start+takeoffPageSize);
+  const ready=rows.filter(r=>r.status==='ready').length;
+  const selectable=edit && ready>0;
+  const needsReview=rows.some(r=>r.status==='review'||r.status==='quantity');
+  const note=ready?'Select ready items to add them to your estimate.':needsReview?'Check quantities and choose catalog mappings to make items ready.':'';
+  const repeats=(workbook?[workbook]:data.files).reduce((n,f)=>n+f.overlaps,0);
+  return `<div class="panel to-review-panel"><div class="takeoff-heading"><div><h3>Review items</h3>${edit&&note?`<p class="helper-text">${note}</p>`:''}</div>${toButton('retry','Refresh')}</div>
+    <div class="to-selection"><label>Status <select data-to-filter>${toOptions({all:'All items',...takeoffStatuses},takeoffUI.filter)}</select></label>
+      ${selectable?`<div class="to-actions">${toButton('select-all','Select ready items')}${toButton('clear','Clear selection')}${toButton('generate','Generate estimate','',true)}</div>`:''}</div>
+    <div class="takeoff-table-wrap"><table class="takeoff-table"><thead><tr>${selectable?'<th class="to-select-cell"><input type="checkbox" data-to-page-select aria-label="Select ready items on this page"></th>':''}<th scope="col" class="to-item-cell">Takeoff item</th><th scope="col" class="to-qty">Quantity</th><th scope="col">Catalog item</th><th scope="col">Status &amp; actions</th></tr></thead><tbody>${page.map(r=>takeoffRowHtml(r,edit,selectable)).join('')||`<tr><td colspan="${selectable?5:4}" class="to-empty">No items match this status.</td></tr>`}</tbody></table></div>
+    <div class="takeoff-toolbar to-footer"><small>${rows.length?`${start+1}–${start+page.length} of ${toCount(rows.length,'item')}`:'0 items'}${repeats?' · '+toCount(repeats,'repeated sheet row')+' counted once':''}</small>
+      ${rows.length>takeoffPageSize?`<div class="to-actions">${toButton('prev','Previous',start?'':'disabled')}${toButton('next','Next',start+page.length<rows.length?'':'disabled')}</div>`:''}</div></div>`;
+}
+function syncTakeoffSelection() {
+  const host=$('#takeoff-page-host'), gen=host.querySelector('[data-to="generate"]');
+  if(!gen)return;
+  const selected=takeoffUI.selected;
+  gen.disabled=!selected.size;
+  gen.textContent=selected.size?`Generate estimate (${selected.size})`:'Generate estimate';
+  host.querySelector('[data-to="clear"]').hidden=!selected.size;
+  const boxes=[...host.querySelectorAll('[data-to-select]:not(:disabled)')];
+  for(const box of boxes)box.checked=selected.has(Number(box.dataset.toSelect));
+  const page=host.querySelector('[data-to-page-select]'), checked=boxes.filter(box=>box.checked).length;
+  page.disabled=!boxes.length;
+  page.checked=boxes.length>0 && checked===boxes.length;
+  page.indeterminate=checked>0 && checked<boxes.length;
 }
 function renderTakeoff() {
-  const inline=state.view==='estimate';
-  if((!inline && state.view!=='takeoff')||takeoffUI.view!==state.view)return;
-  const host=$(inline?'#estimate-takeoff-host':'#takeoff-page-host');
-  const {data,key,busy,error,notice}=takeoffUI;
-  if(inline)$('#estimate-takeoff-summary').textContent='';
-  if(!key){host.innerHTML='<p class="helper-text">Choose an estimate above or start a standalone takeoff.</p>';return;}
-  if(error){host.innerHTML=`<p role="alert">${toEscape(error)} ${toButton('retry','Retry')}</p>`;return;}
-  if(!data){host.innerHTML='<p role="status" class="helper-text">Opening takeoff…</p>';return;}
-  const all=toRows(), files=data.files, edit=data.can_edit, ready=all.filter(r=>r.status==='ready').length;
-  const count=`${files.length} workbook${files.length===1?'':'s'} · ${all.length} rows · ${ready} ready`;
-  if(inline)$('#estimate-takeoff-summary').textContent=count;
-  const link=inline?`<a class="text-button" href="${pageAddress('takeoff',key)}">Open full takeoff ↗</a>`:
-    data.project_id?`<a class="text-button" href="${pageAddress('estimate',data.project_id)}">Open estimate ↗</a>`:toButton('attach','Link to estimate');
-  const top=`<div class="takeoff-toolbar"><div class="to-context">${inline?'':`<h2>${toEscape(data.name)}</h2><small>${data.project_id?'Linked estimate':'Standalone takeoff'} · ${count}</small>`}</div>
-    <div class="to-actions">${link} ${!inline?toButton('retry','Refresh'):''} ${toButton('rules','Mappings')} ${edit?toButton('upload','Upload workbooks','',true):'<small>Read-only</small>'}</div>
-    <input class="hidden" type="file" accept=".xlsx" multiple data-to-files aria-label="Upload takeoff workbooks"></div>`;
-  let html=top;
-  if(notice)html+=`<p class="to-notice" role="status">${toEscape(notice)}</p>`;
-  if(!files.length)html+='<p class="helper-text to-empty">Upload up to four Excel takeoff workbooks at a time. Each workbook becomes a list.</p>';
-  else{
-    const options={all:'All rows',...takeoffStatuses};
-    const overlaps=files.reduce((n,f)=>n+f.overlaps,0);
-    html+=`<div class="takeoff-tabs" aria-label="Workbook lists">${[{id:0,label:'All lists',rows:all},...files].map(f=>
-      `<button type="button" data-to="file" data-id="${f.id}" aria-pressed="${f.id===takeoffUI.file}" title="${toEscape(f.filename||'All workbooks')}">${toEscape(f.label)} <small>${f.rows.length}</small></button>`).join('')}</div>
-      <div class="takeoff-toolbar to-review"><label>Show <select data-to-filter>${toOptions(options,takeoffUI.filter)}</select></label>
-      <div class="to-actions">${edit?toButton('select-all','Select all ready',ready?'':'disabled')+toButton('clear','Clear selection',takeoffUI.selected.size?'':'disabled')+toButton('generate','Generate estimate ('+takeoffUI.selected.size+')',takeoffUI.selected.size?'':'disabled',true):''}</div></div>`;
-    const visible=filteredTakeoffRows(), pageSize=60;
-    takeoffUI.page=Math.min(takeoffUI.page,Math.max(0,Math.ceil(visible.length/pageSize)-1));
-    const page=visible.slice(takeoffUI.page*pageSize,(takeoffUI.page+1)*pageSize);
-    const eligible=page.filter(r=>r.status==='ready');
-    html+=`<div class="takeoff-table-wrap"><table class="takeoff-table"><thead><tr><th><input type="checkbox" data-to-page-select aria-label="Select ready rows on this page" ${edit&&eligible.length?'':'disabled'} ${eligible.length&&eligible.every(r=>takeoffUI.selected.has(r.id))?'checked':''}></th><th>Reference / source</th><th>Takeoff quantity</th><th>Catalog assembly</th><th>Review</th></tr></thead><tbody>${page.map(r=>takeoffRowHtml(r,edit)).join('')||'<tr><td colspan="5">No rows in this view.</td></tr>'}</tbody></table></div>
-      <div class="takeoff-toolbar to-footer"><small>${visible.length?`${takeoffUI.page*pageSize+1}–${takeoffUI.page*pageSize+page.length} of ${visible.length}`:'0 rows'}${overlaps?' · '+overlaps+' repeated sheet rows reconciled':''}</small>
-      ${visible.length>pageSize?`<div>${toButton('prev','Previous',takeoffUI.page?'':'disabled')} ${toButton('next','Next',(takeoffUI.page+1)*pageSize<visible.length?'':'disabled')}</div>`:''}</div>`;
-    const pending=data.allowances.filter(a=>a.triggered&&!a.added);
-    if(pending.length)html+=`<div class="to-allowances"><strong>Pending allowances</strong>${pending.map(a=>`<small>${toEscape(a.target)} · ${toEscape(a.reason||'Ready to add at zero quantity')}</small>`).join('')}${edit&&pending.some(a=>!a.reason)?toButton('allowances','Add ready allowances'):''}</div>`;
-  }
-  const scroll=host.querySelector('.takeoff-table-wrap')?.scrollTop||0;
-  host.innerHTML=html;host.inert=busy;host.setAttribute('aria-busy',String(busy||takeoffUI.loading));
-  const table=host.querySelector('.takeoff-table-wrap');if(table)table.scrollTop=scroll;
+  if(state.view!=='takeoff')return;
+  const {key,file,data,busy,loading,error,notice}=takeoffUI;
+  if(key===null){renderTakeoffCards();return;}
+  const host=$('#takeoff-page-host');
+  host.inert=busy;
+  host.setAttribute('aria-busy',String(busy||loading));
+  const wb=data?.files.find(f=>f.id===file);
+  const crumb=`<nav class="to-breadcrumb" aria-label="Takeoff navigation"><a href="#/takeoff">All takeoffs</a>${file!==null && data?`<span aria-hidden="true">/</span><a href="${pageAddress('takeoff',key)}">${toEscape(data.name)}</a>`:''}</nav>`;
+  if(error){host.innerHTML=crumb+`<div class="panel"><p role="alert">${toEscape(error)} ${toButton('retry','Try again')}</p></div>`;return;}
+  if(!data){host.innerHTML=crumb+'<p role="status" class="helper-text">Opening takeoff…</p>';return;}
+  const title=file===null?data.name:wb?.label||'All items';
+  const context=file===null?(data.project_id?'Linked estimate':'Standalone takeoff'):wb?.filename||toCount(data.files.length,'workbook');
+  const link=data.project_id?`<a class="button secondary small" href="${pageAddress('estimate',data.project_id)}">Open estimate</a>`:toButton('attach','Link to estimate');
+  host.innerHTML=crumb+`<div class="takeoff-heading to-detail-heading"><div><h2 tabindex="-1">${toEscape(title)}</h2><p>${toEscape(context)}${data.can_edit?'':' · View only'}</p></div>
+    <div class="to-actions">${link}${toButton('rules','Keyword mappings')}${file===null&&data.can_edit?toButton('upload','Upload workbooks','',true):''}</div></div>
+    ${data.can_edit&&file===null?'<input hidden type="file" accept=".xlsx" multiple data-to-files aria-label="Upload takeoff workbooks">':''}
+    ${notice?`<p class="to-notice" role="status">${toEscape(notice)}</p>`:''}`+(file===null?takeoffOverview(data):takeoffReview(data,wb));
+  syncTakeoffSelection();
 }
+
 
 function toDialog(type,title,html,detail={}) {
   takeoffUI.dialog={type,key:takeoffUI.key,...detail};
@@ -250,10 +321,10 @@ async function updateActiveEstimate(pid) {
 }
 async function toAction(el) {
   const action=el.dataset.to,{key,user,data}=takeoffUI;
-  const host=el.closest('#estimate-takeoff-host,#takeoff-page-host');
+  const host=el.closest('#takeoff-page-host');
   if(action==='close'){$('#takeoff-dialog').close();return;}
   if(action==='new-draft'){
-    toDialog('draft','New standalone takeoff','<form class="to-form" data-to-form="draft"><label class="to-wide">Takeoff name<input required name="name" maxlength="180" autofocus></label><div class="to-wide to-dialog-actions"><button type="submit" class="button primary small">Create takeoff</button></div></form>');return;
+    toDialog('draft','New takeoff','<p class="helper-text">Start a standalone takeoff. You can link it to an estimate later.</p><form class="to-form" data-to-form="draft"><label class="to-wide">Takeoff name<input required name="name" maxlength="180" autofocus></label><div class="to-wide to-dialog-actions"><button type="submit" class="button primary small">Create takeoff</button></div></form>');return;
   }
   if(action==='retry'){await refreshTakeoff();return;}
   if(!data || takeoffUI.busy)return;
@@ -274,12 +345,16 @@ async function toAction(el) {
   if(action==='specific-rule'){editRule(null,toRow(el.dataset.id));return;}
   if(action==='measure'){showMeasure(toRow(el.dataset.id));return;}
   if(action==='attach'){showAttach();return;}
-  if(action==='file'){takeoffUI.file=Number(el.dataset.id);takeoffUI.page=0;renderTakeoff();return;}
-  if(action==='next'||action==='prev'){takeoffUI.page+=action==='next'?1:-1;renderTakeoff();return;}
+  if(action==='next'||action==='prev'){
+    takeoffUI.page+=action==='next'?1:-1;
+    renderTakeoff();
+    $('#takeoff-page-host [data-to-filter]').focus();
+    return;
+  }
   if(action==='select-all'||action==='clear'){
     takeoffUI.selected.clear();
-    if(action==='select-all')for(const r of toRows())if(r.status==='ready')takeoffUI.selected.set(r.id,r.token);
-    renderTakeoff();return;
+    if(action==='select-all')for(const r of filteredTakeoffRows())if(r.status==='ready')takeoffUI.selected.set(r.id,r.token);
+    syncTakeoffSelection();return;
   }
   if(action==='find-line'){
     if(state.view!=='estimate'||state.projectId!==data.project_id)await openProject(data.project_id);
@@ -374,6 +449,7 @@ document.addEventListener('submit',event=>{
 });
 document.addEventListener('input',event=>{
   const input=event.target;
+  if(input.id==='takeoff-search')renderTakeoffCards();
   if(input.matches('[data-to-rule-filter]'))$('.to-rule-list').innerHTML=ruleList(input.value);
   if(input.matches('[data-to-catalog-search]')){
     const request=++takeoffUI.catalogSearch;clearTimeout(toCatalogTimer);
@@ -382,10 +458,8 @@ document.addEventListener('input',event=>{
 });
 document.addEventListener('change',event=>{
   const el=event.target;
-  if(el.id==='takeoff-picker'){
-    if(el.value)location.hash=pageAddress('takeoff',el.value);
-    else if(takeoffUI.key)renderTakeoffPicker();
-  }else if(el.matches('[data-to-files]')){
+  if(el.id==='takeoff-type')renderTakeoffCards();
+  else if(el.matches('[data-to-files]')){
     const files=[...el.files];el.value='';
     if(!files.length)return;
     if(files.length>4){toast('Choose up to four workbooks per upload.',true);return;}
@@ -395,11 +469,13 @@ document.addEventListener('change',event=>{
       if(takeoffCurrent(key,user))takeoffUI.notice=`${r.imported} workbook${r.imported===1?'':'s'} imported · ${r.unchanged} already uploaded.`;
     }).catch(e=>toast(e.message,true));
   }else if(el.matches('[data-to-select],[data-to-page-select]')){
-    const rows=el.hasAttribute('data-to-select')?[toRow(el.dataset.toSelect)]:filteredTakeoffRows().slice(takeoffUI.page*60,(takeoffUI.page+1)*60);
+    const start=takeoffUI.page*takeoffPageSize;
+    const rows=el.hasAttribute('data-to-select')?[toRow(el.dataset.toSelect)]:filteredTakeoffRows().slice(start,start+takeoffPageSize);
     for(const r of rows)if(r?.status==='ready'){if(el.checked)takeoffUI.selected.set(r.id,r.token);else takeoffUI.selected.delete(r.id);}
-    renderTakeoff();
+    syncTakeoffSelection();
   }else if(el.matches('[data-to-filter]')){
-    takeoffUI.filter=el.value;takeoffUI.page=0;renderTakeoff();
+    takeoffUI.filter=el.value;takeoffUI.page=0;takeoffUI.selected.clear();renderTakeoff();
+    $('#takeoff-page-host [data-to-filter]').focus();
   }else if(el.matches('[data-to-form="rule"] [name="mode"]'))ruleModeFields();
   else if(el.matches('[data-to-form="attach"] [name="project"]')){
     const label=el.form.querySelector('[data-to-new-name]');label.hidden=el.value!=='new';el.form.elements.name.required=!label.hidden;

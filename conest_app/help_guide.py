@@ -58,11 +58,11 @@ SECTIONS = [
             'Select Opportunities to open the linked Tender opportunity. If several are linked, choose one from the list. The button is disabled when there are no links.',
         ], 'Changes to costing settings affect project calculations; check totals before exporting.'),
         ('linked-takeoff', 'Import takeoff workbooks and generate an estimate', [
-            'Open an estimate from the Estimator or an Opportunity. Its Takeoff opens with the project. Choose Open full takeoff for a larger workspace.',
-            'Use Upload workbooks to select up to four Excel schedules. Review the workbook list, drawing reference, source location, measured quantity and catalog match.',
-            'Choose Map item or Mappings to add or edit reusable keyword rules. Measure records a confirmed quantity, run count or run length. Pending rows update when a mapping changes.',
-            'Select ready rows and choose Generate estimate. Review the zero-quantity feed allowances, flagged linear components and any changes in a revised source file.',
-            'To start before an estimate exists, use Takeoff, New standalone takeoff, then Link to estimate. Choose an existing estimate or create one.',
+            'Choose Takeoff in the sidebar. Open a linked estimate or standalone takeoff card. The estimate you opened from the Project Board or an Opportunity appears first as Current estimate.',
+            'Choose Upload workbooks to add up to four Excel schedules at a time. Open a workbook card to review its items, or choose Review all items to work across the takeoff.',
+            'For items marked Needs mapping, choose a catalog mapping or edit the matching rule. Edit quantity records a confirmed total, run count or run length. Keyword mappings manages reusable rules.',
+            'Tick individual ready items or use Select ready items to select across pages in this view. Generate estimate adds the selected items. Open estimate shows the resulting lines and allowances.',
+            'To start independently, choose New takeoff from the card list. Link to estimate lets you attach it to an existing estimate or create one.',
         ], 'Shared mapping edits affect pending takeoffs across projects. Verify any disputed catalog ID or unit before clearing a hold.'),
         ('project-progress', 'Project progress and deadlines', [
             'Use the Progress dropdown above the project name.',

@@ -2,29 +2,41 @@
    Native anchors retain Ctrl/Cmd-click, middle-click and Open in new tab. */
 const pageNavigation={request:0,applying:0};
 const pageNames=new Set(['home','estimate','takeoff','calendar','catalog','users','imports','settings','profile','light-prices']);
-function pageAddress(view,id){
-  if(view==='takeoff' && /^draft-[1-9]\d*$/.test(id)) return '#/takeoff/'+id;
-  return `#/${view}${['estimate','takeoff','catalog','light-prices'].includes(view)&&Number.isSafeInteger(Number(id))&&Number(id)>0?`/${Number(id)}`:''}`;
+function pageAddress(view,id,file=null){
+  const projectId=Number.isSafeInteger(Number(id)) && Number(id)>0 ? Number(id) : null;
+  if(view==='takeoff'){
+    const key=/^draft-[1-9]\d*$/.test(id)?id:projectId;
+    if(!key)return '#/takeoff';
+    return '#/takeoff/'+key+(file===0?'/workbooks/all':Number.isSafeInteger(file)&&file>0?'/workbooks/'+file:'');
+  }
+  return `#/${view}${['estimate','catalog','light-prices'].includes(view)&&projectId?`/${projectId}`:''}`;
 }
 function currentPageRoute(){
   const parts=location.hash.replace(/^#\/?/,'').split('/');
+  if(parts[0]==='takeoff'){
+    const key=/^draft-[1-9]\d*$/.test(parts[1])?parts[1]:
+      /^[1-9]\d*$/.test(parts[1])&&Number.isSafeInteger(Number(parts[1]))?Number(parts[1]):null;
+    let file=null;
+    if(key && parts.length===4 && parts[2]==='workbooks'){
+      if(parts[3]==='all')file=0;
+      else if(/^[1-9]\d*$/.test(parts[3])&&Number.isSafeInteger(Number(parts[3])))file=Number(parts[3]);
+    }
+    return {view:'takeoff',id:key,file};
+  }
   if(!pageNames.has(parts[0])||parts.length>2)return {view:'home',id:null};
-  if(parts[0]==='takeoff' && /^draft-[1-9]\d*$/.test(parts[1]))return {view:'takeoff',id:parts[1]};
-  if(parts[1] && (!['estimate','takeoff','catalog','light-prices'].includes(parts[0])||!/^\d+$/.test(parts[1])||!Number.isSafeInteger(Number(parts[1]))||Number(parts[1])<1))return {view:parts[0],id:null};
+  if(parts[1] && (!['estimate','catalog','light-prices'].includes(parts[0])||!/^\d+$/.test(parts[1])||!Number.isSafeInteger(Number(parts[1]))||Number(parts[1])<1))return {view:parts[0],id:null};
   return {view:parts[0],id:parts[1]?Number(parts[1]):null};
 }
 function updateEstimateLink(){
   const link=document.querySelector('.nav-button[data-view="estimate"]');
   const selected=state.view==='takeoff' && typeof takeoffUI!=='undefined' ? takeoffUI.key : state.projectId;
   if(link)link.href=pageAddress('estimate',Number(selected)||state.projectId);
-  const takeoff=document.querySelector('.nav-button[data-view="takeoff"]');
-  if(takeoff)takeoff.href=pageAddress('takeoff',selected);
 }
 function rememberPage(view,id,replace=false){
   updateEstimateLink();
   if(!state.user||pageNavigation.applying)return;
   if(id===undefined)id=view==='takeoff'?takeoffUI.key:view==='estimate'?state.projectId:view==='catalog'?state.currentCatalogItem?.id:view==='light-prices'?lightPriceState.selected:null;
-  const address=pageAddress(view,id);
+  const address=pageAddress(view,id,view==='takeoff' && id?takeoffUI.file:null);
   if(location.hash!==address)history[replace?'replaceState':'pushState'](null,'',address);
 }
 async function restorePage(){
@@ -47,9 +59,8 @@ async function restorePage(){
         const loaded=await loadProject(id);
         if(loaded===false)return;
       }
-      if(request===pageNavigation.request && typeof syncEstimateTakeoff==='function')syncEstimateTakeoff();
     }else if(view==='takeoff'){
-      await openTakeoffPage(id || state.projectId);
+      await openTakeoffPage(id,route.file);
     }else if(view==='catalog'){
       state.currentCatalogItem=null;
       $('#catalog-detail').innerHTML='<p class="helper-text">Select a catalogue item to review.</p>';
@@ -78,7 +89,7 @@ async function restorePage(){
     pageNavigation.applying--;
     if(request===pageNavigation.request && state.user){
       const selected=state.view==='takeoff'?takeoffUI.key:state.view==='estimate'?state.projectId:state.view==='catalog'?state.currentCatalogItem?.id:state.view==='light-prices'?lightPriceState.selected:null;
-      history.replaceState(null,'',pageAddress(state.view,selected));
+      history.replaceState(null,'',pageAddress(state.view,selected,state.view==='takeoff'?takeoffUI.file:null));
       updateEstimateLink();
     }
   }

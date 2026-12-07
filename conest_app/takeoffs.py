@@ -8,7 +8,7 @@ from .estimate_options import LIGHTING_CATEGORIES
 from .projects import create_project, insert_catalog_line
 from .takeoff_import import number, unit_kind, words
 from .utils import clean_text, json_dumps, stable_hash, utc_now
-from .workspace import check_revision, permissions, register_project, require_project
+from .workspace import check_revision, permissions, register_project, require_project, visible_projects
 
 
 def initialize(conn):
@@ -39,6 +39,29 @@ def initialize(conn):
 
 def draft_list(conn, user):
     return [dict(r) for r in conn.execute('SELECT id,name FROM takeoff_spaces WHERE project_id IS NULL AND owner_id=? ORDER BY id DESC',(user['id'],))]
+
+
+def directory(conn, user):
+    """List accessible takeoffs without loading source rows or matching the catalog."""
+    cards = {
+        p['id']: dict(key=p['id'], name=p['name'], can_edit=p['can_edit'], files=[])
+        for p in visible_projects(conn, user, include_totals=False) if p['can_view']
+    }
+    for draft in draft_list(conn, user):
+        key = f"draft-{draft['id']}"
+        cards[key] = dict(key=key, name=draft['name'], can_edit=True, files=[])
+    files = conn.execute("""
+        SELECT s.id AS space, s.project_id, f.label, f.filename, COUNT(r.id) AS item_count
+        FROM takeoff_spaces s JOIN takeoff_files f ON f.space_id=s.id
+        LEFT JOIN takeoff_rows r ON r.file_id=f.id AND (r.active=1 OR r.line_id IS NOT NULL)
+        WHERE s.project_id IS NOT NULL OR s.owner_id=?
+        GROUP BY f.id ORDER BY f.id
+    """, (user['id'],))
+    for f in files:
+        key = f['project_id'] or f"draft-{f['space']}"
+        if key in cards:
+            cards[key]['files'].append(dict(label=f['label'], filename=f['filename'], item_count=f['item_count']))
+    return list(cards.values())
 
 
 def new_draft(conn,user,name):

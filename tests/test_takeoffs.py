@@ -1,4 +1,5 @@
 import os
+from secrets import token_urlsafe
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
@@ -9,7 +10,7 @@ from unittest.mock import patch
 from openpyxl import Workbook
 
 from conest_app import takeoffs
-from conest_app.accounts import AccessError
+from conest_app.accounts import AccessError, create_user
 from conest_app.catalog import create_manual_catalog_item
 from conest_app.database import connect, transaction
 from conest_app.projects import calculate_project, create_project
@@ -50,6 +51,34 @@ class TakeoffTests(TestCase):
 
     def item(self,conn,name,category='Power',components=None,unit='EA'):
         return create_manual_catalog_item(conn,dict(name=name,category_override=category,components=components,base_uom=unit))
+
+    def test_directory_counts_visible_items_and_keeps_standalone_drafts_private(self):
+        book=workbook([['Power',1,'DGPO-10A','Double socket',None,2,0,2,'Nos']],repeat=True)
+        with transaction() as conn:
+            team=conn.execute('SELECT id FROM teams ORDER BY id LIMIT 1').fetchone()[0]
+            viewer=create_user(conn,dict(username='takeoff-viewer',name='Takeoff Viewer',
+                                          role='user',team_id=team,password=token_urlsafe(24)))
+            empty=create_project(conn,{'name':'No workbook yet'})['project']['id']
+            register_project(conn,empty,self.user)
+            own=takeoffs.new_draft(conn,self.user,'Own draft')
+            other=takeoffs.new_draft(conn,viewer,'Other draft')
+            takeoffs.import_files(conn,self.ctx,[book])
+            with patch('conest_app.takeoff_rules.catalog_index',side_effect=AssertionError('Card loaded the catalog')):
+                cards={c['key']:c for c in takeoffs.directory(conn,self.user)}
+                readable={c['key']:c for c in takeoffs.directory(conn,viewer)}
+            self.assertEqual(cards[self.project]['files'],[
+                dict(label='Power & Comms',filename='Q999-Takeoffs_Power & Comms.xlsx',item_count=1)])
+            self.assertEqual(cards[empty]['files'],[])
+            self.assertTrue(cards[self.project]['can_edit'])
+            self.assertFalse(readable[self.project]['can_edit'])
+            self.assertIn(f'draft-{own}',cards)
+            self.assertNotIn(f'draft-{own}',readable)
+            self.assertNotIn(f'draft-{other}',cards)
+            self.assertIn(f'draft-{other}',readable)
+            takeoffs.attach(conn,self.user,own,dict(project_id=empty))
+            updated={c['key'] for c in takeoffs.directory(conn,self.user)}
+            self.assertIn(empty,updated)
+            self.assertNotIn(f'draft-{own}',updated)
 
     def test_grouped_rows_revision_and_repeat(self):
         rows=[['Power',1,'DGPO-10A-AB','Double socket',None,2,3,'=SUM(F2:G2)','Nos'],

@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="/assets/spacing-v378.css?v=3.7.8">
   <link rel="stylesheet" href="/assets/ux-v3715.css?v=3.7.15">
   <link rel="stylesheet" href="/assets/workspace-layout.css?v=3.9">
-  <link rel="stylesheet" href="/assets/takeoff.css?v=4.0">
+  <link rel="stylesheet" href="/assets/takeoff.css?v=4.0-cards">
 </head>
 <body class="app-loading">
   <div id="startup-screen" role="status" aria-live="polite"><div><div class="loader" aria-hidden="true"></div><p id="startup-message">Loading your workspace…</p><button class="button primary hidden" id="startup-retry" type="button">Try again</button></div></div>
@@ -194,10 +194,6 @@
 
       <section id="estimate-view" class="view">
         <div class="estimate-ux-heading"><div id="estimate-save-state" class="estimate-save-state" role="status" aria-live="polite" data-status="idle"><span class="save-dot" aria-hidden="true"></span><span class="save-text">Choose a project to begin</span></div><div class="estimate-header-actions"><div id="estimate-header-progress"></div><button type="button" id="estimate-opportunities-button" class="button secondary" disabled title="Select an estimate to view its linked opportunities.">Opportunities</button></div></div>
-        <details id="estimate-takeoff" class="panel takeoff-inline" open hidden>
-          <summary><strong>Takeoff</strong> <span id="estimate-takeoff-summary"></span></summary>
-          <div id="estimate-takeoff-host"></div>
-        </details>
         <div id="estimate-save-alert" class="estimate-save-alert hidden" role="alert"><span id="estimate-save-alert-message"></span><button id="estimate-retry-save" type="button" class="button secondary small">Retry saving</button></div>
         <div id="estimate-project-brief" class="estimate-project-brief"></div>
         <div id="collaboration-status" class="collaboration-status" aria-live="polite"></div>
@@ -277,11 +273,18 @@
       </section>
 
       <section id="takeoff-view" class="view" aria-label="Takeoff">
-        <div class="takeoff-toolbar takeoff-nav">
-          <label>Estimate or standalone takeoff<select id="takeoff-picker"></select></label>
-          <button class="button secondary small" type="button" data-to="new-draft">New standalone takeoff</button>
+        <div id="takeoff-directory" class="panel">
+          <div class="takeoff-heading">
+            <h2 tabindex="-1">Available takeoffs</h2>
+            <button class="button primary" type="button" data-to="new-draft">New takeoff</button>
+          </div>
+          <div class="takeoff-filters">
+            <input id="takeoff-search" type="search" aria-label="Search by takeoff or workbook name" placeholder="Search by takeoff or workbook name">
+            <select id="takeoff-type" aria-label="Takeoff type"><option value="all">All types</option><option value="linked">Linked estimates</option><option value="draft">Standalone takeoffs</option></select>
+          </div>
+          <div id="takeoff-cards" class="takeoff-cards" aria-label="Available takeoffs"></div>
         </div>
-        <div id="takeoff-page-host" class="panel"></div>
+        <div id="takeoff-page-host" hidden></div>
       </section>
 
       <section id="catalog-view" class="view">
@@ -499,6 +502,6 @@
 <dialog id="price-dialog" class="productivity-dialog"><div class="dialog-heading"><h2>Price history & source</h2><button class="button secondary" data-close="price-dialog">Close</button></div>
 <form id="price-source-form" class="inline-form"><label>Supplier<input id="price-supplier" maxlength="1000"></label><label>Quote date<input id="price-date" type="date"></label><label>Source / reference<input id="price-source" maxlength="1000" required></label><button class="button primary">Record current price source</button></form><div id="price-history-list"></div></dialog>
   
-  <script src="/assets/app.061ed3c81b76.js" defer></script>
+  <script src="/assets/app.73c0157bbe5c.js" defer></script>
 </body>
 </html>

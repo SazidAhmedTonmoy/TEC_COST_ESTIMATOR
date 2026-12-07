@@ -69,12 +69,48 @@ assert.deepEqual(boardIds(), [2,3,4]);
 const shell = read('index.html');
 assert.match(shell, /data-view="estimate"[^<]*>[\s\S]*?<\/a>\s*<a [^>]*data-view="takeoff" href="#\/takeoff"/);
 const takeoff = shell.match(/<section id="takeoff-view"[^>]*>([\s\S]*?)<\/section>/)[1];
-assert.match(takeoff,/id="takeoff-picker"/);
-assert.match(takeoff,/New standalone takeoff/);
-assert.match(shell,/<details id="estimate-takeoff"[^>]*open/);
+assert.match(takeoff,/id="takeoff-cards"/);
+assert.match(takeoff,/data-to="new-draft">New takeoff/);
+assert.doesNotMatch(shell,/id="estimate-takeoff|id="takeoff-picker"/);
 boardCtx.location = {hash:'#/takeoff'};
 vm.runInContext(read('navigation.js'), boardCtx);
-assert.equal(vm.runInContext('currentPageRoute().view',boardCtx),'takeoff');
+for(const [hash,key,file] of [
+ ['#/takeoff',null,null],['#/takeoff/8',8,null],['#/takeoff/draft-8','draft-8',null],
+ ['#/takeoff/8/workbooks/all',8,0],['#/takeoff/draft-8/workbooks/3','draft-8',3]
+]){
+ boardCtx.location.hash=hash;
+ const route=boardCtx.currentPageRoute();
+ assert.equal(route.view,'takeoff');assert.equal(route.id,key);assert.equal(route.file,file);
+ assert.equal(boardCtx.pageAddress('takeoff',key,file),hash);
+}
+vm.runInContext(read('takeoff.js'),boardCtx);
+boardCtx.state.projectId=8;
+vm.runInContext(`takeoffUI.cards=[
+ {key:'draft-8',name:'Private draft',can_edit:true,files:[{label:'Lighting',filename:'Q999-Lighting.xlsx',item_count:7}]},
+ {key:8,name:'Active estimate',can_edit:true,files:[]},
+ {key:9,name:'Read only estimate',can_edit:false,files:[]}
+]`,boardCtx);
+element('#takeoff-type').value='all';
+boardCtx.renderTakeoffCards();
+const cards=element('#takeoff-cards');
+assert.match(cards.innerHTML,/Current estimate/);
+assert.match(cards.innerHTML,/View only/);
+assert.ok(cards.innerHTML.indexOf('Active estimate')<cards.innerHTML.indexOf('Private draft'));
+element('#takeoff-search').value='q999';
+boardCtx.renderTakeoffCards();
+assert.match(cards.innerHTML,/Private draft/);assert.doesNotMatch(cards.innerHTML,/Active estimate/);
+element('#takeoff-type').value='linked';boardCtx.renderTakeoffCards();
+assert.match(cards.innerHTML,/No takeoffs match/);
+element('#takeoff-page-host').querySelector=()=>null;
+vm.runInContext(`takeoffUI.data={files:[
+ {id:4,rows:[{id:10,token:'ten',status:'ready'},{id:11,token:'eleven',status:'quantity'}]},
+ {id:5,rows:[{id:12,token:'twelve',status:'ready'}]}
+]};takeoffUI.file=4;`,boardCtx);
+const selectReady=()=>boardCtx.toAction({dataset:{to:'select-all'},closest:()=>null});
+const chosenIds=()=>Array.from(vm.runInContext('takeoffUI.selected.keys()',boardCtx));
+selectReady();assert.deepEqual(chosenIds(),[10],'Selection stays within the open workbook');
+vm.runInContext("takeoffUI.filter='quantity'",boardCtx);selectReady();assert.deepEqual(chosenIds(),[]);
+vm.runInContext("takeoffUI.file=0;takeoffUI.filter='all'",boardCtx);selectReady();assert.deepEqual(chosenIds(),[10,12]);
 
 const estimateCtx={console,Date,Map,Set,document:{addEventListener(){}},$:(s)=>element(s),$$:()=>[],
  state:{projectId:3,projectData:{project:{id:3,currency:'AUD',can_edit:true},lines:[]},view:'estimate'},
