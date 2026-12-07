@@ -11,7 +11,8 @@ class EstimatorUx3718Tests(unittest.TestCase):
         from conest_app import __version__
         self.assertGreaterEqual(tuple(map(int, __version__.split('.'))), (3, 7, 20))
         package=json.loads((ROOT/'tenders_frontend/package.json').read_text())
-        self.assertEqual(package['version'],__version__)
+        npm_version = __version__ if __version__.count('.') == 2 else f'{__version__}.0'
+        self.assertEqual(package['version'], npm_version)
         self.assertNotIn('DROP TABLE', (ROOT/'assets/estimator_ux.js').read_text())
 
     def test_save_status_and_optional_cost_separation(self):
