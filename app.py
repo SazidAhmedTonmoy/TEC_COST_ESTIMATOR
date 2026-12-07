@@ -843,6 +843,10 @@ class ConEstHandler(ProductivityHTTP, WorkspaceHTTP, BaseHTTPRequestHandler):
             if self._productivity_route(path) or self._workspace_route(path):
                 return
             self._guard(path)
+            if path.startswith('/api/takeoff/') or path.startswith('/api/projects/') and path.endswith('/takeoff'):
+                from conest_app.takeoff_http import route as takeoff_route
+                if takeoff_route(self,path,IMPORT_SLOTS):
+                    return
             preview_match = re.fullmatch(r'/api/light-prices/previews/([a-f0-9]{32})', path)
             if preview_match:
                 from conest_app import lighting_imports

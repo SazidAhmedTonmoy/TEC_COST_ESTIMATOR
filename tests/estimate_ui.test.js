@@ -86,7 +86,7 @@ for(const [hash,key,file] of [
 vm.runInContext(read('takeoff.js'),boardCtx);
 boardCtx.state.projectId=8;
 vm.runInContext(`takeoffUI.cards=[
- {key:'draft-8',name:'Private draft',can_edit:true,files:[{label:'Lighting',filename:'Q999-Lighting.xlsx',item_count:7}]},
+ {key:'draft-8',name:'Private draft',can_edit:true,files:[{label:'Lighting',filename:'Q999-Lighting.xlsx',item_count:7,in_estimate:2}]},
  {key:8,name:'Active estimate',can_edit:true,files:[]},
  {key:9,name:'Read only estimate',can_edit:false,files:[]}
 ]`,boardCtx);
@@ -95,12 +95,19 @@ boardCtx.renderTakeoffCards();
 const cards=element('#takeoff-cards');
 assert.match(cards.innerHTML,/Current estimate/);
 assert.match(cards.innerHTML,/View only/);
+assert.match(cards.innerHTML,/data-to="delete-takeoff" data-key="draft-8"/);
+assert.doesNotMatch(cards.innerHTML,/data-to="delete-takeoff" data-key="9"/);
+assert.match(element('#takeoff-directory-stats').innerHTML,/2 of 7/);
 assert.ok(cards.innerHTML.indexOf('Active estimate')<cards.innerHTML.indexOf('Private draft'));
 element('#takeoff-search').value='q999';
 boardCtx.renderTakeoffCards();
 assert.match(cards.innerHTML,/Private draft/);assert.doesNotMatch(cards.innerHTML,/Active estimate/);
 element('#takeoff-type').value='linked';boardCtx.renderTakeoffCards();
 assert.match(cards.innerHTML,/No takeoffs match/);
+assert.equal(element('#takeoff-directory-stats').hidden,true);
+const chart=boardCtx.statusChart([{status:'ready'},{status:'review'},{status:'review'},{status:'generated'}],true);
+assert.match(chart,/data-status="review"[^>]*>[^]*?Needs mapping <b>2<\/b>/);
+assert.match(chart,/4 items/);
 element('#takeoff-page-host').querySelector=()=>null;
 vm.runInContext(`takeoffUI.data={files:[
  {id:4,rows:[{id:10,token:'ten',status:'ready'},{id:11,token:'eleven',status:'quantity'}]},

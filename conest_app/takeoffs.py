@@ -8,7 +8,7 @@ from .estimate_options import LIGHTING_CATEGORIES
 from .projects import create_project, insert_catalog_line
 from .takeoff_import import number, unit_kind, words
 from .utils import clean_text, json_dumps, stable_hash, utc_now
-from .workspace import check_revision, permissions, register_project, require_project, visible_projects
+from .workspace import check_revision, permissions, register_project, require_project
 
 
 def initialize(conn):
@@ -42,46 +42,93 @@ def draft_list(conn, user):
 
 
 def directory(conn, user):
-    """List accessible takeoffs without loading source rows or matching the catalog."""
-    cards = {
-        p['id']: dict(key=p['id'], name=p['name'], can_edit=p['can_edit'], files=[])
-        for p in visible_projects(conn, user, include_totals=False) if p['can_view']
-    }
-    for draft in draft_list(conn, user):
-        key = f"draft-{draft['id']}"
-        cards[key] = dict(key=key, name=draft['name'], can_edit=True, files=[])
+    """Only a saved space is a takeoff. Opening an estimate never creates one."""
+    spaces = conn.execute("""
+        SELECT s.id AS space, s.project_id, COALESCE(p.name,s.name) AS name, p.owner_id
+        FROM takeoff_spaces s LEFT JOIN projects p ON p.id=s.project_id
+        JOIN users actor ON actor.id=? AND actor.is_active=1
+        WHERE s.project_id IS NOT NULL OR s.owner_id=actor.id
+    """, (user['id'],))
+    cards = {}
+    versions = {}
+    for s in spaces:
+        key = s['project_id'] or f"draft-{s['space']}"
+        editable = True
+        if s['project_id']:
+            access = permissions(conn, dict(id=s['project_id'], owner_id=s['owner_id']), user)
+            if not access['can_view']:
+                continue
+            editable = access['can_edit']
+        cards[s['space']] = dict(key=key, space=s['space'], name=s['name'], can_edit=editable, files=[])
+        versions[s['space']] = []
     files = conn.execute("""
-        SELECT s.id AS space, s.project_id, f.label, f.filename, COUNT(r.id) AS item_count
+        SELECT s.id AS space, f.label, f.filename, f.source_name, f.checksum,
+               COUNT(r.id) AS item_count, COUNT(r.line_id) AS in_estimate
         FROM takeoff_spaces s JOIN takeoff_files f ON f.space_id=s.id
         LEFT JOIN takeoff_rows r ON r.file_id=f.id AND (r.active=1 OR r.line_id IS NOT NULL)
         WHERE s.project_id IS NOT NULL OR s.owner_id=?
         GROUP BY f.id ORDER BY f.id
     """, (user['id'],))
     for f in files:
-        key = f['project_id'] or f"draft-{f['space']}"
-        if key in cards:
-            cards[key]['files'].append(dict(label=f['label'], filename=f['filename'], item_count=f['item_count']))
+        if f['space'] in cards:
+            cards[f['space']]['files'].append({k:f[k] for k in ('label','filename','item_count','in_estimate')})
+            versions[f['space']].append((f['source_name'],f['checksum']))
+    for space, card in cards.items():
+        card['file_version'] = stable_hash(sorted(versions[space]))
     return list(cards.values())
+
+
+def _space_sequence(conn, advance=0):
+    # Old databases used INTEGER PRIMARY KEY, which reuses the last deleted ID.
+    # Keep draft links and in-flight edits from addressing a replacement takeoff.
+    last = conn.execute("""SELECT MAX(COALESCE((SELECT MAX(id) FROM takeoff_spaces),0),
+        COALESCE((SELECT CAST(value AS INTEGER) FROM settings WHERE key='takeoff_last_space_id'),0))""").fetchone()[0]
+    number = last + advance
+    conn.execute("""INSERT INTO settings(key,value,updated_at) VALUES('takeoff_last_space_id',?,?)
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at""", (str(number),utc_now()))
+    return number
 
 
 def new_draft(conn,user,name):
     name = clean_text(name)
     if not 1<=len(name)<=180:
         raise ValueError('Enter a takeoff name of up to 180 characters.')
-    return conn.execute('INSERT INTO takeoff_spaces(owner_id,name) VALUES(?,?)',(user['id'],name)).lastrowid
+    return conn.execute('INSERT INTO takeoff_spaces(id,owner_id,name) VALUES(?,?,?)',
+                        (_space_sequence(conn,1),user['id'],name)).lastrowid
 
 
-def context(conn, user, kind, key, *, edit=False, create=False):
+def context(conn, user, kind, key, *, edit=False, create=False, allow_missing=False):
     if kind=='draft':
         row = conn.execute('SELECT * FROM takeoff_spaces WHERE id=? AND owner_id=? AND project_id IS NULL',(key,user['id'])).fetchone()
         if not row:
             raise LookupError('Standalone takeoff not found. It may already be linked to an estimate.')
         return dict(space=row['id'], project_id=None, name=row['name'], can_edit=True)
-    project = require_project(conn,key,user,'edit' if edit else 'view')
-    if create:
-        conn.execute('INSERT OR IGNORE INTO takeoff_spaces(project_id,owner_id,name) VALUES(?,?,?)',(key,user['id'],project['name']))
+    project = require_project(conn,key,user,'edit' if edit or create else 'view')
     row = conn.execute('SELECT id FROM takeoff_spaces WHERE project_id=?',(key,)).fetchone()
-    return dict(space=row[0] if row else None,project_id=key,name=project['name'],can_edit=permissions(conn,project,user)['can_edit'])
+    space = row[0] if row else None
+    if space is None and create:
+        space = _space_sequence(conn,1)
+        conn.execute('INSERT INTO takeoff_spaces(id,project_id,owner_id,name) VALUES(?,?,?,?)',(space,key,user['id'],project['name']))
+    if space is None and not allow_missing:
+        raise LookupError('This estimate has no saved takeoff. Choose New takeoff to create one.')
+    return dict(space=space,project_id=key,name=project['name'],can_edit=permissions(conn,project,user)['can_edit'])
+
+
+def check_space(ctx, expected):
+    if str(expected) != str(ctx['space']):
+        raise AccessError(409,'This takeoff has changed. Reopen it before continuing.')
+
+
+def delete_takeoff(conn,ctx,payload):
+    if not ctx['can_edit']:
+        raise AccessError(403,'You need edit access to delete this takeoff.')
+    check_space(ctx,payload.get('space'))
+    if payload.get('file_version') != file_version(conn,ctx['space']):
+        raise AccessError(409,'The workbook list has changed. Refresh the takeoff before deleting it.')
+    _space_sequence(conn)
+    # Children reference estimate lines, never the reverse. Only takeoff-owned
+    # workbooks, rows and allowance links cascade from this delete.
+    conn.execute('DELETE FROM takeoff_spaces WHERE id=?',(ctx['space'],))
 
 
 def attach(conn, user, draft, payload):
@@ -95,7 +142,7 @@ def attach(conn, user, draft, payload):
         register_project(conn,pid,user)
     if type(pid) is not int or pid<1:
         raise ValueError('Choose an estimate.')
-    dst = context(conn,user,'project',pid,edit=True)
+    dst = context(conn,user,'project',pid,edit=True,allow_missing=True)
     if dst['space'] is None:
         conn.execute('UPDATE takeoff_spaces SET project_id=? WHERE id=?',(pid,ctx['space']))
     else:
@@ -105,6 +152,7 @@ def attach(conn, user, draft, payload):
             if existing:
                 raise ValueError(f"The estimate already contains {existing['filename']}. Choose another estimate or import the revision in the linked takeoff.")
             conn.execute('UPDATE takeoff_files SET space_id=? WHERE id=?',(dst['space'],f['id']))
+        _space_sequence(conn)
         conn.execute('DELETE FROM takeoff_spaces WHERE id=?',(draft,))
     return pid
 
@@ -177,7 +225,7 @@ def _row_digest(row):
 
 def _read_rows(conn,ctx):
     return conn.execute("""SELECT r.*,f.filename,f.label,p.name_snapshot AS generated_name,p.catalog_item_id AS generated_catalog,
-        p.uom AS generated_unit,p.quantity AS estimate_quantity FROM takeoff_rows r JOIN takeoff_files f ON f.id=r.file_id
+        p.uom AS generated_unit,p.quantity AS estimate_quantity,p.highlight_level AS generated_highlight FROM takeoff_rows r JOIN takeoff_files f ON f.id=r.file_id
         LEFT JOIN project_lines p ON p.id=r.line_id WHERE f.space_id=? AND (r.active=1 OR r.line_id IS NOT NULL) ORDER BY f.id,r.id""",(ctx['space'],))
 
 
@@ -201,6 +249,8 @@ def _preview(dbrow, rulebook, targets):
     elif dbrow['line_id']:
         changed = dbrow['generated_digest']!=digest
         status,reason=('changed','Source changed after generation. Reconcile the estimate line.') if changed else ('generated','')
+        if not changed and dbrow['generated_highlight']==2 and rule and rule['mode'] in ('linear','suspended','track'):
+            reason='Check the profile length and fixings in the estimate components.'
     elif row['issue'] or row['quantity'] is None or row['quantity']==0:
         status,reason='quantity',row['issue'] or ('Zero quantity' if row['quantity']==0 else 'Quantity or length needs confirmation')
     elif reason:
@@ -238,6 +288,42 @@ def preview(conn,ctx):
             allowances.append(dict(id=r['id'],target=r['target'] or (item or {}).get('name',''),trigger=r['trigger'],
                                    triggered=r['trigger'] in triggered,added=r['id'] in filled,item=item,reason=r['hold'] or reason,note=r['note']))
     return dict(**ctx,files=files,rules=rulebook,allowances=allowances,file_version=file_version(conn,ctx['space']))
+
+
+def preview_rule(conn,ctx,payload):
+    """Use the same match, catalog and quantity checks as estimate generation."""
+    candidate = mapping.validate(payload)
+    rulebook = rules(conn)
+    rid = payload.get('id')
+    if rid is not None and not any(r['id']==rid for r in rulebook):
+        raise LookupError('Mapping not found.')
+    candidate.update(id=rid if rid is not None else -1, revision=0)
+    if rid is None:
+        rulebook.append(candidate)
+    else:
+        rulebook = [candidate if r['id']==rid else r for r in rulebook]
+    item, problem = mapping.resolve_target(candidate,mapping.catalog_index(conn))
+    result = dict(matches=0,ready=0,other=0,examples=[],target_issue=candidate['hold'] or problem)
+    if not candidate['enabled'] or candidate['mode']=='allowance':
+        return result
+    # Only the candidate's resolved assembly is needed after it wins the match.
+    for record in _read_rows(conn,ctx):
+        if record['line_id'] or not record['active']:
+            continue
+        source = json.loads(record['source'])
+        if not mapping.matches(source,[candidate])[0]:
+            continue
+        winner, _ = mapping.matches(source,rulebook)
+        if not winner or winner['id']!=candidate['id']:
+            result['other'] += 1
+            continue
+        row = _preview(record,[candidate],{candidate['id']:(item,problem)})
+        result['matches'] += 1
+        result['ready'] += int(row['status']=='ready')
+        if len(result['examples'])<3:
+            result['examples'].append(dict(name=row['ref'] or row['description'],status=row['status'],
+                quantity=row['plan'].get('quantity'),unit=(item or {}).get('base_uom') or 'EA',reason=row['reason']))
+    return result
 
 
 def correct_measurement(conn,ctx,payload):
@@ -315,23 +401,17 @@ def _add_row(conn,ctx,row,catalog_items):
         conn.execute('UPDATE project_lines SET quantity=quantity+?,revision=revision+1,updated_at=? WHERE id=?',(qty,utc_now(),lid))
     else:
         lid=insert_catalog_line(conn,pid,item['id'],qty,item_cache=catalog_items)
-        notes = [row['mapping_note'],row['plan']['warning'],row['note']]
         highlight = int(bool(row['mapping_note'] or row['plan']['warning']))
         if row['mode'] in ('linear','suspended','track'):
             errors=_adapt_linear(conn,lid,row)
             if errors:
                 highlight=2
-                notes.extend(errors)
         if row['route'] or row['scope']=='distribution':
             identity=row['route'] or row['ref']
             conn.execute('UPDATE project_lines SET name_snapshot=? WHERE id=?',(f"{item['name']} · {identity}"[:500],lid))
         if item['category'] in LIGHTING_CATEGORIES and not group:
             conn.execute('UPDATE project_lines SET reference_name=? WHERE id=?',(row['ref'][:120],lid))
-        if group:
-            notes.append('Grouped source quantities are listed in the linked takeoff.')
-        else:
-            notes.append(' · '.join(x for x in (row['ref'],row['route'],row['description'],f"{row['filename']} / {row['sheet']} / row {row['row']}") if x))
-        conn.execute('UPDATE project_lines SET notes=?,highlight_level=? WHERE id=?',('\n'.join(n for n in notes if n)[:2000],highlight,lid))
+        conn.execute('UPDATE project_lines SET highlight_level=? WHERE id=?',(highlight,lid))
     conn.execute('UPDATE takeoff_rows SET line_id=?,generated_digest=?,group_rule=?,triggers=? WHERE id=?',
                  (lid,row['digest'],group,json_dumps(_triggers(row)),row['id']))
     return lid, previous is None
@@ -374,7 +454,7 @@ def generate(conn,ctx,payload):
         else:
             lid=insert_catalog_line(conn,ctx['project_id'],item['id'],0,item_cache=catalog_items)
             conn.execute('UPDATE project_line_components SET fixed_quantity=0 WHERE project_line_id=?',(lid,))
-            conn.execute('UPDATE project_lines SET highlight_level=1,notes=? WHERE id=?',(allowance['note'] or 'Enter the allowance quantity.',lid))
+            conn.execute('UPDATE project_lines SET highlight_level=1 WHERE id=?',(lid,))
             allowances+=1
         conn.execute('INSERT INTO takeoff_allowances(space_id,rule_id,line_id) VALUES(?,?,?)',(ctx['space'],allowance['id'],lid))
     if generated or allowances:

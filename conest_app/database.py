@@ -468,6 +468,7 @@ def get_settings(conn: sqlite3.Connection) -> dict[str, str]:
     for key in RETIRED_SETTINGS:
         settings.pop(key, None)
     settings.pop('data_protection_key_id', None)
+    settings.pop('takeoff_last_space_id', None)
     return settings
 
 

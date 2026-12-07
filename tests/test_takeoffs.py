@@ -67,8 +67,12 @@ class TakeoffTests(TestCase):
                 cards={c['key']:c for c in takeoffs.directory(conn,self.user)}
                 readable={c['key']:c for c in takeoffs.directory(conn,viewer)}
             self.assertEqual(cards[self.project]['files'],[
-                dict(label='Power & Comms',filename='Q999-Takeoffs_Power & Comms.xlsx',item_count=1)])
-            self.assertEqual(cards[empty]['files'],[])
+                dict(label='Power & Comms',filename='Q999-Takeoffs_Power & Comms.xlsx',item_count=1,in_estimate=0)])
+            self.assertNotIn(empty,cards)
+            with self.assertRaises(LookupError):
+                takeoffs.context(conn,self.user,'project',empty)
+            with self.assertRaises(AccessError):
+                takeoffs.delete_takeoff(conn,takeoffs.context(conn,viewer,'project',self.project),cards[self.project])
             self.assertTrue(cards[self.project]['can_edit'])
             self.assertFalse(readable[self.project]['can_edit'])
             self.assertIn(f'draft-{own}',cards)
@@ -93,14 +97,71 @@ class TakeoffTests(TestCase):
             self.assertEqual([r['status'] for r in preview],['ready','ready'])
             self.assertEqual(preview[0]['quantity'],5)
             self.assertEqual(takeoffs.generate(conn,self.ctx,selected(preview[:1]))['lines_added'],1)
+            self.assertEqual(conn.execute('SELECT notes FROM project_lines WHERE project_id=?',(self.project,)).fetchone()[0],'')
+            conn.execute("UPDATE project_lines SET notes='Manual estimator remark' WHERE project_id=?",(self.project,))
             self.assertEqual(takeoffs.generate(conn,self.ctx,selected(preview))['lines_added'],0)
             lines=calculate_project(conn,self.project)['lines']
             self.assertEqual([r['quantity'] for r in lines],[6])
+            self.assertEqual(lines[0]['notes'],'Manual estimator remark')
             rows[0][5]=9
             takeoffs.import_files(conn,self.ctx,[workbook(rows[:1],name='Q430-Takeoffs_Power & Comms.xlsx')])
             revised=takeoffs.preview(conn,self.ctx)['files'][0]['rows']
             self.assertEqual([r['status'] for r in revised],['changed','changed'])
             self.assertEqual(calculate_project(conn,self.project)['lines'][0]['quantity'],6)
+
+    def test_delete_removes_only_the_selected_takeoff_and_rejects_stale_actions(self):
+        with transaction() as conn:
+            draft=takeoffs.new_draft(conn,self.user,'Keep this draft')
+            self.item(conn,'DGPO-10A with 5m cable')
+            before=takeoffs.preview(conn,self.ctx)
+            book=workbook([['Power',1,'DGPO-10A','Double socket',None,2,0,2,'Nos']])
+            takeoffs.import_files(conn,self.ctx,[book])
+            with self.assertRaises(AccessError):
+                takeoffs.delete_takeoff(conn,self.ctx,before)
+            view=takeoffs.preview(conn,self.ctx)
+            takeoffs.generate(conn,self.ctx,selected(view['files'][0]['rows']))
+            card=next(c for c in takeoffs.directory(conn,self.user) if c['key']==self.project)
+            self.assertEqual(card['files'][0]['in_estimate'],1)
+            rules_before=takeoffs.rules(conn)
+            estimate=calculate_project(conn,self.project)['lines']
+            takeoffs.delete_takeoff(conn,self.ctx,card)
+            self.assertEqual(calculate_project(conn,self.project)['lines'],estimate)
+            self.assertEqual(takeoffs.rules(conn),rules_before)
+            self.assertEqual([c['key'] for c in takeoffs.directory(conn,self.user)],[f'draft-{draft}'])
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM takeoff_rows').fetchone()[0],0)
+            with self.assertRaises(LookupError):
+                takeoffs.context(conn,self.user,'project',self.project)
+            new=takeoffs.context(conn,self.user,'project',self.project,edit=True,create=True)
+            self.assertNotEqual(self.ctx['space'],new['space'])
+            self.assertEqual(takeoffs.context(conn,self.user,'project',self.project,create=True),new)
+            with self.assertRaises(AccessError):
+                takeoffs.delete_takeoff(conn,new,card)
+            ctx=takeoffs.context(conn,self.user,'draft',draft)
+            takeoffs.delete_takeoff(conn,ctx,takeoffs.preview(conn,ctx))
+            with self.assertRaises(LookupError):
+                takeoffs.context(conn,self.user,'draft',draft)
+            self.assertGreater(takeoffs.new_draft(conn,self.user,'New draft'),new['space'])
+            self.assertFalse(conn.execute('PRAGMA foreign_key_check').fetchall())
+
+    def test_preview_mapping_uses_real_pending_rows_without_saving(self):
+        with transaction() as conn:
+            item=self.item(conn,'Test outlet')
+            book=workbook([['Power',1,'OUT-1','Desk outlet',None,3,0,3,'Nos']])
+            takeoffs.import_files(conn,self.ctx,[book])
+            rule=dict(keywords=['Desk outlet'],scope='power',mode='item',catalog=item['id'],target=item['name'])
+            before=takeoffs.rules(conn)
+            result=takeoffs.preview_rule(conn,self.ctx,rule)
+            self.assertEqual((result['matches'],result['ready'],result['examples'][0]['quantity']),(1,1,3))
+            self.assertEqual(takeoffs.rules(conn),before)
+            self.assertEqual(takeoffs.preview_rule(conn,self.ctx,dict(rule,enabled=False))['matches'],0)
+            held=takeoffs.preview_rule(conn,self.ctx,dict(rule,hold='Confirm rating'))
+            self.assertEqual((held['matches'],held['ready'],held['examples'][0]['reason']),(1,0,'Confirm rating'))
+            takeoffs.save_rule(conn,rule)
+            self.assertEqual(takeoffs.preview_rule(conn,self.ctx,dict(rule,keywords=['outlet']))['other'],1)
+            row=takeoffs.preview(conn,self.ctx)['files'][0]['rows'][0]
+            self.assertEqual((row['status'],row['plan']['quantity']),('ready',3))
+            takeoffs.generate(conn,self.ctx,selected([row]))
+            self.assertEqual(takeoffs.preview_rule(conn,self.ctx,rule)['matches'],0)
 
     def test_mappings_holds_measurements_and_context(self):
         rows=[['Power',1,'SGPO-10A-HD','Single socket',None,3,0,3,'Nos'],
@@ -145,6 +206,7 @@ class TakeoffTests(TestCase):
             self.assertEqual((out['generated'],out['allowances_added']),(2,2))
             lines=calculate_project(conn,self.project)['lines']
             line=next(r for r in lines if r['reference_name']=='P1_4.2m')
+            self.assertTrue(all(row['notes']=='' for row in lines))
             self.assertEqual(line['quantity'],2)
             self.assertEqual([c['scaled_quantity'] for c in line['components']],[2,8.4,16.8])
             self.assertIn('4.2m',line['name_snapshot'])

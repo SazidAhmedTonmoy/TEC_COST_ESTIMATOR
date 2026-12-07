@@ -1,6 +1,6 @@
 # TEC Flow — v4.0
 
-Choose **Takeoff** in the sidebar to see your linked estimates and standalone takeoffs as cards. The current estimate appears first. Open its card to upload Excel workbooks, review quantities and mappings, and generate selected estimate items. **New takeoff** starts a standalone takeoff that you can link later. Estimate category and item controls use ▲ to collapse and ▼ to expand.
+**Takeoff** shows saved takeoffs. Choose **New takeoff** to start independently or link an editable estimate. Use the status chart to review workbook items, preview keyword rules against pending rows, then generate the selected estimate items. Source references stay in Takeoff. Generated estimate items start with blank Remarks. Deleting a takeoff removes its workbooks and keeps the linked estimate and generated items. Estimate category and item controls use ▲ to collapse and ▼ to expand.
 
 In Build Estimate, use the branching-arrow button on a lighting item to compare alternative fitting supply prices. Each numbered alternative uses the original price on items without a price for that option. Compare supply, total material and quoted prices in the estimate, its shared view and its editable Excel export. General Lighting and External Lighting also support fitting references and supply pricing.
 
