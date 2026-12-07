@@ -260,6 +260,8 @@ function setView(name, load = true, remember = true) {
   if (name === 'home') { renderHome(); if (load) loadDashboard(false).catch(error => toast(error.message,true)); }
   if (name === 'calendar') { renderCalendar(); if (load) loadDashboard(false).then(renderCalendar).catch(error => toast(error.message,true)); }
   if (name === 'estimate' && state.projectId) renderEstimateOpportunities(state.projectId, true);
+  if (name === 'estimate' && remember && typeof syncEstimateTakeoff === 'function') syncEstimateTakeoff();
+  if (name === 'takeoff' && load) openTakeoffPage(state.projectId);
   if (name === 'profile') renderProfile();
   if (load && name === 'users') loadUsers().catch(error => toast(error.message,true));
   if (load && name === "catalog") loadCatalog();
@@ -343,7 +345,7 @@ function percentageInput(fraction) {
 
 function renderProject() {
   $("#share-project-button").disabled=!state.projectData?.project.can_manage;
-  $$("#estimate-view input, #estimate-view textarea, #estimate-view select, #estimate-view button").forEach(field=>field.disabled=false);
+  $$("#estimate-view input, #estimate-view textarea, #estimate-view select, #estimate-view button").filter(field=>!field.closest('#estimate-takeoff-host')).forEach(field=>field.disabled=false);
   const available = Boolean(state.projectData);
   for (const selector of ["#delete-project-button", "#export-button", "#floating-search-button", "#manual-item-button", "#toggle-project-settings"]) $(selector).disabled = !available;
   $$("#project-settings-form input, #project-settings-form button, #smart-search-form input, #smart-search-form button").forEach((field) => { field.disabled = !available; });
@@ -385,11 +387,12 @@ function renderProject() {
   if(typeof renderCollaboration==='function')renderCollaboration();
   if(project.id) refreshNoteBadge(project.id).catch(()=>{});
   if(available && !project.can_edit) {
-    $$('#estimate-view input, #estimate-view textarea, #estimate-view select, #estimate-view button').forEach(field=>field.disabled=true);
+    $$('#estimate-view input, #estimate-view textarea, #estimate-view select, #estimate-view button').filter(field=>!field.closest('#estimate-takeoff-host')).forEach(field=>field.disabled=true);
     $$('#estimate-view [data-revisions], #estimate-view [data-project-brief], #estimate-view [data-project-notes], #estimate-view [data-refresh-estimate], #estimate-view .toggle-details, #estimate-view .toggle-scope, #toggle-all-categories, #find-estimate-button, #estimate-find-input, #estimate-view [data-copy-project], #toggle-project-settings').forEach(field=>field.disabled=false);
     $('#floating-search-button').disabled=true;
   }
   renderEstimateOpportunities(project.id);
+  if (state.view === 'estimate' && typeof syncEstimateTakeoff === 'function') syncEstimateTakeoff();
 }
 
 function showCategorySuggestions(field,showAll=false){
@@ -479,7 +482,8 @@ async function addQuickResult(button) {
 
 function renderEstimateLine(line) {
   const category = line.category_snapshot || "Other";
-  const details = (estimateViewState.expanded.has(line.id) ? (line.components || []) : []).map((component) => `
+  const expanded = estimateViewState.expanded.has(line.id);
+  const details = (expanded ? (line.components || []) : []).map((component) => `
     <tr class="detail-row hidden-row" data-parent="${line.id}" data-component-id="${component.id}">
       <td class="assembly-cell"><span class="drag-handle" draggable="true" data-drag-kind="component" data-line-id="${line.id}" data-component-id="${component.id}" title="Drag component">⠿</span><button class="component-copy-live" data-line-id="${line.id}" data-component-id="${component.id}" title="Copy component below" aria-label="Copy component">+</button>${componentLabel(component)}${component.fixed_quantity?'<small class="fixed-quantity-note">Fixed total quantity</small>':''}</td>
       <td>${fmtNumber(component.scaled_quantity)} ${escapeHtml(component.uom || "")}</td>
@@ -494,7 +498,7 @@ function renderEstimateLine(line) {
   return `
     <tr class="assembly-row ${estimateLineHighlightLevel(line.id)===1?'catalog-highlight-yellow':estimateLineHighlightLevel(line.id)===2?'catalog-highlight-red':''}" data-line-id="${line.id}">
       <td class="assembly-cell"><div class="assembly-title">
-        <div class="catalog-row-controls"><button class="toggle-details" data-line-id="${line.id}" aria-label="Expand component details" aria-expanded="false">+</button><button type="button" class="catalog-highlight-toggle" data-line-id="${line.id}" aria-label="${estimateHighlightTitle(estimateLineHighlightLevel(line.id))}" aria-pressed="${estimateLineHighlighted(line.id)}" data-highlight-level="${estimateLineHighlightLevel(line.id)}" title="${estimateHighlightTitle(estimateLineHighlightLevel(line.id))}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m14 3 7 7-9 9-7-7zM5 12l-2 6 3 3 6-2M2 22h12"/></svg></button>${line.has_supply_allowance?alternativeButton(line):''}</div>
+        <div class="catalog-row-controls"><button class="toggle-details" data-line-id="${line.id}" type="button" aria-label="${expanded ? 'Collapse' : 'Expand'} component details" title="${expanded ? 'Collapse' : 'Expand'} component details" aria-expanded="${expanded}">${expanded ? '▲' : '▼'}</button><button type="button" class="catalog-highlight-toggle" data-line-id="${line.id}" aria-label="${estimateHighlightTitle(estimateLineHighlightLevel(line.id))}" aria-pressed="${estimateLineHighlighted(line.id)}" data-highlight-level="${estimateLineHighlightLevel(line.id)}" title="${estimateHighlightTitle(estimateLineHighlightLevel(line.id))}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m14 3 7 7-9 9-7-7zM5 12l-2 6 3 3 6-2M2 22h12"/></svg></button>${line.has_supply_allowance?alternativeButton(line):''}</div>
         <div class="assembly-copy">
           <div class="line-heading-grid">
             <div class="line-name-field"><div class="assembly-name-row"><span class="drag-handle" draggable="true" data-drag-kind="line" data-line-id="${line.id}" title="Drag item within this category">⠿</span><textarea class="line-estimate-name" data-line-id="${line.id}" rows="1" maxlength="500" aria-label="Estimate item name">${escapeHtml(line.display_name || cleanEstimateTitle(line.name_snapshot))}</textarea></div>

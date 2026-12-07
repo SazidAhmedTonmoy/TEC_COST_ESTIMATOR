@@ -9,6 +9,7 @@ from unittest.mock import patch
 from openpyxl import load_workbook
 
 from conest_app import estimate_areas, estimate_tools, productivity, project_json, projects
+from conest_app.auto_upgrade import CURRENT_SCHEMA
 from conest_app.database import connect, initialize
 from conest_app.data_protection import key_file_path
 from conest_app.estimate_alternative_report import TITLE
@@ -167,7 +168,7 @@ class LightingAlternativesTests(unittest.TestCase):
         source_key = key_file_path(self.root/'estimate.db')
         key_config = {'CONEST_ENCRYPTION_KEY_FILE':str(source_key)} if source_key else {}
         with patch.dict(os.environ,key_config), connect(path) as upgraded:
-            self.assertEqual(upgraded.execute('SELECT version FROM schema_version').fetchone()[0],38)
+            self.assertEqual(upgraded.execute('SELECT version FROM schema_version').fetchone()[0],CURRENT_SCHEMA)
             data = projects.calculate_project(upgraded,self.pid)
             self.assertAlmostEqual(data['totals']['quoted'],self.estimate()['totals']['quoted'])
             self.assertTrue(all(line['alternative_supply_costs']=={} for line in data['lines']))

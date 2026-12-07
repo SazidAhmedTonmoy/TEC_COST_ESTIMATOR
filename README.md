@@ -1,10 +1,12 @@
-# TEC Flow — v3.9.2
+# TEC Flow — v4.0
+
+Opening an estimate opens its linked Takeoff. Upload Excel schedules, review keyword matches and generate selected catalog assemblies. Open Takeoff from the sidebar to start independently and link it later. Category and component controls use ▲ to collapse and ▼ to expand.
 
 In Build Estimate, use the branching-arrow button on a lighting item to compare alternative fitting supply prices. Each numbered alternative uses the original price on items without a price for that option. Compare supply, total material and quoted prices in the estimate, its shared view and its editable Excel export. General Lighting and External Lighting also support fitting references and supply pricing.
 
 Excel export: area breakdown totals are linked on Estimate Summary, alternative prices are limited to the four lighting categories, and detail notes do not wrap. Category links select the actual detail range on the existing sheet; Excel controls its viewport in macro-free workbooks.
 
-The v3.9.2 updated-only package applies to v3.9.1 (the inline alternative-price UI release). Existing estimates acquire the alternative-pricing field on startup. Priced quote revisions appear green in Tender Calendar. Revisions awaiting a price remain pink.
+The v4.0 updated-only package applies to v3.9.2 and to the earlier distribution of the linked-takeoff release. Existing estimates acquire the alternative-pricing field on startup. Priced quote revisions appear green in Tender Calendar. Revisions awaiting a price remain pink.
 
 **Tenders → Reminders** shows the signed-in user’s follow-ups, due count and alerts. Project Chase-up and Tender Calendar still show the shared schedule.
 
@@ -14,7 +16,7 @@ On Build Estimate, select **Opportunities** to open the linked Tender opportunit
 
 Select your name or photo in either workspace to open My Profile. Use **Change Photo** or **Use initials** beneath your photo. The profile and administration pages follow the active workspace theme and adapt to the available screen width.
 
-The Estimator Project Board opens on Recent. It includes submission deadlines from 14 days before today through 15 days after today in Sydney. Selecting a month shows that full calendar month. Takeoff appears below Estimate and currently displays **Under Development**.
+The Estimator Project Board opens on Recent. It includes submission deadlines from 14 days before today through 15 days after today in Sydney. Selecting a month shows that full calendar month.
 
 Excel exports group every category on one editable Estimate Detail sheet. Select a category in Category Breakdown to go to the first item in that category. Saved formula results are available in read-only previews. Approved opportunities in the Tender Calendar show every deadline in Month and Week. Administrators can reach Manage Users and App Settings from My Profile.
 
@@ -42,9 +44,9 @@ contains the current app, frontend source, required database migration code, and
 See [USER_GUIDE.md](USER_GUIDE.md) or **? Help → User Guide** for feature instructions.
 See [OPERATIONS.md](OPERATIONS.md) for encryption keys, recovery, load checks and monitoring.
 
-## Updating from v3.8.27
+## Updating from v3.9.2
 
-Overlay the v3.9.2 updated-only files on the v3.9.1 source tree, or use the full v3.9.2 source package. Rebuild the Estimator assets with `python tools/build_frontend.py` and build Tenders with the deployment workflow below. The Estimator build removes superseded fingerprinted bundles. The server upgrades the existing Estimator database to schema 38 at startup.
+Overlay the v4.0 updated-only files on the v3.9.2 source tree, or use the full v4.0 source package. Rebuild the Estimator assets with `python tools/build_frontend.py` and build Tenders with the deployment workflow below. The Estimator build removes superseded fingerprinted bundles. The server upgrades the existing Estimator database to schema 39 at startup.
 
 ## Notification and screenshot import correction (v3.8.12)
 
@@ -181,8 +183,8 @@ the database to another path or host, configure the original key using
 
 ## Data compatibility
 
-- Application version: **3.9.2**
-- Estimator SQLite schema: **38**
+- Application version: **4.0**
+- Estimator SQLite schema: **39**
 - Tender data: additive shared contact directory and selection tables.
 - Database migration for v3.8.3: automatic, idempotent import of existing Tender and Open-Awarded contacts; original source records are preserved during migration.
 - v3.8.4 automatically adds deleted-contact records to prevent stale forms from restoring a removed contact.

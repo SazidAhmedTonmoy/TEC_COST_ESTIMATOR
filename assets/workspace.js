@@ -36,6 +36,7 @@ function showLogin() {
   document.body.classList.remove('app-loading');
   document.getElementById('flow-guide')?.close();
   if(typeof clearProfilePhoto==='function')clearProfilePhoto();
+  if(typeof resetTakeoff === 'function') resetTakeoff();
   if(typeof resetUploadHistory==='function')resetUploadHistory();
   state.projectLoadRequest=(state.projectLoadRequest||0)+1;state.catalogDetailRequest=(state.catalogDetailRequest||0)+1;
   state.user = null; state.csrfToken = ''; state.projectId = null; state.projectData = null;

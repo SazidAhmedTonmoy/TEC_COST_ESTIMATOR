@@ -9,12 +9,13 @@ ROOT=Path(__file__).resolve().parents[1]
 
 class ReleaseIdentityTests(unittest.TestCase):
     def test_versions_and_guide_are_consistent(self):
-        self.assertEqual(__version__, '3.9.2')
+        self.assertEqual(__version__, '4.0')
         pkg=json.loads((ROOT/'tenders_frontend/package.json').read_text())
         lock=json.loads((ROOT/'tenders_frontend/package-lock.json').read_text())
-        self.assertEqual(pkg['version'],__version__)
-        self.assertEqual(lock['version'],__version__)
-        self.assertEqual(lock['packages']['']['version'],__version__)
+        npm_version = __version__ if __version__.count('.') == 2 else f'{__version__}.0'
+        self.assertEqual(pkg['version'], npm_version)
+        self.assertEqual(lock['version'], pkg['version'])
+        self.assertEqual(lock['packages']['']['version'], pkg['version'])
         self.assertEqual(guide_payload()['version'],__version__)
     def test_documentation_has_current_open_awarded_workflow(self):
         for file in ('README.md','USER_GUIDE.md'):

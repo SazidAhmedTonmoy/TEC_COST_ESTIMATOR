@@ -44,6 +44,6 @@ function syncCategoryToggle(){
   button.disabled=!lines.length;
   const collapsed=lines.length>0&&lines.every(line=>estimateViewState.collapsed.has(scopeKey(estimateSectionName(line))));
   const label=collapsed?'Expand all categories':'Collapse all categories';
-  button.textContent=collapsed?'+':'−';
+  button.textContent=collapsed?'▼':'▲';
   button.title=label;button.setAttribute('aria-label',label);button.setAttribute('aria-expanded',String(!collapsed));
 }

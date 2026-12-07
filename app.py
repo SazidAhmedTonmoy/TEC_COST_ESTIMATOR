@@ -214,6 +214,10 @@ class ConEstHandler(ProductivityHTTP, WorkspaceHTTP, BaseHTTPRequestHandler):
         return value
 
     def _multipart_file(self, field_name: str = "file") -> tuple[str, bytes]:
+        name, data = self._multipart_files(field_name, 1, first_only=True)[0]
+        return safe_filename(name), data
+
+    def _multipart_files(self, field_name, limit, *, first_only=False):
         content_type = self.headers.get("Content-Type", "")
         if "multipart/form-data" not in content_type.lower():
             raise ApiError(400, "Expected multipart/form-data")
@@ -227,11 +231,18 @@ class ConEstHandler(ProductivityHTTP, WorkspaceHTTP, BaseHTTPRequestHandler):
         message = BytesParser(policy=email_policy).parsebytes(
             f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("utf-8") + raw
         )
+        files = []
         for part in message.iter_parts():
             if part.get_param("name", header="content-disposition") != field_name:
                 continue
             filename = part.get_filename() or "upload.xlsx"
-            return safe_filename(filename), part.get_payload(decode=True) or b""
+            files.append((filename, part.get_payload(decode=True) or b""))
+            if first_only:
+                break
+            if len(files) > limit:
+                raise ApiError(400, f"Choose up to {limit} workbooks per upload.")
+        if files:
+            return files
         raise ApiError(400, f"Missing upload field '{field_name}'")
 
     def _route(self) -> tuple[str, dict[str, list[str]]]:
@@ -350,6 +361,10 @@ class ConEstHandler(ProductivityHTTP, WorkspaceHTTP, BaseHTTPRequestHandler):
             if self._productivity_route(path) or self._workspace_route(path):
                 return
             self._guard(path)
+            if path.startswith('/api/takeoff/') or '/takeoff' in path and path.startswith('/api/projects/'):
+                from conest_app.takeoff_http import route as takeoff_route
+                if takeoff_route(self,path,IMPORT_SLOTS):
+                    return
             if path == "/":
                 self._send_file(ASSETS / "index.html")
                 return
@@ -526,6 +541,10 @@ class ConEstHandler(ProductivityHTTP, WorkspaceHTTP, BaseHTTPRequestHandler):
             if self._productivity_route(path) or self._workspace_route(path):
                 return
             self._guard(path)
+            if path.startswith('/api/takeoff/') or '/takeoff' in path and path.startswith('/api/projects/'):
+                from conest_app.takeoff_http import route as takeoff_route
+                if takeoff_route(self,path,IMPORT_SLOTS):
+                    return
             if path == '/api/light-prices/preview':
                 from conest_app import lighting_imports
                 if not IMPORT_SLOTS.acquire(blocking=False):

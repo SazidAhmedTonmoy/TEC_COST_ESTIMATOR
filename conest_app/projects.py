@@ -145,8 +145,19 @@ def add_catalog_line(
     quantity: float,
     query: str = "",
 ) -> dict[str, Any]:
+    insert_catalog_line(conn, project_id, catalog_item_id, quantity, query)
+    return calculate_project(conn, project_id)
+
+
+def insert_catalog_line(conn, project_id, catalog_item_id, quantity, query="", *, item_cache=None):
+    """Copy a catalog assembly into the estimate. Batch callers calculate totals once."""
     _project_row(conn, project_id)
-    item = get_catalog_item(conn, catalog_item_id)
+    if item_cache is None:
+        item = get_catalog_item(conn, catalog_item_id)
+    else:
+        if catalog_item_id not in item_cache:
+            item_cache[catalog_item_id] = get_catalog_item(conn, catalog_item_id)
+        item = item_cache[catalog_item_id]
     if not item or not item["is_active"]:
         raise LookupError("Catalog item not found")
     quantity = _nonnegative(quantity, "Estimate quantity")
@@ -182,7 +193,7 @@ def add_catalog_line(
     conn.execute('UPDATE project_lines SET size_snapshot=? WHERE id=?',(item.get('assembly_size',''),line_id))
     record_selection(conn, query or item["name"], catalog_item_id)
     conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (now, project_id))
-    return calculate_project(conn, project_id)
+    return line_id
 
 
 def _copy_line_components(conn: sqlite3.Connection, line_id: int, item: dict[str, Any]) -> None:

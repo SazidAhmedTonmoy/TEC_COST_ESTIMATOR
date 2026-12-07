@@ -57,6 +57,13 @@ SECTIONS = [
             'Use Manage Project to update its brief, team assignments and workflow.',
             'Select Opportunities to open the linked Tender opportunity. If several are linked, choose one from the list. The button is disabled when there are no links.',
         ], 'Changes to costing settings affect project calculations; check totals before exporting.'),
+        ('linked-takeoff', 'Import takeoff workbooks and generate an estimate', [
+            'Open an estimate from the Estimator or an Opportunity. Its Takeoff opens with the project. Choose Open full takeoff for a larger workspace.',
+            'Use Upload workbooks to select up to four Excel schedules. Review the workbook list, drawing reference, source location, measured quantity and catalog match.',
+            'Choose Map item or Mappings to add or edit reusable keyword rules. Measure records a confirmed quantity, run count or run length. Pending rows update when a mapping changes.',
+            'Select ready rows and choose Generate estimate. Review the zero-quantity feed allowances, flagged linear components and any changes in a revised source file.',
+            'To start before an estimate exists, use Takeoff, New standalone takeoff, then Link to estimate. Choose an existing estimate or create one.',
+        ], 'Shared mapping edits affect pending takeoffs across projects. Verify any disputed catalog ID or unit before clearing a hold.'),
         ('project-progress', 'Project progress and deadlines', [
             'Use the Progress dropdown above the project name.',
             'Choose Not started, In progress, In review, Submitted or Closed as appropriate.',

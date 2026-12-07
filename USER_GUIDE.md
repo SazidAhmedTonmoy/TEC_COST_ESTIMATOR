@@ -2,9 +2,18 @@
 
 **Electrical Estimating & Tender Management Platform** · **From Opportunity to Award**
 
-Version 3.9.2 · Estimator and Tenders
+Version 4.0 · Estimator and Tenders
 
 Open **? Help** inside the website to search these instructions.
+
+## Takeoff to estimate
+
+1. Open an estimate from the Project Board or Opportunities. Its Takeoff opens in Build Estimate. **Open full takeoff** provides more room to review rows. From the sidebar, **Takeoff → New standalone takeoff** starts a private draft. **Link to estimate** attaches its lists to an editable estimate or creates a named estimate.
+2. Choose **Upload workbooks** and select up to four .xlsx files at a time. Each filename names a list. TEC Flow reads counted devices, total metres and from/to cable schedules. It reconciles repeated detail sheets within each workbook.
+3. Check the source reference, sheet, row, unit and mapped catalog item. **Measure** records a confirmed total, run count or length per run. A blank field uses the source value. TBC and unmeasured rows stay in quantity review.
+4. Select individual rows, the current page, or **Select all ready** across lists. **Generate estimate** adds the selected items and copies their catalog components. Grouped outlet mappings add the selected quantities into one estimate line. Submains retain separate routes. Required feed and DALI programming allowances start at zero and are highlighted yellow. Review red linear items for component lengths and yellow track notes for bends and tees.
+5. **Mappings** lets you create, edit and disable reusable rules. Specify the scope, keywords, quantity method and catalog ID or exact name. Enter alternatives one per line. A more specific match wins. Equally specific conflicting matches require review. A hold reason blocks the rule until you verify its target and clear the reason. Rules apply to pending rows in all projects. Existing and demolition rows use their own scopes.
+6. Re-uploading an identical workbook keeps its existing list. A revised workbook with the same list name updates its source rows. A generated row changed or removed in a revision is marked **Source changed**. Open its estimate item to reconcile it. To regenerate a separately mapped line, remove that estimate item, then refresh the takeoff and select its source again. Removing a grouped line releases all its linked rows.
 
 ## Getting started
 

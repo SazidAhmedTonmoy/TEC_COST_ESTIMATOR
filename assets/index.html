@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="/assets/spacing-v378.css?v=3.7.8">
   <link rel="stylesheet" href="/assets/ux-v3715.css?v=3.7.15">
   <link rel="stylesheet" href="/assets/workspace-layout.css?v=3.9">
+  <link rel="stylesheet" href="/assets/takeoff.css?v=4.0">
 </head>
 <body class="app-loading">
   <div id="startup-screen" role="status" aria-live="polite"><div><div class="loader" aria-hidden="true"></div><p id="startup-message">Loading your workspace…</p><button class="button primary hidden" id="startup-retry" type="button">Try again</button></div></div>
@@ -193,6 +194,10 @@
 
       <section id="estimate-view" class="view">
         <div class="estimate-ux-heading"><div id="estimate-save-state" class="estimate-save-state" role="status" aria-live="polite" data-status="idle"><span class="save-dot" aria-hidden="true"></span><span class="save-text">Choose a project to begin</span></div><div class="estimate-header-actions"><div id="estimate-header-progress"></div><button type="button" id="estimate-opportunities-button" class="button secondary" disabled title="Select an estimate to view its linked opportunities.">Opportunities</button></div></div>
+        <details id="estimate-takeoff" class="panel takeoff-inline" open hidden>
+          <summary><strong>Takeoff</strong> <span id="estimate-takeoff-summary"></span></summary>
+          <div id="estimate-takeoff-host"></div>
+        </details>
         <div id="estimate-save-alert" class="estimate-save-alert hidden" role="alert"><span id="estimate-save-alert-message"></span><button id="estimate-retry-save" type="button" class="button secondary small">Retry saving</button></div>
         <div id="estimate-project-brief" class="estimate-project-brief"></div>
         <div id="collaboration-status" class="collaboration-status" aria-live="polite"></div>
@@ -272,7 +277,11 @@
       </section>
 
       <section id="takeoff-view" class="view" aria-label="Takeoff">
-        <div class="panel empty-state"><h2>Under Development</h2></div>
+        <div class="takeoff-toolbar takeoff-nav">
+          <label>Estimate or standalone takeoff<select id="takeoff-picker"></select></label>
+          <button class="button secondary small" type="button" data-to="new-draft">New standalone takeoff</button>
+        </div>
+        <div id="takeoff-page-host" class="panel"></div>
       </section>
 
       <section id="catalog-view" class="view">
@@ -395,7 +404,7 @@
     <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
   </button>
   <button class="floating-search-button hidden" id="light-price-floating-search" type="button" aria-label="Go to light price search" title="Go to light price search"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
-  <button class="floating-category-button hidden" id="toggle-all-categories" type="button" aria-label="Collapse all categories" title="Collapse all categories"><span aria-hidden="true">−</span></button>
+  <button class="floating-category-button hidden" id="toggle-all-categories" type="button" aria-label="Collapse all categories" title="Collapse all categories"><span aria-hidden="true">▲</span></button>
   <button class="floating-bottom-button hidden" id="floating-bottom-button" type="button" title="Go to end of estimate" aria-label="Go to bottom of estimate">↓</button>
   <dialog id="quick-search-dialog" aria-labelledby="quick-search-title">
     <div class="dialog-card">
@@ -479,6 +488,10 @@
 <p class="helper-text">Save a named copy before making changes. <strong>View</strong> shows a saved snapshot; <strong>Compare</strong> shows differences. Neither action changes the working estimate.</p>
 <form id="revision-form" class="inline-form"><label>Revision name<input id="revision-label" maxlength="100" required placeholder="Original / Revision 1 / Final Submission"></label><button class="button primary">Save current estimate</button></form>
 <div class="revision-workspace"><section id="revision-list" aria-label="Saved revisions"></section><section id="revision-comparison" role="region" aria-label="Revision details"></section></div></dialog>
+  <dialog id="takeoff-dialog" class="takeoff-dialog" aria-labelledby="takeoff-dialog-title">
+    <div class="dialog-heading"><h2 id="takeoff-dialog-title">Takeoff</h2><button type="button" class="button secondary small" data-to="close">Close</button></div>
+    <div id="takeoff-dialog-body"></div><p id="takeoff-dialog-error" role="alert"></p>
+  </dialog>
   <dialog id="estimate-opportunities-dialog" aria-labelledby="estimate-opportunities-title">
     <div class="dialog-heading"><h2 id="estimate-opportunities-title">Linked opportunities</h2><button type="button" class="button secondary small" data-close="estimate-opportunities-dialog">Close</button></div>
     <ul id="estimate-opportunities-list"></ul>
@@ -486,6 +499,6 @@
 <dialog id="price-dialog" class="productivity-dialog"><div class="dialog-heading"><h2>Price history & source</h2><button class="button secondary" data-close="price-dialog">Close</button></div>
 <form id="price-source-form" class="inline-form"><label>Supplier<input id="price-supplier" maxlength="1000"></label><label>Quote date<input id="price-date" type="date"></label><label>Source / reference<input id="price-source" maxlength="1000" required></label><button class="button primary">Record current price source</button></form><div id="price-history-list"></div></dialog>
   
-  <script src="/assets/app.c93c3b008eb8.js" defer></script>
+  <script src="/assets/app.061ed3c81b76.js" defer></script>
 </body>
 </html>
