@@ -7,6 +7,7 @@ team explicitly assigned to it, not for every team member.
 """
 from __future__ import annotations
 
+from .roles import has_workspace_admin_access
 import re
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -58,7 +59,7 @@ def summary(user, *, mode='month', period='', store=None, today=None):
     window = period_dates(mode, period, today=today)
     with connect() as conn:
         current = conn.execute('SELECT role,is_active FROM users WHERE id=?', (user.get('id'),)).fetchone()
-        if not current or not current['is_active'] or current['role'] != 'admin':
+        if not current or not current['is_active'] or not has_workspace_admin_access(current['role']):
             raise AccessError(403, 'Administrator access is required for team summary.')
         rows = [dict(r) for r in conn.execute('SELECT id,name FROM teams ORDER BY name COLLATE NOCASE')]
         for team in rows:

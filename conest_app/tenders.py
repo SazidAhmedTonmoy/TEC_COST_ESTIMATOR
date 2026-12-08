@@ -1,5 +1,6 @@
 """TEC Flow Tenders local web app. Python 3.10+; standard library only."""
 from __future__ import annotations
+from .roles import has_workspace_admin_access
 import json
 import os
 import threading
@@ -1004,7 +1005,7 @@ class Store:
         with self.connect(write=True) as db:
             row = self.find(db,'reminders',identifier)
             item = json.loads(row['body'])
-            require_reminder_owner(item, user['id'], project_admin=user['role']=='admin' and not personal)
+            require_reminder_owner(item, user['id'], project_admin=has_workspace_admin_access(user['role']) and not personal)
             if type(b.get('revision')) is not int or b['revision'] != item.get('revision',0):
                 raise ValidationError('This schedule changed. Refresh before deleting.',409)
             sid = row['submission_id']
@@ -1060,7 +1061,7 @@ class Store:
         with self.connect(write=True) as db:
             row=self.find(db,'submissions',sid)
             item=json.loads(row['body'])
-            if user['role']!='admin' and item.get('createdBy')!=user['id']:
+            if not has_workspace_admin_access(user['role']) and item.get('createdBy')!=user['id']:
                 raise ValidationError('Only an administrator or the tender creator can delete it.',403)
             if type(body.get('revision')) is not int or body['revision']!=row['revision']:
                 raise ValidationError('This tender changed. Refresh before deleting.',409)

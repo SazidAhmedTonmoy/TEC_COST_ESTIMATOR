@@ -1,3 +1,4 @@
+import { workspaceAdmin, roleLabel } from '../lib/workspace-role';
 'use client';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {ArrowRight,Camera,CheckCircle2} from 'lucide-react';
@@ -49,7 +50,7 @@ function ProfileTeams({user}:{user:ProfileUser}){
   return ()=>controller.abort();
  },[user.id]);
  return <section className="panel profile-panel profile-team-panel">
-  <h2>{user.role==='admin'?'Teams overview':'My team'}</h2>
+  <h2>{workspaceAdmin(user.role)?'Teams overview':'My team'}</h2>
   <div className="profile-team-list">
    {error?<p role="alert">{error}</p>:teams===null?<p role="status">Loading teams…</p>:teams.length?teams.map(team=>
     <article className="team-card" key={team.id}><h3>{team.name}</h3><p>{team.members.filter(member=>member.is_active).length} active members</p>
@@ -158,7 +159,7 @@ export default function TenderProfile({user,onUpdated,onDirtyChange}:{
      <label>Job title<input maxLength={120} autoComplete="organization-title" value={form.job_title} onChange={e=>change('job_title',e.target.value)}/></label>
      <label><span>Email <small className="optional-label">(optional)</small></span><input type="email" maxLength={254} autoComplete="email" value={form.email} onChange={e=>change('email',e.target.value)}/></label>
      <label><span>Contact no. <small className="optional-label">(optional)</small></span><input type="tel" placeholder="e.g. +61 4xx xxx xxx" maxLength={50} autoComplete="tel" value={form.contact_number} onChange={e=>change('contact_number',e.target.value)}/></label>
-     <label>Role<input readOnly disabled value={user.role==='admin'?'Admin':'User'}/></label>
+     <label>Role<input readOnly disabled value={roleLabel(user.role)}/></label>
      <label>My homepage<select value={form.homepage} onChange={e=>change('homepage',e.target.value)}><option value="auto">Use role / team default</option><option value="estimator">Estimator</option><option value="tenders">Tenders</option></select><small className="helper-text">Currently opens {user.homepage==='tenders'?'Tenders':'Estimator'}. Changes apply the next time you sign in.</small></label>
     </div>
     <fieldset className="profile-security"><legend>Password &amp; Security</legend>

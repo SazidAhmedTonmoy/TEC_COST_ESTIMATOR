@@ -1,3 +1,8 @@
+function workspaceAdmin(role) { return role==='admin' || role==='pseudo_admin'; }
+function accountRoleLabel(role, compact=false) {
+  if(role==='pseudo_admin')return compact?'P. Admin':'Pseudo Admin';
+  return role==='admin'?'Admin':'User';
+}
 /* Project board, account administration and deadline calendar. */
 const workspaceState = { teamSummary: null, teamSummaryKey: '', teamSummaryFetched: 0, teamSummaryPending: null, teamSummaryPendingKey: '', teamSummaryRequest: 0, teamSummaryError: '', summaryMode: 'month', summaryPeriod: '', boardMonth: '', filter: 'recent', reminderRows: [], boardView: 'cards', boardSort: 'newest', users: [], teams: [], notesProjectId: null, notesRequest: 0, noteCounts: {}, noteStatusRequests: {}, noteReadPending: {}, notesSyncBusy: false, teamId: null, briefId: null, userId: null, month: new Date(new Date().getFullYear(), new Date().getMonth(), 1), briefRequest: 0, calendarDay: '' };
 const statusNames = { draft: 'Not started', in_progress: 'In progress', in_review: 'In review', submitted: 'Submitted', closed: 'Closed' };
@@ -23,13 +28,15 @@ function setAccount(user, token) {
     try{const saved=localStorage.getItem('conest-project-sort-v31-'+user.id);if(['recent','name','name-desc','deadline','deadline-desc','newest','cost-high','cost-low'].includes(saved))workspaceState.boardSort=saved;}catch(_){}
     try{const saved=localStorage.getItem('conest-project-view-'+user.id);if(['cards','list'].includes(saved))workspaceState.boardView=saved;}catch(_){}
   }
-  $$('.user-only').forEach(el=>el.classList.toggle('hidden',user.role==='admin'));
-  if(user.role==='admin' && workspaceState.filter==='team') workspaceState.filter='all';
+  const hideTeamFilter=user.role==='admin' || (user.role==='pseudo_admin' && !user.team_ids?.length);
+  $$('.user-only').forEach(el=>el.classList.toggle('hidden',hideTeamFilter));
+  if(hideTeamFilter && workspaceState.filter==='team') workspaceState.filter='all';
   $('#account-name').textContent = user.name;
   if(typeof renderAccountAvatar==='function')renderAccountAvatar(user);
-  $('#account-role').textContent = [user.job_title, user.role === 'admin' ? 'Admin' : 'User'].filter(Boolean).join(' · ');
+  $('#account-role').textContent = [user.job_title, accountRoleLabel(user.role)].filter(Boolean).join(' · ');
   $('.app-shell').classList.remove('hidden');
   $('#login-screen').classList.add('hidden');
+  $$('.workspace-admin-only').forEach(element=>element.classList.toggle('hidden',!workspaceAdmin(user.role) || Boolean(user.must_change_password)));
   $$('.admin-only').forEach(element => element.classList.toggle('hidden',user.role !== 'admin' || Boolean(user.must_change_password)));
 }
 function showLogin() {
@@ -94,7 +101,7 @@ async function submitWithButton(event, action) {
 
 function individualNames(project) { return (project.individual_users||[]).map(u=>u.name+(u.is_active?'':' (inactive)')).join(', '); }
 function teamNames(project) { return (project.teams || []).map(t=>t.name).join(', ') || 'No team assigned'; }
-function inReviewQueue(project) { return state.user?.role === 'admin' && project.needs_admin_review; }
+function inReviewQueue(project) { return workspaceAdmin(state.user?.role) && project.needs_admin_review; }
 function renderHome() {
   if (!state.user) return;
   const projects = state.projects;
@@ -102,7 +109,7 @@ function renderHome() {
   $('#welcome-date').textContent = new Date().toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   renderProjectBoard();
   if(state.view==='home'&&typeof loadReminders==='function')loadReminders().catch(error=>{toast('Deadlines could not be refreshed: '+error.message,true);});
-  if(state.user.role==='admin'){renderTeamSummary();if(state.view==='home')loadTeamSummary().catch(()=>{});}
+  if(workspaceAdmin(state.user.role)){renderTeamSummary();if(state.view==='home')loadTeamSummary().catch(()=>{});}
   renderSchedule();
   const values = new Map();
   projects.filter(isOpenProject).forEach(p=>values.set(p.currency,(values.get(p.currency)||0)+Number(p.totals?.quoted||0)));
@@ -127,7 +134,7 @@ function sydneyISOWeek(){
 }
 function teamSummaryPeriod(){return workspaceState.summaryPeriod||(workspaceState.summaryMode==='week'?sydneyISOWeek():sydneyMonth());}
 function renderTeamSummary(){
-  if(state.user?.role!=='admin')return;
+  if(!workspaceAdmin(state.user?.role))return;
   const box=$('#team-workload-content');if(!box)return;
   const mode=workspaceState.summaryMode,period=teamSummaryPeriod();
   $('#team-summary-mode').value=mode;
@@ -148,7 +155,7 @@ function renderTeamSummary(){
    '';
 }
 async function loadTeamSummary(force=false){
-  if(state.user?.role!=='admin')return;
+  if(!workspaceAdmin(state.user?.role))return;
   const uid=state.user.id,mode=workspaceState.summaryMode,period=teamSummaryPeriod();
   const key=`${uid}:${mode}:${period}`;
   if(!force&&workspaceState.teamSummaryPending&&workspaceState.teamSummaryPendingKey===key)return workspaceState.teamSummaryPending;
@@ -304,7 +311,7 @@ function renderEstimateBrief(project) {
   $('#estimate-project-brief').innerHTML = project.id ? `<div><h2>${escapeHtml(project.name)}</h2><p>${dateLabel(project.submission_deadline)} · ${escapeHtml(teamNames(project))}${project.can_edit?'':' · Read-only &middot; no edit access assigned'}</p></div><div class="estimate-project-actions"><button class="button secondary" type="button" data-project-brief="${project.id}">${project.can_edit?'Manage Project':'View Project'}</button><button type="button" data-project-notes="${project.id}" class="button secondary note-button" aria-label="Add Note${workspaceState.noteCounts[project.id]?' — unread notes':''}">${project.can_edit?'Add Note':'View notes'}<span class="note-unread-dot ${workspaceState.noteCounts[project.id]?'':'hidden'}" aria-hidden="true"></span></button><button class="button secondary" type="button" data-revisions="${project.id}">Revisions</button><button class="button secondary" type="button" data-breakdown="${project.id}">Breakdown</button><button class="button secondary" type="button" data-copy-project="${project.id}">Copy Project</button></div>` : '';
 }
 async function reviewOpenedProject(project) {
-  if (state.user.role==='admin' && project.needs_admin_review) {
+  if (workspaceAdmin(state.user.role) && project.needs_admin_review) {
     const result=await api(`/api/projects/${project.id}/review`,{method:'POST',body:{}});
     Object.assign(project,result.project);
     const board=state.projects.find(p=>p.id===project.id);
@@ -324,7 +331,7 @@ async function loadUsers(render=true) {
   const [result]=await Promise.all([api('/api/users'),loadTeams()]);
   workspaceState.users=result.users;
   if(render) {
-    $('#user-rows').innerHTML=result.users.map(u=>`<tr><td><strong>${escapeHtml(u.name)}</strong><small class="line-unit">${escapeHtml(u.job_title)}</small></td><td>${escapeHtml(u.username)}</td><td>${u.role==='admin'?'Admin':'User'}</td><td>${escapeHtml(u.role==='admin'?'All projects':workspaceState.teams.filter(t=>(u.team_ids||[]).includes(t.id)).map(t=>t.name).join(', ')||'No team')}</td><td>${u.is_active?'Active':'Inactive'}${u.must_change_password?' · Setup pending':''}</td><td><div class="user-action-buttons"><button class="button secondary small" type="button" data-performance="${u.id}">View Contribution</button><button class="button secondary small" type="button" data-edit-user="${u.id}">Edit user</button></div></td></tr>`).join('');
+    $('#user-rows').innerHTML=result.users.map(u=>`<tr><td><strong>${escapeHtml(u.name)}</strong><small class="line-unit">${escapeHtml(u.job_title)}</small></td><td>${escapeHtml(u.username)}</td><td>${accountRoleLabel(u.role,true)}</td><td>${escapeHtml(u.role==='admin'?'All projects':workspaceState.teams.filter(t=>(u.team_ids||[]).includes(t.id)).map(t=>t.name).join(', ')||'No team')}</td><td>${u.is_active?'Active':'Inactive'}${u.must_change_password?' · Setup pending':''}</td><td><div class="user-action-buttons"><button class="button secondary small" type="button" data-performance="${u.id}">View Contribution</button><button class="button secondary small" type="button" data-edit-user="${u.id}">Edit user</button></div></td></tr>`).join('');
     renderTeams();
   }
   return result.users;
@@ -455,7 +462,7 @@ function renderProfile() {
   $('#profile-contact').value=u.contact_number||'';
   if(typeof resetProfilePhoto==='function')resetProfilePhoto(u);
   $('#profile-email').value=u.email||'';$('#profile-name').value=u.name; $('#profile-username').value=u.username;
-  $('#profile-title').value=u.job_title; $('#profile-role').value=u.role==='admin'?'Admin':'User';
+  $('#profile-title').value=u.job_title; $('#profile-role').value=accountRoleLabel(u.role);
   $('#profile-homepage').value=u.preferred_homepage||'auto';
   $('#profile-homepage').disabled=false;
   $('#profile-homepage-note').textContent=`Currently opens ${u.homepage==='tenders'?'Tenders':'Estimator'}. Changes apply the next time you sign in.`;
@@ -524,14 +531,14 @@ function syncUserRole() {
   $('#user-team').disabled=admin;
   $('#user-memberships-fieldset').disabled=admin;
   if(admin) $('#user-team').value='';
-  $('#user-team-note').textContent=admin?'Admins can manage every project and have no team.':'A user can belong to multiple teams. The primary team is used for defaults; all memberships grant their team access.';
+  $('#user-team-note').textContent=admin?'Admins can manage every project and have no team.':$('#user-role').value==='pseudo_admin'?'Pseudo Admins can manage all projects and belong to multiple teams. Only full Admins can manage users and app settings.':'A user can belong to multiple teams. The primary team is used for defaults; all memberships grant their team access.';
 }
 function openTeamEditor(id=null) {
   const team=workspaceState.teams.find(t=>t.id===Number(id)); workspaceState.teamId=team?.id||null;
   $('#team-form').reset(); $('#team-dialog-title').textContent=team?'Edit team':'Add team'; $('#team-name').value=team?.name||'';
   $('#team-uses-estimator').checked=team?.uses_estimator??true;
   $('#team-default-homepage').value=team?.default_homepage||'estimator';
-  $('#team-member-options').innerHTML=workspaceState.users.filter(u=>u.role==='user').map(u=>`<label class="checkbox-label"><input type="checkbox" value="${u.id}" ${(u.team_ids||[]).includes(team?.id)?'checked':''}><span>${escapeHtml(u.name)}<small>${escapeHtml(u.team_name||'No team')}${u.is_active?'':' · Inactive'}</small></span></label>`).join('')||'<p class="helper-text">Add a user first.</p>';
+  $('#team-member-options').innerHTML=workspaceState.users.filter(u=>['user','pseudo_admin'].includes(u.role)).map(u=>`<label class="checkbox-label"><input type="checkbox" value="${u.id}" ${(u.team_ids||[]).includes(team?.id)?'checked':''}><span>${escapeHtml(u.name)}<small>${escapeHtml(u.team_name||'No team')}${u.is_active?'':' · Inactive'}</small></span></label>`).join('')||'<p class="helper-text">Add a user first.</p>';
   $('#team-dialog').showModal();
 }
 async function saveTeam() {
@@ -562,7 +569,7 @@ async function refreshBoard() {
 }
 
 async function loadMyTeam() {
-  $('#profile-team-title').textContent=state.user.role==='admin'?'Teams overview':'My team';
+  $('#profile-team-title').textContent=workspaceAdmin(state.user.role)?'Teams overview':'My team';
   const teams=await loadTeams();
   $('#my-team-details').innerHTML=teams.length?teams.map(t=>`<article class="team-card"><h3>${escapeHtml(t.name)}</h3><p>${t.members.filter(m=>m.is_active).length} active members</p><ul class="member-list">${t.members.map(m=>`<li><strong>${escapeHtml(m.name)}${m.id===state.user.id?' (you)':''}</strong><span>${escapeHtml(m.username)}${m.is_active?'':' · Inactive'}</span></li>`).join('')||'<li>No members yet</li>'}</ul></article>`).join(''):'<p class="helper-text">You are not currently assigned to a team. Your administrator can update your membership.</p>';
 }

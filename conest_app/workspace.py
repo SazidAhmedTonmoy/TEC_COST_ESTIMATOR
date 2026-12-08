@@ -1,5 +1,6 @@
 """Shared team projects, the admin review queue, and attributable activity."""
 from __future__ import annotations
+from .roles import has_workspace_admin_access
 from datetime import date
 from .accounts import AccessError, public_user
 from .utils import utc_now
@@ -58,9 +59,9 @@ def permissions(conn, project, user):
     actor = conn.execute('SELECT role,is_active FROM users WHERE id=?', (user['id'],)).fetchone()
     active = bool(actor and actor['is_active'])
     assigned = active and bool(conn.execute('''SELECT 1 FROM project_teams p JOIN user_team_memberships ut ON ut.team_id=p.team_id JOIN users u ON u.id=ut.user_id
-        WHERE p.project_id=? AND u.id=? AND u.role='user' AND u.is_active=1''',
+        WHERE p.project_id=? AND u.id=? AND u.role IN ('user','pseudo_admin') AND u.is_active=1''',
         (project['id'], user['id'])).fetchone())
-    admin = active and actor['role'] == 'admin'
+    admin = active and has_workspace_admin_access(actor['role'])
     owner = active and project['owner_id'] == user['id']
     individual = active and bool(conn.execute(
         'SELECT 1 FROM project_user_access WHERE project_id=? AND user_id=?',
@@ -163,7 +164,7 @@ def register_project(conn, project_id, user):
     conn.execute('UPDATE projects SET owner_id=?,created_by=?,needs_admin_review=? WHERE id=?',
                  (user['id'], user['id'], int(user['role']=='user'), project_id))
     record_activity(conn, project_id, user, 'Created project')
-    if user['role']=='user' and team:
+    if team:
         conn.execute('INSERT INTO project_teams VALUES (?,?,?,?)', (project_id, team, user['id'], utc_now()))
         name = conn.execute('SELECT name FROM teams WHERE id=?', (team,)).fetchone()[0]
         record_activity(conn, project_id, user, 'Shared with creator’s team', name)
@@ -172,7 +173,7 @@ def register_project(conn, project_id, user):
 
 
 def review_project(conn, project_id, user):
-    if user['role']!='admin': raise AccessError(403, 'Administrator access is required')
+    if not has_workspace_admin_access(user['role']): raise AccessError(403, 'Administrator access is required')
     project = get_project(conn, project_id)
     if project['needs_admin_review']:
         conn.execute('UPDATE projects SET needs_admin_review=0,admin_reviewed_at=?,admin_reviewed_by=? WHERE id=?',
@@ -214,7 +215,7 @@ def _validate_access_ids(conn, ids, kind, project):
             existing = conn.execute('SELECT 1 FROM project_user_access WHERE project_id=? AND user_id=?', (project['id'],uid)).fetchone()
             if not member['is_active'] and not existing:
                 raise ValueError('Only active users can be assigned to a project')
-            if member['role'] == 'admin' or uid == project['owner_id']:
+            if has_workspace_admin_access(member['role']) or uid == project['owner_id']:
                 if not existing:
                     raise ValueError('The owner and administrators already have full project access')
     return chosen
@@ -224,7 +225,7 @@ def project_access_options(conn, project_id, user):
     """A minimal, project-scoped assignment directory; not admin account access."""
     project = require_project(conn, project_id, user, 'manage')
     teams = [dict(r) for r in conn.execute("""SELECT t.id,t.name,COUNT(u.id) AS active_members
-        FROM teams t LEFT JOIN user_team_memberships ut ON ut.team_id=t.id LEFT JOIN users u ON u.id=ut.user_id AND u.is_active=1 AND u.role='user'
+        FROM teams t LEFT JOIN user_team_memberships ut ON ut.team_id=t.id LEFT JOIN users u ON u.id=ut.user_id AND u.is_active=1 AND u.role IN ('user','pseudo_admin')
         GROUP BY t.id ORDER BY t.name COLLATE NOCASE""")]
     users = [dict(r) for r in conn.execute("""SELECT u.id,u.name,u.username,u.team_id,u.is_active,t.name AS team_name
         FROM users u LEFT JOIN teams t ON t.id=u.team_id
@@ -329,7 +330,7 @@ def project_contributors(conn, project_id):
     grouping = 'a.project_id,' if project_id is None else ''
     return [dict(r) for r in conn.execute(f'''SELECT {selection}COALESCE(u.id,a.actor_id_snapshot) AS id,COALESCE(u.name,a.actor_name_snapshot,'Former user') AS name,COALESCE(u.username,a.actor_username_snapshot) AS username,COUNT(*) AS actions,
         MAX(a.created_at) AS last_activity,GROUP_CONCAT(DISTINCT a.team_name_snapshot) AS teams,
-        MAX(CASE WHEN a.role_snapshot='admin' THEN 1 ELSE 0 END) AS admin_contribution
+        MAX(CASE WHEN a.role_snapshot IN ('admin','pseudo_admin') THEN 1 ELSE 0 END) AS admin_contribution
         FROM project_activity a LEFT JOIN users u ON u.id=a.user_id
         WHERE {condition} AND a.action IN ('Created project','Updated estimate settings','Added estimate item',
         'Updated estimate item','Removed estimate item','Saved manual estimate item','Changed project status',

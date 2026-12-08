@@ -5,6 +5,7 @@ original JSON. A contact ID belongs to one builder; edits are revision checked.
 """
 from __future__ import annotations
 
+from .roles import has_workspace_admin_access
 from copy import deepcopy
 import json
 import re
@@ -508,7 +509,7 @@ def directory(store, user=None):
     from .opportunity_retention import active_sql
     with store.connect() as db:
         db.execute('BEGIN')
-        allowed = _deletable_builders(db, access) if access and access['actor']['role'] != 'admin' else set()
+        allowed = _deletable_builders(db, access) if access and not has_workspace_admin_access(access['actor']['role']) else set()
         builders = {row['builder_key']: {'builder': row['name'], 'contacts': []} for row in db.execute(
             'SELECT builder_key,name FROM opportunity_builders WHERE ' + active_sql('builder', 'opportunity_builders.builder_key'))}
         for row in db.execute('SELECT body FROM submissions'):
@@ -519,7 +520,7 @@ def directory(store, user=None):
             group = builders.setdefault(row['builder_key'], {'builder': row['builder'], 'contacts': []})
             person = _contact(row)
             if access is not None:
-                person['canDelete'] = access['actor']['role'] == 'admin' or row['builder_key'] in allowed
+                person['canDelete'] = has_workspace_admin_access(access['actor']['role']) or row['builder_key'] in allowed
             group['contacts'].append(person)
         for group in builders.values():
             group['contacts'].sort(key=lambda person: (person['name'].casefold(), ';'.join(person['emails']).casefold(), person['id']))
@@ -579,7 +580,7 @@ def delete(store, payload, user):
         if not row:
             raise tenders.ValidationError('This contact no longer exists. Refresh the contact list.', 404)
         key, builder, deleted = row['builder_key'], row['builder'], _contact(row)
-        if actor['role'] != 'admin' and key not in _deletable_builders(db, access):
+        if not has_workspace_admin_access(actor['role']) and key not in _deletable_builders(db, access):
             raise tenders.ValidationError('Only an administrator or a user assigned to this builder’s opportunities or projects can delete its contacts.', 403)
         if revision != row['revision']:
             raise tenders.ValidationError('This contact changed in another window. Refresh it before deleting.', 409)

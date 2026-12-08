@@ -6,6 +6,7 @@ uses an optimistic revision inside one SQLite write transaction.
 """
 from __future__ import annotations
 
+from .roles import has_workspace_admin_access
 import json
 import ipaddress
 import math
@@ -87,7 +88,7 @@ def _actor(user, users):
 def permissions(item, actor):
     memberships = set(actor.get('team_ids') or ([actor['team_id']] if actor.get('team_id') else []))
     team_member = bool(memberships)
-    administrator = actor['role'] == 'admin'
+    administrator = has_workspace_admin_access(actor['role'])
     creator = item.get('createdBy')
     # New opportunities retain the creator's teams at creation. For an older
     # record, a known directory entry distinguishes a teamless user from an
@@ -359,7 +360,7 @@ def _recipients(item, users, include_admin=True):
     individual.add(item.get('createdBy'))
     teams = set(item.get('assignedTeamIds', [])) | set(item.get('editorTeamIds', []))
     return {u['id'] for u in users if u['id'] in individual or bool(set(u.get('teamIds') or ([u['teamId']] if u.get('teamId') else [])).intersection(teams))
-            or (include_admin and u['role'] == 'admin')}
+            or (include_admin and has_workspace_admin_access(u['role']))}
 
 
 def _notify(db, recipient_ids, event_key, kind, item, message, created_at=None):
@@ -962,7 +963,7 @@ def list_opportunities(store, filters, user):
             'builders': sorted(builders.values(), key=str.casefold),
             'teamCounts': [{**team, 'count': assigned.get(team['id'], 0)} for team in teams],
             'unassignedCount': unassigned,
-            'canApprove': actor['role'] == 'admin' or bool(actor.get('team_ids'))}
+            'canApprove': has_workspace_admin_access(actor['role']) or bool(actor.get('team_ids'))}
 
 
 
@@ -1019,7 +1020,7 @@ def regions(store, user, payload=None):
     _, users = directory()
     actor = _actor(user, users)
     if payload is not None:
-        if actor['role'] != 'admin':
+        if not has_workspace_admin_access(actor['role']):
             raise tenders.ValidationError('Only an administrator can change region defaults.', 403)
         code = _region_code(payload.get('code'))
         origin = tenders.text(payload.get('origin'), 'Distance origin', required=True, limit=1000)
@@ -1272,7 +1273,7 @@ def import_records(store, records, actor, source, seed_key=None, expected_genera
             _activity(store, db, actor, 'Imported opportunities Excel', {'id': '', 'project': source}, {
                 'opportunityImport': True, 'filename': source, 'added': added, 'updated': 0, 'skipped': duplicates})
             if added:
-                for uid in {u['id'] for u in users if u['role'] == 'admin'} | {actor['id']}:
+                for uid in {u['id'] for u in users if has_workspace_admin_access(u['role'])} | {actor['id']}:
                     db.execute('''INSERT INTO tender_notifications
                         (id,user_id,kind,target_kind,target_id,title,message,created_at,event_key)
                         VALUES(?,?,?,?,?,?,?,?,?)''', (str(uuid.uuid4()), uid, 'import', 'opportunity', identifiers[0],

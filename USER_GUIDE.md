@@ -2,9 +2,13 @@
 
 **Electrical Estimating & Tender Management Platform** · **From Opportunity to Award**
 
-Version 4.0.2 · Estimator and Tenders
+Version 4.0.3 · Estimator and Tenders
 
 Open **? Help** inside the website to search these instructions.
+
+## Pseudo Admin access
+
+In **Administration → Manage Users**, choose **Add user** or **Edit user** and select **Pseudo Admin**. Choose an optional primary team and any additional teams, then save. The directory displays **P. Admin**. Pseudo Admins can manage projects across teams, review estimates and manage tenders. Full Admins control Manage Users and App Settings. A role change takes effect on the next sign-in.
 
 ## Takeoff to estimate
 

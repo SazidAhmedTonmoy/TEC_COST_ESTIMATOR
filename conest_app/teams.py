@@ -1,4 +1,5 @@
 """Editable teams and live team-based project access."""
+from .roles import has_workspace_admin_access
 from .utils import utc_now
 from .accounts import AccessError
 
@@ -79,7 +80,7 @@ def initialize_multi_team(conn):
         team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
         PRIMARY KEY(user_id,team_id))''')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_multi_team ON user_team_memberships(team_id,user_id)')
-    conn.execute("INSERT OR IGNORE INTO user_team_memberships(user_id,team_id) SELECT id,team_id FROM users WHERE role='user' AND team_id IS NOT NULL")
+    conn.execute("INSERT OR IGNORE INTO user_team_memberships(user_id,team_id) SELECT id,team_id FROM users WHERE role IN ('user','pseudo_admin') AND team_id IS NOT NULL")
 
 
 def user_team_ids(conn,user_id):
@@ -111,7 +112,7 @@ def effective_homepage(conn,user_id,role,team_ids,primary_id=None):
     row=conn.execute('SELECT value FROM settings WHERE key=?',(f'user_homepage:{user_id}',)).fetchone()
     if row and row['value'] in ('estimator','tenders'):return row['value']
     if role=='admin':return 'estimator'
-    if not team_ids:return 'tenders'
+    if not team_ids:return 'estimator' if role=='pseudo_admin' else 'tenders'
     chosen=primary_id if primary_id in team_ids else team_ids[0]
     team=conn.execute('SELECT name FROM teams WHERE id=?',(chosen,)).fetchone()
     return team_default_homepage(conn,chosen,team['name']) if team else 'tenders'
@@ -139,8 +140,8 @@ def validate_team(conn, role, team_id):
 
 
 def list_teams(conn, user):
-    where='' if user['role']=='admin' else ' WHERE id IN (SELECT team_id FROM user_team_memberships WHERE user_id=?)'
-    args=() if user['role']=='admin' else (user['id'],)
+    where='' if has_workspace_admin_access(user['role']) else ' WHERE id IN (SELECT team_id FROM user_team_memberships WHERE user_id=?)'
+    args=() if has_workspace_admin_access(user['role']) else (user['id'],)
     result=[]
     for row in conn.execute('SELECT * FROM teams'+where+' ORDER BY name COLLATE NOCASE',args):
         team=dict(row)
@@ -148,7 +149,7 @@ def list_teams(conn, user):
         team['default_homepage']=team_default_homepage(conn,team['id'],team['name'])
         team['members']=[dict(u) for u in conn.execute('''SELECT u.id,u.name,u.username,u.is_active FROM users u
             JOIN user_team_memberships ut ON ut.user_id=u.id
-            WHERE ut.team_id=? AND u.role='user' ORDER BY u.name COLLATE NOCASE''',(team['id'],))]
+            WHERE ut.team_id=? AND u.role IN ('user','pseudo_admin') ORDER BY u.name COLLATE NOCASE''',(team['id'],))]
         result.append(team)
     return result
 
@@ -183,7 +184,7 @@ def save_team(conn, payload, actor, team_id=None):
             raise ValueError('Choose valid team members')
         for uid in ids:
             member=conn.execute('SELECT role FROM users WHERE id=?',(uid,)).fetchone()
-            if not member or member['role']!='user':raise ValueError('Only users can be team members; admins manage all teams')
+            if not member or member['role'] not in ('user','pseudo_admin'):raise ValueError('Choose a User or Pseudo Admin for team membership')
         before={r[0] for r in conn.execute('SELECT user_id FROM user_team_memberships WHERE team_id=?',(team_id,))}
         selected=set(ids)
         for uid in before-selected:

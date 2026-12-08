@@ -4,6 +4,7 @@ Counts are for OPEN Estimator projects, not Tender opportunities/submissions.
 A project is attributed to its owner or a current explicit individual editor.
 Team-wide sharing is reported separately rather than counted once per colleague.
 """
+from .roles import has_workspace_admin_access
 from collections import defaultdict
 from datetime import date, timedelta, datetime
 from zoneinfo import ZoneInfo
@@ -25,12 +26,12 @@ def workload(conn, actor, *, today=None, window_days=7):
     last = today + timedelta(days=window_days)
     teams = [dict(row) for row in conn.execute(
         'SELECT id,name FROM teams ORDER BY name COLLATE NOCASE')]
-    if current['role'] != 'admin':
+    if not has_workspace_admin_access(current['role']):
         teams = [t for t in teams if t['id'] == current['team_id']]
     members = [dict(row) for row in conn.execute('''
-        SELECT id,name,team_id FROM users WHERE role='user' AND is_active=1
+        SELECT id,name,team_id FROM users WHERE role IN ('user','pseudo_admin') AND is_active=1
         ORDER BY name COLLATE NOCASE,id''')]
-    if current['role'] != 'admin':
+    if not has_workspace_admin_access(current['role']):
         # An unassigned account has no team membership: never expose other
         # unaffiliated users' personal workload through the null team ID.
         if current['team_id'] is None:

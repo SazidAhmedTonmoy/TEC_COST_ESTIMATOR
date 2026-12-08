@@ -1,4 +1,6 @@
-# TEC Flow — v4.0.2
+# TEC Flow — v4.0.3
+
+**Pseudo Admin** has workspace-wide access in Estimator and Tenders and can belong to multiple teams. Full Admins manage accounts, teams and App Settings.
 
 **Takeoff** shows saved takeoffs. Each new estimate gets a linked takeoff, including estimates created through Opportunities. **New takeoff** also supports standalone work and older estimates. Replace a workbook to update quantities on the same generated estimate lines. Choose among matching keyword rules for a single item, or delete a shared rule from **Keyword mappings**. Use the status chart to review workbook items, preview keyword rules against pending rows, then generate the selected estimate items. Review all matching rows in a single list. Edit or clear the takeoff description and correct quantities or units directly from any row. Compatible quantity changes update the linked estimate. Cable routes and distribution-board references appear in estimate Remarks. Deleting a takeoff removes its workbooks and keeps the linked estimate and generated items. Estimate category and item controls use ▲ to collapse and ▼ to expand.
 
@@ -6,7 +8,7 @@ In Build Estimate, use the branching-arrow button on a lighting item to compare 
 
 Excel export: area breakdown totals are linked on Estimate Summary, alternative prices are limited to the four lighting categories, and detail notes do not wrap. Category links select the actual detail range on the existing sheet; Excel controls its viewport in macro-free workbooks.
 
-The v4.0.2 updated-only package applies to v4.0.1. Existing estimates acquire the alternative-pricing field on startup. Priced quote revisions appear green in Tender Calendar. Revisions awaiting a price remain pink.
+The v4.0.3 updated-only package applies to v4.0.2. Existing estimates acquire the alternative-pricing field on startup. Priced quote revisions appear green in Tender Calendar. Revisions awaiting a price remain pink.
 
 **Tenders → Reminders** shows the signed-in user’s follow-ups, due count and alerts. Project Chase-up and Tender Calendar still show the shared schedule.
 
@@ -46,7 +48,7 @@ See [OPERATIONS.md](OPERATIONS.md) for encryption keys, recovery, load checks an
 
 ## Updating from v3.9.2
 
-Overlay the v4.0.2 updated-only files on the v4.0.1 source tree, or use the full v4.0.2 source package. Rebuild the Estimator assets with `python tools/build_frontend.py` and build Tenders with the deployment workflow below. The Estimator build removes superseded fingerprinted bundles. The server upgrades the existing Estimator database to schema 41 at startup.
+Overlay the v4.0.3 updated-only files on the v4.0.2 source tree, or use the full v4.0.3 source package. Rebuild the Estimator assets with `python tools/build_frontend.py` and build Tenders with the deployment workflow below. The Estimator build removes superseded fingerprinted bundles. The server upgrades the existing Estimator database to schema 42 at startup.
 
 ## Notification and screenshot import correction (v3.8.12)
 
@@ -183,8 +185,8 @@ the database to another path or host, configure the original key using
 
 ## Data compatibility
 
-- Application version: **4.0.2**
-- Estimator SQLite schema: **41**
+- Application version: **4.0.3**
+- Estimator SQLite schema: **42**
 - Tender data: additive shared contact directory and selection tables.
 - Database migration for v3.8.3: automatic, idempotent import of existing Tender and Open-Awarded contacts; original source records are preserved during migration.
 - v3.8.4 automatically adds deleted-contact records to prevent stale forms from restoring a removed contact.

@@ -1,4 +1,5 @@
 """HTTP account routes and server-side access checks for every API method."""
+from .roles import has_workspace_admin_access
 import hmac
 import os
 import re
@@ -59,7 +60,9 @@ class WorkspaceHTTP:
             raise accounts.AccessError(403, 'Choose a new password in My profile to finish setting up your account')
         admin_required = (path.startswith('/api/users') or (path.startswith('/api/teams') and mutation)
                           or (path.startswith('/api/settings') and mutation)
-                          or path.startswith('/api/backups') or path.endswith('/review'))
+                          or path.startswith('/api/backups'))
+        if path.endswith('/review') and not has_workspace_admin_access(self.user['role']):
+            raise accounts.AccessError(403, 'Project review access is required')
         if admin_required and self.user['role'] != 'admin':
             raise accounts.AccessError(403, 'Administrator access is required')
         match = re.match(r'^/api/projects/(\d+)(?:/|$)', path)

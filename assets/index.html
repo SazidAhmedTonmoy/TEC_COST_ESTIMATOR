@@ -104,7 +104,7 @@
       <section id="home-view" class="view active">
         <div class="workspace-welcome"><div><h2 id="welcome-name">Projects at a glance</h2><p id="welcome-date"></p></div><div class="home-project-actions"><label class="home-project-search"><span class="sr-only">Search all accessible projects</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input id="project-search" type="search" autocomplete="off" placeholder="Search all projects…" aria-label="Search all projects" title="Search all accessible projects regardless of month or status"></label><div class="home-project-button-row"><button type="button" id="home-new-project-button" class="button primary"><span aria-hidden="true">+</span> New Project</button><button type="button" id="project-json-open" class="button secondary">↥↧ Project JSON</button></div></div></div>
         <div id="home-metrics" class="metric-grid home-metrics"></div>
-        <section class="panel team-workload-panel admin-only" aria-labelledby="team-summary-title">
+        <section class="panel team-workload-panel workspace-admin-only" aria-labelledby="team-summary-title">
           <div class="panel-heading"><div><p class="eyebrow">Admin overview</p><h2 id="team-summary-title">Team activity</h2></div>
             <div class="team-summary-controls">
               <label for="team-summary-mode">View by<select id="team-summary-mode" aria-label="Team summary period type"><option value="week">Week</option><option value="month" selected>Month</option></select></label>
@@ -460,7 +460,7 @@
   <dialog id="user-dialog" aria-labelledby="user-dialog-title">
     <form id="user-form" class="dialog-card"><div class="dialog-heading"><h2 id="user-dialog-title">Add user</h2><button class="icon-button close-dialog" type="button" aria-label="Close">×</button></div>
       <label>Name<input id="user-name" required maxlength="120"></label><label>Username<input id="user-username" required minlength="3" maxlength="64" autocomplete="off" pattern="[A-Za-z0-9_.\-]+"></label><label>Job title<input id="user-title" maxlength="120"></label><label><span>Email <small class="optional-label">(optional)</small></span><input id="user-email" type="email" maxlength="254" autocomplete="off"></label><label><span>Contact no. <small class="optional-label">(optional)</small></span><input id="user-contact" type="tel" maxlength="50" autocomplete="off"></label>
-      <label>Role<select id="user-role"><option value="user">User</option><option value="admin">Admin</option></select></label>
+      <label>Role<select id="user-role"><option value="user">User</option><option value="pseudo_admin">Pseudo Admin</option><option value="admin">Admin</option></select></label>
       <label>Primary team<select id="user-team"></select></label><p id="user-team-note" class="helper-text"></p>
       <fieldset id="user-memberships-fieldset" class="assignment-fieldset"><legend>Team memberships (choose multiple)</legend><div id="user-membership-options"></div></fieldset>
       <label id="user-password-label">Temporary password<span class="password-field"><input id="user-password" type="password" minlength="8" maxlength="256" autocomplete="new-password"><button type="button" class="key-toggle" data-password-target="user-password" aria-pressed="false" aria-label="Show password">Show</button></span></label>
@@ -503,6 +503,6 @@
 <dialog id="price-dialog" class="productivity-dialog"><div class="dialog-heading"><h2>Price history & source</h2><button class="button secondary" data-close="price-dialog">Close</button></div>
 <form id="price-source-form" class="inline-form"><label>Supplier<input id="price-supplier" maxlength="1000"></label><label>Quote date<input id="price-date" type="date"></label><label>Source / reference<input id="price-source" maxlength="1000" required></label><button class="button primary">Record current price source</button></form><div id="price-history-list"></div></dialog>
   
-  <script src="/assets/app.783121187d62.js" defer></script>
+  <script src="/assets/app.bd435dd4e94b.js" defer></script>
 </body>
 </html>

@@ -1,4 +1,5 @@
 """Incremental, transactional workbook import. Never infer identity from row position."""
+from .roles import has_workspace_admin_access
 import hashlib
 import io
 import json
@@ -270,7 +271,7 @@ def import_workbook(store, filename, content, actor, expected=None):
             baselines[hk]={**base,**fields}
             if not updates: continue
             if kind == 'reminders' and old:
-                require_reminder_owner(old, actor['id'], project_admin=actor.get('role') == 'admin')
+                require_reminder_owner(old, actor['id'], project_admin=has_workspace_admin_access(actor.get('role')))
             counts[('followups' if kind=='chases' else 'reminders')+('Added' if old is None else 'Updated')]+=1
             item={**(old or {'id':identifier,'createdAt':timestamp()}),**updates}
             if kind == 'reminders' and old is None:

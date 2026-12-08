@@ -1,4 +1,5 @@
 """Tender routes share ConEst sessions, password policy and CSRF checks."""
+from .roles import has_workspace_admin_access
 import gzip
 import json
 from pathlib import Path
@@ -135,7 +136,7 @@ def route(h,path):
         if kind=='reminders' and body.get('id'):
             with store.connect() as db:sid=store.find(db,'reminders',body['id'])['submission_id']
         if kind in ('reminders','chases'):
-            result = routes[kind](body, project_admin=project_schedules and h.user['role']=='admin')
+            result = routes[kind](body, project_admin=project_schedules and has_workspace_admin_access(h.user['role']))
         else:
             result = routes[kind](body)
         if kind in ('submissions','submissions/batch'):

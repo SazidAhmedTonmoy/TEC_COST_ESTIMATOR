@@ -88,7 +88,7 @@ def initialize_accounts(conn):
             username TEXT NOT NULL COLLATE NOCASE UNIQUE,
             name TEXT NOT NULL, job_title TEXT NOT NULL DEFAULT '',
             password_hash TEXT NOT NULL,
-            role TEXT NOT NULL CHECK(role IN ('admin','user')),
+            role TEXT NOT NULL CHECK(role IN ('admin','user','pseudo_admin')),
             is_active INTEGER NOT NULL DEFAULT 1,
             must_change_password INTEGER NOT NULL DEFAULT 1,
             created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_login_at TEXT
@@ -146,8 +146,8 @@ def create_user(conn, payload):
     from .teams import validate_team
     username, name, job_title = validate_identity(payload)
     role = payload.get('role', 'user')
-    if role not in ('admin', 'user'):
-        raise ValueError('Choose admin or user')
+    if role not in ('admin', 'user', 'pseudo_admin'):
+        raise ValueError('Choose User, Pseudo Admin or Admin')
     team_id=validate_team(conn,role,payload.get('team_id'))
     contact = validate_contact(payload.get('contact_number', ''))
     email = validate_email(payload.get('email', ''))
@@ -189,7 +189,7 @@ def edit_user(conn, target_id, payload, actor, admin=False):
         raise ValueError('Choose a password different from your current password')
     role = payload.get('role', current['role']) if admin else current['role']
     active = payload.get('is_active', current['is_active']) if admin else current['is_active']
-    if role not in ('admin', 'user') or active not in (0, 1, False, True):
+    if role not in ('admin', 'user', 'pseudo_admin') or active not in (0, 1, False, True):
         raise ValueError('Invalid role or account status')
     team_id=validate_team(conn,role,payload.get('team_id',current['team_id']))
     if 'homepage' in payload and payload['homepage'] not in ('auto','estimator','tenders'):
