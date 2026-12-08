@@ -85,6 +85,10 @@ html[data-theme="dark"] :is(#takeoff-view, .takeoff-dialog) {
 .to-review, .to-quantity, .to-changed { color: var(--to-warning); background: var(--to-warning-bg); }
 .to-row-actions { margin-top: .25rem; gap: .25rem .7rem; }
 .to-row-actions .text-button { font-size: .8rem; padding: .15rem 0; color: var(--flow-accent-text); }
+.to-item-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: .1rem .7rem; }
+.takeoff-table .to-cell-edit { padding: .12rem 0; font-size: .79rem; color: var(--flow-accent-text); }
+.to-qty .to-cell-edit { display: block; }
+.takeoff-table .to-row-detail { white-space: pre-line; }
 .to-footer { margin-top: .65rem; }
 .to-allowances p { margin: .65rem 0 0; font-size: .85rem; }
 .to-allowances button { margin-top: .65rem; }

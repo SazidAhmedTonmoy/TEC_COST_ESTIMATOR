@@ -37,6 +37,18 @@ def selected(rows):
     return {'selected':[{'id':r['id'],'token':r['token']} for r in rows]}
 
 
+def cable_schedule(entries):
+    wb=Workbook()
+    ws=wb.active
+    ws.title='Submains'
+    ws.append(['Cable no','Source','Destination','Cable specification','Length (m)'])
+    for ref,destination,length in entries:
+        ws.append([ref,'MSB-G6',destination,'QA feeder',length])
+    stream=BytesIO()
+    wb.save(stream)
+    return parse_workbook('Q321-Takeoffs_Submains.xlsx',stream.getvalue())
+
+
 class TakeoffTests(TestCase):
     def setUp(self):
         self.tmp=TemporaryDirectory()
@@ -52,6 +64,98 @@ class TakeoffTests(TestCase):
 
     def item(self,conn,name,category='Power',components=None,unit='EA'):
         return create_manual_catalog_item(conn,dict(name=name,category_override=category,components=components,base_uom=unit))
+
+    def test_row_description_and_measurements_on_generated_and_removed_cables(self):
+        entries=[('7','TOB-L1.02',49.8),('7.1','DB-G.02',9.4)]
+        with transaction() as conn:
+            cable=self.item(conn,'185 mm² · Cable','Submains',unit='m')
+            takeoffs.save_rule(conn,dict(keywords=['QA feeder'],scope='submains',mode='route',catalog=cable['id']))
+            takeoffs.import_files(conn,self.ctx,[cable_schedule(entries)])
+            def first():
+                return next(r for r in takeoffs.preview(conn,self.ctx)['files'][0]['rows'] if r['ref']=='7')
+            def edit(row,value):
+                takeoffs.edit_description(conn,self.ctx,dict(id=row['id'],space=self.ctx['space'],
+                                         description=value,expected=row['description_version']))
+            def measure(row,qty,unit):
+                return takeoffs.correct_measurement(conn,self.ctx,dict(id=row['id'],quantity=qty,unit=unit,
+                                                    expected=row['measurement_version']))
+            original=first()
+            self.assertIn('MSB-G6 → TOB-L1.02',original['workbook_detail'])
+            edit(original,'Tender drawing A')
+            with self.assertRaises(AccessError):
+                edit(original,'Stale edit')
+            self.assertEqual(first()['token'],original['token'])
+            takeoffs.generate(conn,self.ctx,selected([first()]))
+            lid=first()['line_id']
+            def line():
+                return conn.execute('SELECT name_snapshot,quantity,notes FROM project_lines WHERE id=?',(lid,)).fetchone()
+            self.assertEqual(tuple(line()),(cable['name'],49.8,'MSB-G6 → TOB-L1.02'))
+            with self.assertRaises(AccessError):
+                measure(original,90,'m')
+            self.assertTrue(measure(first(),55,'metres')['updated_line'])
+            self.assertEqual(first()['workbook_measurement']['quantity'],49.8)
+            takeoffs.import_files(conn,self.ctx,[cable_schedule(entries[1:])])
+            self.assertEqual((first()['status'],first()['description_override']),('changed','Tender drawing A'))
+            edit(first(),'')
+            self.assertEqual(first()['description_override'],'')
+            self.assertTrue(measure(first(),60,'m')['updated_line'])
+            self.assertEqual(line()['quantity'],60)
+            self.assertIn('Removed',first()['reason'])
+            self.assertTrue(measure(first(),65,'EA')['review'])
+            self.assertEqual((first()['quantity'],first()['unit'],line()['quantity']),(65,'EA',60))
+            self.assertTrue(measure(first(),62,'m')['updated_line'])
+            self.assertEqual(line()['quantity'],62)
+            takeoffs.import_files(conn,self.ctx,[cable_schedule([('7','TOB-L1.02',63),entries[1]])])
+            self.assertEqual((first()['status'],first()['description_override'],line()['quantity']),('generated','',63))
+            edit(first(),None)
+            self.assertIsNone(first()['description_override'])
+            self.assertEqual(first()['workbook_detail'],original['workbook_detail'])
+            self.assertEqual(first()['item']['name'],cable['name'])
+            self.assertEqual(first()['rule_id'],original['rule_id'])
+            with self.assertRaises(AccessError):
+                takeoffs.edit_description(conn,dict(self.ctx,can_edit=False),dict(id=first()['id'],description='Read only'))
+
+    def test_manual_measurement_updates_only_its_group_contribution(self):
+        with transaction() as conn:
+            self.item(conn,'DGPO-10A with 5m cable')
+            book=workbook([['Power',1,'DGPO-10A-A','Double socket',None,2,0,2,'Nos'],
+                           [None,2,'DGPO-10A-B','Double socket',None,3,0,3,'Nos']])
+            takeoffs.import_files(conn,self.ctx,[book])
+            def rows():
+                return takeoffs.preview(conn,self.ctx)['files'][0]['rows']
+            takeoffs.generate(conn,self.ctx,selected(rows()))
+            lid=rows()[0]['line_id']
+            conn.execute("UPDATE project_lines SET quantity=6,notes='One spare' WHERE id=?",(lid,))
+            a,b=rows()
+            change=dict(id=a['id'],quantity=8,unit='EA',expected=a['measurement_version'])
+            self.assertTrue(takeoffs.correct_measurement(conn,self.ctx,change)['updated_line'])
+            self.assertEqual(tuple(conn.execute('SELECT quantity,notes FROM project_lines WHERE id=?',(lid,)).fetchone()),(12,'One spare'))
+            with self.assertRaises(AccessError):
+                takeoffs.correct_measurement(conn,self.ctx,dict(id=b['id'],quantity=4,expected=b['measurement_version']))
+            self.assertFalse(takeoffs.correct_measurement(conn,self.ctx,dict(change,expected=rows()[0]['measurement_version']))['updated_line'])
+            takeoffs.correct_measurement(conn,self.ctx,dict(id=a['id'],expected=rows()[0]['measurement_version']))
+            self.assertEqual(conn.execute('SELECT quantity FROM project_lines WHERE id=?',(lid,)).fetchone()[0],6)
+
+    def test_migrate_route_titles_preserves_manual_titles_remarks_and_catalog(self):
+        with transaction() as conn:
+            cable=self.item(conn,'Cable · 185 mm²','Submains',unit='m')
+            takeoffs.save_rule(conn,dict(keywords=['QA feeder'],scope='submains',mode='route',catalog=cable['id']))
+            takeoffs.import_files(conn,self.ctx,[cable_schedule([('1','A',8),('2','B',10),('3','C',12)])])
+            def rows():
+                return takeoffs.preview(conn,self.ctx)['files'][0]['rows']
+            takeoffs.generate(conn,self.ctx,selected(rows()))
+            a,b,c=rows()
+            for r in (a,b):
+                conn.execute('UPDATE project_lines SET name_snapshot=?,notes=? WHERE id=?',
+                    (cable['name']+' · '+r['route'],'Include glands' if r==a else r['route'],r['line_id']))
+            conn.execute("UPDATE project_lines SET name_snapshot='Custom · route',notes='Tender exception' WHERE id=?",(c['line_id'],))
+            conn.execute('UPDATE takeoff_rows SET active=0 WHERE id=?',(a['id'],))
+            for _ in range(2):
+                takeoffs.revisions.migrate_reference_titles(conn)
+            names=[tuple(conn.execute('SELECT name_snapshot,notes FROM project_lines WHERE id=?',(r['line_id'],)).fetchone()) for r in (a,b,c)]
+            self.assertEqual(names,[(cable['name'],'Include glands\n'+a['route']),(cable['name'],b['route']),('Custom · route','Tender exception')])
+            self.assertEqual([r['item']['name'] for r in rows()],[cable['name']]*3)
+            self.assertEqual(conn.execute('SELECT name FROM catalog_items WHERE id=?',(cable['id'],)).fetchone()[0],cable['name'])
 
     def test_directory_counts_visible_items_and_keeps_standalone_drafts_private(self):
         book=workbook([['Power',1,'DGPO-10A','Double socket',None,2,0,2,'Nos']],repeat=True)

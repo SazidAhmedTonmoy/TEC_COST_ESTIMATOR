@@ -8,7 +8,7 @@ from .workspace import record_activity
 
 
 def route(handler, path, import_slots):
-    match = re.fullmatch(r'/api/(projects/(\d+)/takeoff|takeoff/drafts/(\d+))(?:/(import|generate|measurement|mapping-choice|attach|rule-preview|rules|rules/\d+|workbooks/\d+(?:/replace)?))?',path)
+    match = re.fullmatch(r'/api/(projects/(\d+)/takeoff|takeoff/drafts/(\d+))(?:/(import|generate|description|measurement|mapping-choice|attach|rule-preview|rules|rules/\d+|workbooks/\d+(?:/replace)?))?',path)
     if not match and path not in ('/api/takeoff/directory','/api/takeoff/drafts','/api/takeoff/rules'):
         return False
     method = handler.command
@@ -87,7 +87,7 @@ def route(handler, path, import_slots):
                                         touch=bool(result['updated_lines']))
             finally:
                 import_slots.release()
-        elif method=='POST' and (action in ('measurement','mapping-choice','rules') or action=='attach' and draft or action=='generate' and pid):
+        elif method=='POST' and (action in ('description','measurement','mapping-choice','rules') or action=='attach' and draft or action=='generate' and pid):
             payload=handler._json_body()
             with handler._write_connection() as conn:
                 ctx=takeoffs.context(conn,handler.user,kind,key,edit=True)
@@ -97,9 +97,13 @@ def route(handler, path, import_slots):
                 elif action=='mapping-choice':
                     takeoffs.choose_row_mapping(conn,ctx,payload)
                     result={}
-                elif action=='measurement':
-                    takeoffs.correct_measurement(conn,ctx,payload)
+                elif action=='description':
+                    takeoffs.edit_description(conn,ctx,payload)
                     result={}
+                elif action=='measurement':
+                    result=takeoffs.correct_measurement(conn,ctx,payload)
+                    if pid and result['updated_line']:
+                        handler._audit(conn,key,'Updated estimate quantity from takeoff',f"Takeoff item {payload['id']}")
                 elif action=='attach':
                     linked=takeoffs.attach(conn,handler.user,key,payload)
                     handler._audit(conn,linked,'Linked standalone takeoff',ctx['name'])

@@ -8,7 +8,7 @@ from .accounts import AccessError
 from .estimate_options import LIGHTING_CATEGORIES
 from .projects import create_project, insert_catalog_line
 from .takeoff_import import number, words
-from .utils import clean_text, json_dumps, stable_hash, utc_now
+from .utils import clean_text, json_dumps, multiline_text, stable_hash, utc_now
 from .workspace import check_revision, permissions, register_project, require_project
 
 
@@ -36,7 +36,8 @@ def initialize(conn):
         conn.execute(sql)
     first_generation_snapshot = 'generation' not in {r[1] for r in conn.execute('PRAGMA table_info(takeoff_rows)')}
     for table, columns in (
-        ('takeoff_rows', {'selected_rule':'INTEGER', 'generation':"TEXT NOT NULL DEFAULT '{}'", 'sync_issue':"TEXT NOT NULL DEFAULT ''"}),
+        ('takeoff_rows', {'selected_rule':'INTEGER', 'generation':"TEXT NOT NULL DEFAULT '{}'", 'sync_issue':"TEXT NOT NULL DEFAULT ''",
+                          'description_override':'TEXT'}),
         ('takeoff_rules', {'deleted':'INTEGER NOT NULL DEFAULT 0'}),
     ):
         existing = {r[1] for r in conn.execute(f'PRAGMA table_info({table})')}
@@ -296,9 +297,11 @@ def choose_row_mapping(conn,ctx,payload):
 
 
 def _read_rows(conn,ctx,row_id=None):
-    sql = """SELECT r.*,f.filename,f.label,p.name_snapshot AS generated_name,p.catalog_item_id AS generated_catalog,
-        p.uom AS generated_unit,p.quantity AS estimate_quantity,p.highlight_level AS generated_highlight FROM takeoff_rows r JOIN takeoff_files f ON f.id=r.file_id
-        LEFT JOIN project_lines p ON p.id=r.line_id WHERE f.space_id=? AND (r.active=1 OR r.line_id IS NOT NULL) """
+    sql = """SELECT r.*,f.filename,f.label,COALESCE(c.name,p.name_snapshot) AS generated_name,p.catalog_item_id AS generated_catalog,
+        p.uom AS generated_unit,p.quantity AS estimate_quantity,p.highlight_level AS generated_highlight,p.revision AS line_revision
+        FROM takeoff_rows r JOIN takeoff_files f ON f.id=r.file_id
+        LEFT JOIN project_lines p ON p.id=r.line_id LEFT JOIN catalog_items c ON c.id=p.catalog_item_id
+        WHERE f.space_id=? AND (r.active=1 OR r.line_id IS NOT NULL) """
     params = [ctx['space']]
     if row_id is not None:
         sql += ' AND r.id=?'
@@ -306,9 +309,45 @@ def _read_rows(conn,ctx,row_id=None):
     return conn.execute(sql+' ORDER BY f.id,r.id',params)
 
 
+def _workbook_detail(row):
+    parts = (row['route'],row['description'],row['section'])
+    return ' · '.join(part for part in parts if part)
+
+
+def _description_version(record):
+    return stable_hash([record['file_id'],record['id'],record['source'],record['active'],record['description_override']])
+
+
+def _measurement_version(record):
+    return stable_hash([record['file_id'],record['id'],record['source'],record['overrides'],
+                        record['active'],record['line_id'],record['line_revision']])
+
+
+def edit_description(conn,ctx,payload):
+    if not ctx['can_edit']:
+        raise AccessError(403,'You need edit access to change a takeoff description.')
+    check_space(ctx,payload.get('space'))
+    if type(payload.get('id')) is not int or 'description' not in payload:
+        raise ValueError('Choose a takeoff item and enter its description.')
+    record = _read_rows(conn,ctx,payload['id']).fetchone()
+    if not record:
+        raise LookupError('This item is no longer in the takeoff.')
+    if payload.get('expected')!=_description_version(record):
+        raise AccessError(409,'This takeoff item changed. Refresh and reopen its description.')
+    value = payload['description']
+    if value is not None:
+        if not isinstance(value,str) or len(value)>8000:
+            raise ValueError('Enter a description of up to 8,000 characters.')
+        value = multiline_text(value).strip()
+        if value==_workbook_detail(json.loads(record['source'])):
+            value = None
+    conn.execute('UPDATE takeoff_rows SET description_override=? WHERE id=?',(value,record['id']))
+
+
 def _preview(dbrow, rulebook, targets):
     overrides = json.loads(dbrow['overrides'])
-    row = revisions.effective(json.loads(dbrow['source']),overrides)
+    source = json.loads(dbrow['source'])
+    row = revisions.effective(source,overrides)
     digest = revisions.digest(row)
     candidates = mapping.ranked_matches(row,rulebook)
     rule, reason = mapping.choose_match(candidates,dbrow['selected_rule'])
@@ -320,7 +359,7 @@ def _preview(dbrow, rulebook, targets):
         if not reason:
             plan, reason = mapping.quantities(row,rule,item)
     if not dbrow['active']:
-        status,reason='changed','Removed from the revised workbook. Check the generated estimate line.'
+        status,reason='changed','Removed from the revised workbook. '+(dbrow['sync_issue'] or 'Check the generated estimate line.')
     elif dbrow['line_id']:
         changed = dbrow['generated_digest']!=digest or bool(dbrow['sync_issue'])
         status,reason=('changed',dbrow['sync_issue'] or 'Review this change against the estimate item.') if changed else ('generated','')
@@ -348,10 +387,13 @@ def _preview(dbrow, rulebook, targets):
             estimate, issue = ({},issue) if issue else mapping.quantities(row,candidate,target)
             choices.append(dict(id=candidate['id'],item=target,quantity=estimate.get('quantity'),issue=issue))
     return dict(**row,id=dbrow['id'],file_id=dbrow['file_id'],line_id=dbrow['line_id'],overrides=overrides,
+                workbook_detail=_workbook_detail(row),description_override=dbrow['description_override'],
+                description_version=_description_version(dbrow),
                 choices=choices,candidates=[r['id'] for _,r in candidates],selected_rule=dbrow['selected_rule'],rule_id=rid,mode=rule['mode'] if rule else '',item=item,
                 target=(rule['target'] or f"CAT-{rule['catalog']:06d}") if rule else '',
                 status=status,reason=reason,plan=plan,token=token,digest=digest,filename=dbrow['filename'],
-                measurement_version=stable_hash([dbrow['file_id'],dbrow['id'],dbrow['source'],dbrow['overrides']]),
+                measurement_version=_measurement_version(dbrow),
+                workbook_measurement={k:source[k] for k in ('quantity','unit','length','runs')},
                 triggers=json.loads(dbrow['triggers']),mapping_note=rule.get('note','') if rule else '')
 
 
@@ -414,11 +456,14 @@ def preview_rule(conn,ctx,payload):
 
 
 def correct_measurement(conn,ctx,payload):
-    row = conn.execute("""SELECT r.* FROM takeoff_rows r JOIN takeoff_files f ON f.id=r.file_id
-                     WHERE f.space_id=? AND r.id=? AND r.active=1""",(ctx['space'],payload.get('id'))).fetchone()
-    if not row or row['line_id']:
-        raise ValueError('Only pending takeoff rows can be measured.')
-    if payload.get('expected') != stable_hash([row['file_id'],row['id'],row['source'],row['overrides']]):
+    if not ctx['can_edit']:
+        raise AccessError(403,'You need edit access to change a takeoff measurement.')
+    if type(payload.get('id')) is not int:
+        raise ValueError('Choose a takeoff item.')
+    row = _read_rows(conn,ctx,payload['id']).fetchone()
+    if not row:
+        raise LookupError('This item is no longer in the takeoff.')
+    if payload.get('expected') != _measurement_version(row):
         raise AccessError(409,'This measurement changed. Refresh the takeoff and review it again.')
     data={}
     for key in ('quantity','length','runs'):
@@ -429,10 +474,27 @@ def correct_measurement(conn,ctx,payload):
             data[key]=val
     if payload.get('unit'):
         unit=clean_text(payload['unit'])
-        if len(unit)>30:
+        if not isinstance(payload['unit'],str) or len(unit)>30:
             raise ValueError('Enter a unit of up to 30 characters.')
         data['unit']=unit
+    before = json.loads(row['overrides'])
+    if data==before:
+        return dict(updated_line=False,review=row['sync_issue'])
+    changed,issue = False,''
+    if row['line_id']:
+        source = json.loads(row['source'])
+        previous = revisions.effective(source,before)
+        rulebook,targets = [],{}
+        if not json.loads(row['generation']):
+            rulebook = rules(conn)
+            index = mapping.catalog_index(conn)
+            targets = {r['id']:mapping.resolve_target(r,index) for r in rulebook}
+        saved,applied,issue,changed = revisions.reconcile_generated(
+            conn,row,previous,revisions.effective(source,data),rulebook,targets)
+        conn.execute('UPDATE takeoff_rows SET generation=?,generated_digest=?,sync_issue=? WHERE id=?',
+                     (json_dumps(saved),applied,issue,row['id']))
     conn.execute('UPDATE takeoff_rows SET overrides=? WHERE id=?',(json_dumps(data),row['id']))
+    return dict(updated_line=changed,review=issue)
 
 
 def _triggers(row):
@@ -451,7 +513,7 @@ def _add_row(conn,ctx,row,catalog_items,rule):
     group = row['rule_id'] if row['mode']=='group' else None
     previous = None
     if group:
-        previous = conn.execute("""SELECT DISTINCT p.id,p.area_allocations FROM project_lines p
+        previous = conn.execute("""SELECT DISTINCT p.id,p.area_allocations,p.notes FROM project_lines p
                 JOIN takeoff_rows r ON r.line_id=p.id WHERE r.group_rule=? AND p.project_id=? AND p.catalog_item_id=? ORDER BY p.id LIMIT 1""",
                                 (group,pid,item['id'])).fetchone()
     if previous:
@@ -466,12 +528,15 @@ def _add_row(conn,ctx,row,catalog_items,rule):
             errors=revisions.apply_linear(conn,lid,row)
             if errors:
                 highlight=2
-        if row['route'] or row['scope']=='distribution':
-            identity=row['route'] or row['ref']
-            conn.execute('UPDATE project_lines SET name_snapshot=? WHERE id=?',(f"{item['name']} · {identity}"[:500],lid))
         if item['category'] in LIGHTING_CATEGORIES and not group:
             conn.execute('UPDATE project_lines SET reference_name=? WHERE id=?',(row['ref'][:120],lid))
         conn.execute('UPDATE project_lines SET highlight_level=? WHERE id=?',(highlight,lid))
+    reference = revisions.line_reference(row)
+    if reference:
+        notes = previous['notes'] if previous else ''
+        remarks = revisions.reference_remarks(notes,reference)
+        if remarks is not None and remarks != notes:
+            conn.execute('UPDATE project_lines SET notes=? WHERE id=?',(remarks,lid))
     saved = revisions.snapshot(rule,item,row['plan'],row)
     conn.execute('UPDATE takeoff_rows SET line_id=?,generated_digest=?,group_rule=?,triggers=?,generation=?,sync_issue=\'\' WHERE id=?',
                  (lid,row['digest'],group,json_dumps(_triggers(row)),json_dumps(saved),row['id']))

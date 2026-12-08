@@ -59,11 +59,13 @@ SECTIONS = [
         ], 'Changes to costing settings affect project calculations; check totals before exporting.'),
         ('linked-takeoff', 'Import takeoff workbooks and generate an estimate', [
             'Each new estimate gets a linked takeoff, including estimates created through Opportunities. Choose Takeoff in the sidebar. Use New takeoff for an older estimate or a standalone takeoff.',
-            'Upload up to four Excel workbooks at a time. Open a workbook or Review all items. The status bar shows how many items are ready, need review or have been added.',
+            'Upload up to four Excel workbooks at a time. Open a workbook or Review all items to see all rows on one page. The status bar shows how many items are ready, need review or have been added.',
             'Choose mapping on a row. Enter workbook words, pick a catalog item and choose how to use its quantity. Preview matches checks current pending rows before you save the shared rule.',
             'If several mappings match, select a catalog target and choose Apply to this item. Delete a shared mapping from Keyword mappings.',
             'Replace workbook keeps matching items and updates their generated estimate quantities. Review items flagged Source changed. Delete workbook keeps the estimate items.',
-            'Filter by status, select ready items and choose Generate estimate. Source details are kept in Takeoff and new estimate Remarks start blank.',
+            'Edit description changes the wording on the takeoff row. Clear empties it. Use workbook text restores the imported wording. Click Save description to apply.',
+            'Choose Edit quantity and unit in the Quantity column. A compatible correction updates the linked estimate, including its share of a grouped line. Check Source changed for any measurement requiring review.',
+            'Filter by status, select ready items and choose Generate estimate. Cable routes and board references appear in estimate Remarks.',
             'Use Workbooks or Takeoffs beside the page title to go back. Delete on a card removes its takeoff after confirmation. Generated estimate items are kept.',
         ], 'Shared mapping edits affect pending takeoffs across projects. Verify any disputed catalog ID or unit before clearing a hold.'),
         ('project-progress', 'Project progress and deadlines', [

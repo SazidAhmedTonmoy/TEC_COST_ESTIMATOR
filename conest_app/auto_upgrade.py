@@ -15,8 +15,8 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-CURRENT_SCHEMA = 40
-MIGRATION_KEY = 'v4.0.1-workbook-revisions'
+CURRENT_SCHEMA = 41
+MIGRATION_KEY = 'v4.0.2-takeoff-descriptions'
 _local = threading.local()
 _ready = {}
 log = logging.getLogger(__name__)
@@ -104,6 +104,8 @@ def _status(path, expected_version=CURRENT_SCHEMA, migration_key=MIGRATION_KEY):
         if expected_version >= 40:
             required['takeoff_rows'] = {'selected_rule','generation','sync_issue'}
             required['takeoff_rules'] = {'deleted'}
+        if expected_version >= 41:
+            required['takeoff_rows'].add('description_override')
         if expected_version >= 38:required['project_lines'].add('alternative_supply_costs')
         if expected_version >= 37:required['projects'].add('dc_factor')
         if expected_version >= 34 and 'project_breakdown_areas' not in tables:return False,version
@@ -188,7 +190,7 @@ def ensure_database(path=None):
                     log.warning('Upgrading TEC Flow database to schema %s (safety backup: %s)', CURRENT_SCHEMA, backup)
                     # A complete schema-24 installation needs only the new
                     # access table, not another run of historical backfills.
-                    if previous in (32,33,34,35,36,37,38,39,40):
+                    if previous in (32,33,34,35,36,37,38,39,40,41):
                         pass  # Repair the current marker/column only; never replay historical data backfills.
                     elif previous == 31 and _status(target,31,'v3.3-workspace-memory')[0]:
                         pass  # Add the team alias table without replaying historical migrations.
@@ -250,7 +252,10 @@ def ensure_database(path=None):
                         from .takeoffs import initialize as initialize_takeoffs
                         initialize_takeoffs(conn)
                         conn.execute('INSERT OR IGNORE INTO app_migrations VALUES (?,?)',('v3.9.3-linked-takeoffs',utc_now()))
-                        conn.execute('INSERT OR IGNORE INTO app_migrations VALUES (?,?)',(MIGRATION_KEY,utc_now()))
+                        conn.execute('INSERT OR IGNORE INTO app_migrations VALUES (?,?)',('v4.0.1-workbook-revisions',utc_now()))
+                        if conn.execute('INSERT OR IGNORE INTO app_migrations VALUES (?,?)',(MIGRATION_KEY,utc_now())).rowcount:
+                            from .takeoff_revisions import migrate_reference_titles
+                            migrate_reference_titles(conn)
                         conn.execute('UPDATE schema_version SET version=?',(CURRENT_SCHEMA,))
                     with _raw_connect(target) as conn:
                         if conn.execute('PRAGMA quick_check').fetchone()[0] != 'ok' or conn.execute('PRAGMA foreign_key_check').fetchone():

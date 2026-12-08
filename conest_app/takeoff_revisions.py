@@ -20,6 +20,45 @@ def digest(row):
     return stable_hash([row[k] for k in ('ref','description','scope','section','quantity','unit','route','length','runs','issue','supplier','breaker','locations','note')])
 
 
+def line_reference(row):
+    return row['route'] or (row['ref'] if row['scope']=='distribution' else '')
+
+
+def reference_remarks(notes, reference):
+    """Keep complete manual notes; the remarks field accepts 2,000 characters."""
+    if len(reference)>2000:
+        reference = reference[:999]+'…'+reference[-1000:]
+    if not reference or reference in notes.splitlines():
+        return notes
+    separator = '\n' if notes and not notes.endswith('\n') else ''
+    combined = notes+separator+reference
+    return combined if len(combined)<=2000 else None
+
+
+def migrate_reference_titles(conn):
+    """Move the old generator's exact title suffix to Remarks on linked estimate lines."""
+    records = conn.execute("""SELECT r.source,r.generation,p.id,p.name_snapshot,p.notes,p.catalog_item_id,c.name AS catalog_name
+        FROM takeoff_rows r JOIN project_lines p ON p.id=r.line_id
+        LEFT JOIN catalog_items c ON c.id=p.catalog_item_id
+        WHERE instr(p.name_snapshot,' · ')>0""")
+    for row in records:
+        source = json.loads(row['source'])
+        if not source['route'] and source['scope']!='distribution':
+            continue
+        saved = json.loads(row['generation']).get('item',{})
+        if saved and saved['id']!=row['catalog_item_id']:
+            continue
+        reference = line_reference(source)
+        for name in (saved.get('name'),row['catalog_name']):
+            if not name or (name+' · '+reference)[:500]!=row['name_snapshot'] or name==row['name_snapshot']:
+                continue
+            remarks = reference_remarks(row['notes'],reference)
+            if remarks is not None:
+                conn.execute("""UPDATE project_lines SET name_snapshot=?,notes=?,revision=revision+1,updated_at=?
+                                WHERE id=? AND name_snapshot=?""",(name,remarks,utc_now(),row['id'],row['name_snapshot']))
+            break
+
+
 def snapshot(rule, item, plan, source):
     policy = {k:rule[k] for k in ('id','note','mode','check','allow_unit') if k in rule}
     return dict(rule=policy,item={k:item[k] for k in ('id','name','base_uom')},plan=plan,
@@ -181,6 +220,21 @@ def _sync_line(conn, line, source, saved):
     return '', changed
 
 
+def reconcile_generated(conn, record, previous, current, rulebook, targets, ambiguous=False):
+    line = conn.execute('SELECT * FROM project_lines WHERE id=?',(record['line_id'],)).fetchone()
+    saved = json.loads(record['generation']) or _legacy_snapshot(record,previous,line,rulebook,targets)
+    applied = record['generated_digest']
+    current_digest = digest(current)
+    issue, changed = '', False
+    if ambiguous and current_digest!=applied:
+        issue = 'Repeated items share the same reference and description. Verify the estimate quantity.'
+    elif not saved and current_digest!=applied:
+        issue = 'The original quantity basis is unavailable. Review the linked estimate item.'
+    elif saved:
+        issue, changed = _sync_line(conn,line,current,saved)
+    return saved, applied if issue else current_digest, issue, changed
+
+
 def replace_rows(conn, fid, rows, rulebook, targets):
     existing = conn.execute('SELECT * FROM takeoff_rows WHERE file_id=?',(fid,)).fetchall()
     by_identity = defaultdict(list)
@@ -220,20 +274,10 @@ def replace_rows(conn, fid, rows, rulebook, targets):
         issue = ''
         choice = record['selected_rule']
         if record['line_id']:
-            line = conn.execute('SELECT * FROM project_lines WHERE id=?',(record['line_id'],)).fetchone()
-            if not generation:
-                previous = effective(old,before)
-                generation = _legacy_snapshot(record,previous,line,rulebook,targets)
-            if ambiguous and digest(current) != applied:
-                issue = 'Repeated items share the same reference and description. Verify the estimate quantity.'
-            elif not generation and digest(current) != applied:
-                issue = 'The original quantity basis is unavailable. Review the linked estimate item.'
-            elif generation:
-                issue, touched = _sync_line(conn,line,current,generation)
-                if touched:
-                    updated.add(line['id'])
-            if not issue:
-                applied = digest(current)
+            generation,applied,issue,touched = reconcile_generated(
+                conn,record,effective(old,before),current,rulebook,targets,ambiguous)
+            if touched:
+                updated.add(record['line_id'])
         elif ambiguous and digest(current)!=digest(effective(old,before)):
             choice = None
         conn.execute("""UPDATE takeoff_rows SET active=1,source_key=?,source=?,overrides=?,selected_rule=?,
