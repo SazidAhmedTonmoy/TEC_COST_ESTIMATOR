@@ -167,6 +167,8 @@ def register_project(conn, project_id, user):
         conn.execute('INSERT INTO project_teams VALUES (?,?,?,?)', (project_id, team, user['id'], utc_now()))
         name = conn.execute('SELECT name FROM teams WHERE id=?', (team,)).fetchone()[0]
         record_activity(conn, project_id, user, 'Shared with creator’s team', name)
+    from .takeoffs import context
+    context(conn, user, 'project', project_id, create=True)
 
 
 def review_project(conn, project_id, user):

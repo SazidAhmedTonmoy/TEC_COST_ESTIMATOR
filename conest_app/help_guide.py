@@ -58,9 +58,11 @@ SECTIONS = [
             'Select Opportunities to open the linked Tender opportunity. If several are linked, choose one from the list. The button is disabled when there are no links.',
         ], 'Changes to costing settings affect project calculations; check totals before exporting.'),
         ('linked-takeoff', 'Import takeoff workbooks and generate an estimate', [
-            'Choose Takeoff in the sidebar to see saved takeoffs. New takeoff lets you choose an estimate or name a standalone takeoff.',
+            'Each new estimate gets a linked takeoff, including estimates created through Opportunities. Choose Takeoff in the sidebar. Use New takeoff for an older estimate or a standalone takeoff.',
             'Upload up to four Excel workbooks at a time. Open a workbook or Review all items. The status bar shows how many items are ready, need review or have been added.',
             'Choose mapping on a row. Enter workbook words, pick a catalog item and choose how to use its quantity. Preview matches checks current pending rows before you save the shared rule.',
+            'If several mappings match, select a catalog target and choose Apply to this item. Delete a shared mapping from Keyword mappings.',
+            'Replace workbook keeps matching items and updates their generated estimate quantities. Review items flagged Source changed. Delete workbook keeps the estimate items.',
             'Filter by status, select ready items and choose Generate estimate. Source details are kept in Takeoff and new estimate Remarks start blank.',
             'Use Workbooks or Takeoffs beside the page title to go back. Delete on a card removes its takeoff after confirmation. Generated estimate items are kept.',
         ], 'Shared mapping edits affect pending takeoffs across projects. Verify any disputed catalog ID or unit before clearing a hold.'),
@@ -127,9 +129,9 @@ SECTIONS = [
     ]),
     ('catalog', 'Catalog, Light Price and imports', [
         ('catalog-library', 'Catalog Explorer', [
-            'Open Catalog and search item titles, codes, components or categories.',
+            'Search Catalog by item name or CAT number, such as CAT-000860 or 860. Use the category filter to narrow the results.',
             'Find the Catalog ID beside the category and unit. Editing keeps the ID. Saving a new version assigns a new ID. The details panel also shows component material prices, hours and installation type.',
-            'Add to estimate for a project snapshot, Edit catalog item for the reusable record, or Save as new version when appropriate.',
+            'Choose Edit catalog item to update the reusable record or save a new version. Use the item search in Build Estimate to add an item to a project.',
             'Use Source history to trace imported sheets and workbook occurrences.',
         ], 'Catalog prices may be historical; confirm current supplier pricing.'),
         ('light-price', 'Light Price library', [

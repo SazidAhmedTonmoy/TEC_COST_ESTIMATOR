@@ -122,7 +122,7 @@ def _terms(value):
     return re.sub(r'\b(\d+)\s+(a|mm2|mm|ph)\b',r'\1\2',words(text)).split()
 
 
-def matches(row, rules):
+def ranked_matches(row, rules):
     fields = [row['ref'],row['description'],row['supplier']]
     fields = [_terms(v) for v in fields]
     tokens = set(t for field in fields for t in field)
@@ -132,6 +132,7 @@ def matches(row, rules):
             continue
         if row['scope'] in ('existing','demolition') and r['scope']=='any':
             continue
+        best = None
         for key in r['keywords']:
             term = _terms(key)
             if not term or not set(term)<=tokens:
@@ -139,7 +140,18 @@ def matches(row, rules):
             if r['mode']=='route' and term != fields[1]:
                 continue
             score = (len(term),term in fields,r['scope']==row['scope'])
-            candidates.append((score,r))
+            if best is None or score > best:
+                best = score
+        if best is not None:
+            candidates.append((best,r))
+    return sorted(candidates,key=lambda pair:pair[0],reverse=True)
+
+
+def choose_match(candidates, selected=None):
+    if selected is not None:
+        for _, candidate in candidates:
+            if candidate.get('id') == selected:
+                return candidate, ''
     if not candidates:
         return None, 'No matching keyword'
     high = max(score for score,_ in candidates)
@@ -147,8 +159,12 @@ def matches(row, rules):
     first = winners[0]
     semantics = ('catalog','target','mode','note','hold','check','allow_unit')
     if any(any(r[k]!=first[k] for k in semantics) for r in winners[1:]):
-        return None,'Several mappings match equally. Refine the keywords.'
+        return None,'Several mappings match. Choose one for this item.'
     return first,''
+
+
+def matches(row, rules, selected=None):
+    return choose_match(ranked_matches(row,rules),selected)
 
 
 def _source_check(row, r, item):

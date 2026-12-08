@@ -1,9 +1,15 @@
 #takeoff-view, .takeoff-dialog {
   color: var(--flow-text);
+  --to-danger: #a12636;
+  --to-danger-bg: #fcecef;
+  --to-danger-border: #c25560;
   --to-warning: #815414;
   --to-warning-bg: #fbf0d9;
 }
 html[data-theme="dark"] :is(#takeoff-view, .takeoff-dialog) {
+  --to-danger: #ffabb1;
+  --to-danger-bg: #41252d;
+  --to-danger-border: #ba616e;
   --to-warning: #f2cd92;
   --to-warning-bg: #3a3126;
 }
@@ -130,15 +136,33 @@ html[data-theme="dark"] :is(#takeoff-view, .takeoff-dialog) {
 
 .to-card-wrap { position: relative; min-width: 0; display: grid; }
 .to-card-wrap:has(.to-card-delete) .to-card-meta { padding-inline-end: 3.2rem; }
-.to-card-delete, .to-delete-link {
-  border: 0; background: transparent; color: var(--flow-muted); cursor: pointer;
-  padding: .35rem .5rem; border-radius: .4rem; font: inherit; font-size: .78rem;
+.to-card-delete, .to-delete-text {
+  border: 0; background: transparent; color: var(--to-danger); cursor: pointer;
+  padding: .4rem .5rem; border-radius: .4rem; font: inherit; font-size: .8rem; font-weight: 650;
 }
-.to-card-delete { position: absolute; inset: .75rem .55rem auto auto; }
-.to-card-delete:hover, .to-delete-link:hover { color: var(--red, #ae3948); background: var(--flow-surface); }
+.to-card-delete { position: absolute; inset: .65rem .55rem auto auto; }
+.to-card-delete:hover, .to-delete-text:hover { background: var(--to-danger-bg); text-decoration: underline; }
 .to-manage { display: flex; justify-content: flex-end; margin: -.25rem 0 1rem; }
-.to-confirm-delete { background: #a63240; border-color: #a63240; color: white; }
-.to-confirm-delete:hover { background: #862735; color: white; }
+#takeoff-view .to-delete-button, .takeoff-dialog .to-confirm-delete {
+  background: var(--to-danger-bg); border: 1px solid var(--to-danger-border); color: var(--to-danger);
+}
+#takeoff-view .to-delete-button:hover, .takeoff-dialog .to-confirm-delete:hover { border-color: var(--to-danger); }
+.to-workbook-wrap { min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--flow-border);
+  border-radius: .85rem; background: var(--flow-field); }
+.to-workbook-wrap .to-workbook-card { flex: 1; border: 0; }
+.to-workbook-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .8rem; }
+.to-workbook-wrap .to-workbook-actions { padding: .4rem .85rem; border-top: 1px solid var(--flow-border); }
+.to-workbook-actions .text-button { color: var(--flow-accent-text); font-size: .8rem; }
+.to-rule-entry { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: .35rem; }
+.to-rule-entry:has(> :only-child) { grid-template-columns: 1fr; }
+.to-match-list { display: grid; min-width: 0; border: 0; padding: 0; margin: .8rem 0 1rem; gap: .45rem; }
+.to-match-list legend { font-weight: 700; }
+.to-match-option { display: flex; align-items: center; gap: .75rem; padding: .6rem .75rem;
+  border: 1px solid var(--flow-border); border-radius: .55rem; background: var(--flow-field); cursor: pointer; }
+.to-match-option:has(:checked) { border-color: var(--flow-focus); background: var(--flow-tint); }
+.takeoff-dialog .to-match-option input { width: 1rem; height: 1rem; min-height: 0; flex: none; margin: 0; accent-color: var(--flow-accent); }
+.to-match-option small { display: block; color: var(--flow-muted); margin-top: .15rem; }
+.to-file-label { display: grid; gap: .45rem; margin: 1rem 0; }
 .to-title-group { display: flex; align-items: center; gap: .9rem; min-width: 0; }
 .to-title-group > div { min-width: 0; overflow-wrap: anywhere; }
 #takeoff-view a.to-back { display: inline-flex; align-items: center; gap: .4rem; flex: none; text-decoration: none; }

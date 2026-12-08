@@ -65,6 +65,8 @@ class TeamSummaryEstimateTests(unittest.TestCase):
         self.assertIn('Created and linked Estimator project',[event['action'] for event in result['activity']])
         with connect() as db:
             project=dict(db.execute('SELECT * FROM projects WHERE id=?',(pid,)).fetchone())
+            linked=db.execute('SELECT name FROM takeoff_spaces WHERE project_id=?',(pid,)).fetchall()
+            self.assertEqual([row['name'] for row in linked],['Bondi refurbishment'])
             self.assertEqual(project['name'],'Bondi refurbishment')
             self.assertEqual(project['status'],'draft')
             self.assertEqual(project['scope_of_work'],'Lighting and power takeoff')

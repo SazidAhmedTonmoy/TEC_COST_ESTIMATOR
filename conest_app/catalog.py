@@ -1,6 +1,7 @@
 from __future__ import annotations
 from .estimate_options import display_title, annotate_catalog
 
+import re
 import sqlite3
 import math
 from hashlib import sha256
@@ -298,6 +299,8 @@ def _search_catalog_uncached(
         "SELECT catalog_item_id, MAX(created_at) FROM project_lines WHERE catalog_item_id IS NOT NULL GROUP BY catalog_item_id"
     )}
     tokens = normalized.split()
+    cat_number = re.fullmatch(r'(cat(?:alog)?(?:\s*(?:no\.?|number))?[\s#-]*)?0*([0-9]{1,16})', query, re.I)
+    wanted_id = int(cat_number[2]) if cat_number else None
     scored: list[tuple[float, float, sqlite3.Row, str]] = []
     for row in rows:
         if category and row["category"] != category:
@@ -305,14 +308,18 @@ def _search_catalog_uncached(
         if not include_incomplete and row["data_status"] == "reference_only" and not row["is_manual"]:
             continue
         title=row['_search_title']
-        if normalized and not all(token in title for token in tokens):continue
+        exact_id = row['id'] == wanted_id
+        if cat_number and cat_number[1] and not exact_id:
+            continue
+        if normalized and not exact_id and not all(token in title for token in tokens):
+            continue
         score=1200 if normalized==title else 850 if title.startswith(normalized) else 600 if normalized in title else 400
         best_alias='title' 
         if normalized and score < 190:
             continue
         scored.append((score, _quality(row), row, best_alias))
 
-    def recency_rank(candidate):
+    def sort_rank(candidate):
         row=candidate[2]
         last_used=recent.get(int(row["id"]), "")
         latest_source=row["last_uploaded_at"] or (row["updated_at"] if row["is_manual"] else "") or ""
@@ -322,6 +329,9 @@ def _search_catalog_uncached(
         if sort_by == "recent" or recent_first:return (last_used,latest_source,candidate[0],candidate[1],int(row["id"]))
         return (int(row["usage_count"] or 0),last_used,int(row["importance_rating"] or 0),
                 int(row["manual_revision"] or 0),candidate[0],candidate[1],int(row["id"]))
+
+    def recency_rank(candidate):
+        return (candidate[2]["id"] == wanted_id, sort_rank(candidate))
 
     if group_variants:
         # Only identical allowances collapse. A source code must never hide
@@ -343,6 +353,8 @@ def _search_catalog_uncached(
     scored.sort(key=lambda item: int(item[2]['usage_count'] or 0),reverse=True)
     if sort_by != 'legacy' or recent_first:
         scored.sort(key=recency_rank,reverse=True)
+    if wanted_id is not None:
+        scored.sort(key=lambda entry: entry[2]["id"] == wanted_id, reverse=True)
     results: list[dict[str, Any]] = []
     if page_info is not None:page_info.update(total=len(scored),offset=offset,has_more=offset+limit<len(scored))
     selected = scored[offset:offset+limit]

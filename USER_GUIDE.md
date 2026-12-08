@@ -2,18 +2,18 @@
 
 **Electrical Estimating & Tender Management Platform** · **From Opportunity to Award**
 
-Version 4.0 · Estimator and Tenders
+Version 4.0.1 · Estimator and Tenders
 
 Open **? Help** inside the website to search these instructions.
 
 ## Takeoff to estimate
 
-1. Open **Takeoff** from the sidebar. The directory lists created takeoffs, including empty ones. Choose **New takeoff**, pick an estimate or name a standalone takeoff, then select **Create takeoff**. If you opened an estimate from Opportunities, its existing takeoff is marked **Current estimate**. You can link a standalone takeoff later with **Link to estimate**.
+1. Open **Takeoff** from the sidebar. Each new estimate has a linked takeoff, including estimates created from Opportunities. For an older estimate or a standalone takeoff, choose **New takeoff**, select the estimate or enter a name, then choose **Create takeoff**. If you opened an estimate from Opportunities, its existing takeoff is marked **Current estimate**. You can link a standalone takeoff later with **Link to estimate**.
 2. Open the card and choose **Upload workbooks**. Select up to four .xlsx files at a time. Each card uses the workbook name. TEC Flow reads device counts, total metres and from/to cable schedules, and counts repeated detail rows once. The directory shows takeoff, workbook and source-item totals. **Items in estimates** counts source rows already linked to an estimate line, including grouped rows.
 3. Open a workbook or choose **Review all items**. The coloured status bar shows ready items, missing mappings, quantities to check, items already added and changed sources. Select a status below the bar to filter the table. **Edit quantity** records a confirmed total, run count or length per run. A blank override uses the workbook value.
-4. For an unmapped item, choose **Choose mapping**. Enter the workbook words to match, select a catalog search result, and choose how to use the quantity. For example, a DGPO rule can combine 2 and 3 outlets into one estimate item with quantity 5. **Preview matches** checks pending rows in the current takeoff and shows example quantities or reasons for review. **Save mapping** applies the rule to pending rows across takeoffs. **Advanced settings** contains holds, unit checks and takeoff review notes. Review and edit existing rules under **Keyword mappings**.
+4. For an unmapped item, choose **Choose mapping**. Enter the workbook words to match, select a catalog search result, and choose how to use the quantity. For example, a DGPO rule can combine 2 and 3 outlets into one estimate item with quantity 5. **Preview matches** checks pending rows in the current takeoff and shows example quantities or reasons for review. **Save mapping** applies the rule to pending rows across takeoffs. **Advanced settings** contains holds, unit checks and takeoff review notes. When several rules match, **Choose mapping** lists the catalog targets and quantity methods. Select a rule and choose **Apply to this item**. To retire a shared rule, open **Keyword mappings**, choose the red **Delete** beside the rule and confirm. Pending items will use the remaining rules.
 5. Tick ready items or choose **Select ready items** across pages in the current workbook and filter. Choose **Generate estimate**. New estimate items and allowances have blank **Remarks**. The takeoff retains the workbook, sheet, row and mapping guidance. Grouped outlets share an estimate line, submain routes remain separate, and feed and DALI allowances start at zero. Changing workbook or status clears the selection.
-6. Uploading an identical workbook keeps the existing list. A revised workbook with the same list name updates its source rows. **Source changed** identifies a generated item that needs reconciliation. **View estimate item** opens its estimate line.
+6. Choose **Replace workbook** on the workbook card or inside the workbook, select the revised Excel file and confirm. Its filename may change. Matching items keep their mapping. For an item already in the estimate, a change from 10 to 14 adds 4 to its existing quantity, including when multiple rows share that line. The result shows how many estimate items were updated. New rows can be reviewed and generated. Removed items and conflicting quantities are marked **Source changed** for review. **Delete workbook** removes the source file and keeps generated estimate items.
 7. Use **← Workbooks** to return to the takeoff and **← Takeoffs** to return to the directory. To remove a takeoff you can edit, choose **Delete** on its card or **Delete takeoff** inside it, then confirm its name. The linked estimate retains its generated items and manually entered remarks. Shared keyword rules remain available for other takeoffs.
 
 ## Getting started
@@ -176,9 +176,9 @@ Open **? Help** inside the website to search these instructions.
 
 ### Catalog Explorer
 
-1. Open Catalog and search item titles, codes, components or categories.
+1. Search Catalog by item name or CAT number, such as CAT-000860 or 860. Use the category filter to narrow the results.
 2. The **Catalog ID** beside the category and unit identifies the selected item. Editing keeps its ID. Saving a new version assigns a new ID. The details panel also shows component material prices, hours and installation type.
-3. Add to estimate for a project snapshot, Edit catalog item for the reusable record, or Save as new version when appropriate.
+3. Choose Edit catalog item to update the reusable record or save a new version. Use the item search in Build Estimate to add an item to a project.
 4. Use Source history to trace imported sheets and workbook occurrences.
 
 **Tip:** Catalog prices may be historical; confirm current supplier pricing.

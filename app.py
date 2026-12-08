@@ -843,7 +843,7 @@ class ConEstHandler(ProductivityHTTP, WorkspaceHTTP, BaseHTTPRequestHandler):
             if self._productivity_route(path) or self._workspace_route(path):
                 return
             self._guard(path)
-            if path.startswith('/api/takeoff/') or path.startswith('/api/projects/') and path.endswith('/takeoff'):
+            if path.startswith('/api/takeoff/') or '/takeoff' in path and path.startswith('/api/projects/'):
                 from conest_app.takeoff_http import route as takeoff_route
                 if takeoff_route(self,path,IMPORT_SLOTS):
                     return

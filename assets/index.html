@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="/assets/spacing-v378.css?v=3.7.8">
   <link rel="stylesheet" href="/assets/ux-v3715.css?v=3.7.15">
   <link rel="stylesheet" href="/assets/workspace-layout.css?v=3.9">
-  <link rel="stylesheet" href="/assets/takeoff.css?v=4.0-review">
+  <link rel="stylesheet" href="/assets/takeoff.css?v=4.0.1">
 </head>
 <body class="app-loading">
   <div id="startup-screen" role="status" aria-live="polite"><div><div class="loader" aria-hidden="true"></div><p id="startup-message">Loading your workspace…</p><button class="button primary hidden" id="startup-retry" type="button">Try again</button></div></div>
@@ -295,7 +295,7 @@
         </div>
         <section class="panel">
           <div class="catalog-search-row">
-            <input id="catalog-search-input" placeholder="Search item titles…">
+            <input id="catalog-search-input" aria-label="Search catalog by name or CAT number" placeholder="Search by name or CAT number…">
             <select id="catalog-category" aria-label="Catalog category"><option value="">All categories</option></select>
             <select id="catalog-sort" aria-label="Catalog sort order"><option value="recent">Last used / latest upload</option><option value="rating">Stars (5 → no stars)</option><option value="uploaded">Newest upload first</option><option value="relevance">Best title match</option></select>
             <button id="catalog-search-button" class="button secondary">Search</button>
@@ -503,6 +503,6 @@
 <dialog id="price-dialog" class="productivity-dialog"><div class="dialog-heading"><h2>Price history & source</h2><button class="button secondary" data-close="price-dialog">Close</button></div>
 <form id="price-source-form" class="inline-form"><label>Supplier<input id="price-supplier" maxlength="1000"></label><label>Quote date<input id="price-date" type="date"></label><label>Source / reference<input id="price-source" maxlength="1000" required></label><button class="button primary">Record current price source</button></form><div id="price-history-list"></div></dialog>
   
-  <script src="/assets/app.90243aac6788.js" defer></script>
+  <script src="/assets/app.d303b6603184.js" defer></script>
 </body>
 </html>

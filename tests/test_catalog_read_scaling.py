@@ -27,6 +27,18 @@ class CatalogReadScalingTests(unittest.TestCase):
             for item in (edited, new_version):
                 self.assertEqual(get_catalog_item(db, item['id'])['display_id'], f"CAT-{item['id']:06d}")
 
+    def test_search_by_catalog_number_selects_exact_saved_version(self):
+        with connect() as db:
+            item_id = self.data['catalog_id']
+            duplicate = update_manual_catalog_item(db,item_id,{'create_version':True})['id']
+            create_manual_catalog_item(db,{'name':f'Cable {item_id} alternate','importance_rating':5})
+            for identifier in (item_id,duplicate):
+                for text in (f'CAT-{identifier:06d}',f'cat{identifier}',f'CAT No. {identifier}',str(identifier)):
+                    result = search_catalog(db,text,sort_by='rating')
+                    self.assertEqual(result[0]['id'],identifier,text)
+            self.assertEqual(search_catalog(db,'CAT-999999999'),[])
+            self.assertEqual(search_catalog(db,f'CAT-{item_id}',category='Missing category'),[])
+
     def seed(self, count=30):
         with connect() as db:
             return [create_manual_catalog_item(db, {

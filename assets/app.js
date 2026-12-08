@@ -1097,7 +1097,7 @@ async function loadCatalog(query = null,more=false) {
   const request=++catalogSearchRequest;
   const term = query ?? $("#catalog-search-input").value.trim();
   const category = $("#catalog-category")?.value || "";
-  const includeIncomplete = "0";
+  const includeIncomplete = /^(?:cat(?:alog)?(?:\s*(?:no\.?|number))?[\s#-]*)?\d+$/i.test(term) ? "1" : "0";
   const order=$("#catalog-sort")?.value||"recent";
   const result = await api(`/api/catalog/search?sort=${encodeURIComponent(order)}&q=${encodeURIComponent(term)}&category=${encodeURIComponent(category)}&include_incomplete=${includeIncomplete}&limit=60&offset=${offset}`);
   if(request!==catalogSearchRequest)return;
@@ -1107,7 +1107,7 @@ async function loadCatalog(query = null,more=false) {
     box.innerHTML = `<div class="empty-state"><p>No catalog results found.</p></div>`;
     return;
   }
-  const html = result.results.map((item) => `<a href="#/catalog/${item.id}" class="catalog-result catalog-peek" data-id="${item.id}" data-catalog-preview="${item.id}"><span><strong>${catalogName(item)}</strong><small>${escapeHtml(item.category || "Other")} · ${escapeHtml(workTypeLabel(item.pricing_work_type || item.work_type))} / ${escapeHtml(item.base_uom || "EA")}<br>${variantText(item)} · ${Number(item.component_count || 0)} detail rows</small><small class="catalog-source-summary">${item.last_used_at?'Last used: '+escapeHtml(catalogTimestamp(item.last_used_at))+' · ':''}${item.last_uploaded_at?'Uploaded: '+escapeHtml(catalogTimestamp(item.last_uploaded_at)):'Manual catalog'}</small></span><span class="catalog-result-meta">${ratingStamp(item)}<em class="data-status ${escapeHtml(item.data_status)}">${(item.pricing_label || dataStatusLabel(item.data_status))}</em></span></a>`).join("");
+  const html = result.results.map((item) => `<a href="#/catalog/${item.id}" class="catalog-result catalog-peek" data-id="${item.id}" data-catalog-preview="${item.id}"><span><strong>${catalogName(item)}</strong><small>CAT-${String(item.id).padStart(6,"0")} · ${escapeHtml(item.category || "Other")} · ${escapeHtml(workTypeLabel(item.pricing_work_type || item.work_type))} / ${escapeHtml(item.base_uom || "EA")}<br>${variantText(item)} · ${Number(item.component_count || 0)} detail rows</small><small class="catalog-source-summary">${item.last_used_at?'Last used: '+escapeHtml(catalogTimestamp(item.last_used_at))+' · ':''}${item.last_uploaded_at?'Uploaded: '+escapeHtml(catalogTimestamp(item.last_uploaded_at)):'Manual catalog'}</small></span><span class="catalog-result-meta">${ratingStamp(item)}<em class="data-status ${escapeHtml(item.data_status)}">${(item.pricing_label || dataStatusLabel(item.data_status))}</em></span></a>`).join("");
   box.querySelector(".catalog-search-more")?.remove();if(more)box.insertAdjacentHTML("beforeend",html);else box.innerHTML=html;
   if(result.has_more)box.insertAdjacentHTML("beforeend",`<button type="button" class="button secondary catalog-search-more">Show more matches (${offset+result.results.length} of ${result.total})</button>`);
 }
@@ -1139,7 +1139,7 @@ async function showCatalogDetail(itemId) {
         <span>${escapeHtml(item.category || "Other")} · ${escapeHtml(workTypeLabel(item.pricing_work_type || item.work_type))} / ${escapeHtml(item.base_uom || "EA")}</span>
         <span class="catalog-item-id">Catalog ID <strong>${escapeHtml(item.display_id)}</strong></span>
       </p>
-      <div class="result-tags"><span class="data-status ${escapeHtml(item.data_status)}">${(item.pricing_label || dataStatusLabel(item.data_status))}</span><span>${(item.components || []).length} components</span><span>${variantText(item)}</span></div></div><div><button class="button primary small detail-add" data-id="${item.id}">Add to estimate</button> <button class="button secondary small detail-edit">Edit catalog item</button> <button class="button secondary small detail-clone">${item.is_manual ? "Save as new version" : "Create editable version"}</button><div class="detail-rating">${ratingStamp(item)}</div></div></div>
+      <div class="result-tags"><span class="data-status ${escapeHtml(item.data_status)}">${(item.pricing_label || dataStatusLabel(item.data_status))}</span><span>${(item.components || []).length} components</span><span>${variantText(item)}</span></div></div><div><button class="button secondary small detail-edit">Edit catalog item</button> <button class="button secondary small detail-clone">${item.is_manual ? "Save as new version" : "Create editable version"}</button><div class="detail-rating">${ratingStamp(item)}</div></div></div>
     <div class="detail-meta"><div><span>Base quantity</span><strong>${fmtNumber(item.base_quantity)} ${escapeHtml(item.base_uom || "")}</strong></div><div><span>Material / unit</span><strong>${fmtMoney(item.unit_material)}</strong></div><div><span>Labour / unit</span><strong>${catalogLaborLabel(item)}</strong></div></div>
     <div class="table-scroll"><table class="mini-table"><thead><tr><th>Component</th><th>Qty / 1</th><th>Unit</th><th>Material</th><th>Labour / unit</th></tr></thead><tbody>${componentRows}</tbody></table></div>
     ${(item.variants || []).length > 1 ? `<div class="variant-section"><div><h4>Other saved allowances</h4><p>These options have different components, specifications or prices.</p></div><div class="variant-list">${variants}</div></div>` : ""}
@@ -1483,8 +1483,6 @@ function bindEvents() {
       showCatalogDetail(variant.dataset.variantId).catch((error) => toast(error.message, true));
       return;
     }
-    const add = event.target.closest(".detail-add");
-    if (add) addCatalogItem(add.dataset.id, state.currentCatalogItem?.name, 1).then(() => setView("estimate")).catch((error) => toast(error.message, true));
     if (event.target.closest(".detail-clone")) openManualDialog(false, state.currentCatalogItem);
     if (event.target.closest(".detail-edit")) openManualDialog(false, state.currentCatalogItem, true);
   });

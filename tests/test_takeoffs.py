@@ -1,3 +1,4 @@
+import json
 import os
 from secrets import token_urlsafe
 from concurrent.futures import ThreadPoolExecutor
@@ -68,9 +69,8 @@ class TakeoffTests(TestCase):
                 readable={c['key']:c for c in takeoffs.directory(conn,viewer)}
             self.assertEqual(cards[self.project]['files'],[
                 dict(label='Power & Comms',filename='Q999-Takeoffs_Power & Comms.xlsx',item_count=1,in_estimate=0)])
-            self.assertNotIn(empty,cards)
-            with self.assertRaises(LookupError):
-                takeoffs.context(conn,self.user,'project',empty)
+            self.assertEqual(cards[empty]['files'],[])
+            self.assertEqual(takeoffs.context(conn,self.user,'project',empty)['space'],cards[empty]['space'])
             with self.assertRaises(AccessError):
                 takeoffs.delete_takeoff(conn,takeoffs.context(conn,viewer,'project',self.project),cards[self.project])
             self.assertTrue(cards[self.project]['can_edit'])
@@ -106,8 +106,8 @@ class TakeoffTests(TestCase):
             rows[0][5]=9
             takeoffs.import_files(conn,self.ctx,[workbook(rows[:1],name='Q430-Takeoffs_Power & Comms.xlsx')])
             revised=takeoffs.preview(conn,self.ctx)['files'][0]['rows']
-            self.assertEqual([r['status'] for r in revised],['changed','changed'])
-            self.assertEqual(calculate_project(conn,self.project)['lines'][0]['quantity'],6)
+            self.assertEqual([r['status'] for r in revised],['generated','changed'])
+            self.assertEqual(calculate_project(conn,self.project)['lines'][0]['quantity'],13)
 
     def test_delete_removes_only_the_selected_takeoff_and_rejects_stale_actions(self):
         with transaction() as conn:
@@ -257,3 +257,160 @@ class TakeoffTests(TestCase):
         self.assertIn('Average',plan['warning'])
         plan,reason=quantities(dict(row,runs=None),track,{'base_uom':'EA','name':'Track'})
         self.assertIn('run count',reason)
+
+    def test_choose_mapping_replace_renamed_workbook_and_delete_rule(self):
+        with transaction() as conn:
+            original=self.item(conn,'Outlet A')
+            alternate=self.item(conn,'Outlet B')
+            def add_rule(item):
+                return takeoffs.save_rule(conn,dict(keywords=['Desk outlet'],scope='power',mode='item',
+                                                   catalog=item['id'],target=item['name']))
+            first,second=add_rule(original),add_rule(alternate)
+            def book(qty,name):
+                return workbook([['Power',1,'O1','Desk outlet',None,qty,0,qty,'Nos'],
+                                 [None,2,'O2','Desk outlet',None,1,0,1,'Nos']],name)
+            takeoffs.import_files(conn,self.ctx,[book(2,'Q120-Takeoffs_Power.xlsx')])
+            view=takeoffs.preview(conn,self.ctx)
+            f=view['files'][0]
+            a,b=f['rows']
+            self.assertEqual((a['status'],a['candidates']),('review',[first,second]))
+            with self.assertRaises(ValueError):
+                takeoffs.choose_row_mapping(conn,self.ctx,dict(id=a['id'],expected=a['token'],rule_id=99999))
+            for row in (a,b):
+                takeoffs.choose_row_mapping(conn,self.ctx,dict(id=row['id'],expected=row['token'],rule_id=second))
+            with self.assertRaises(AccessError):
+                takeoffs.choose_row_mapping(conn,self.ctx,dict(id=a['id'],expected=a['token'],rule_id=first))
+            current=takeoffs.preview(conn,self.ctx)['files'][0]['rows']
+            self.assertEqual([r['item']['id'] for r in current],[alternate['id']]*2)
+            takeoffs.generate(conn,self.ctx,selected(current[:1]))
+            revised=book(8,'New package.xlsx')
+            result=takeoffs.import_files(conn,self.ctx,[revised],view['file_version'],f['id'])
+            self.assertEqual((result['updated_lines'],result['review']),(1,0))
+            new=takeoffs.preview(conn,self.ctx)
+            file=new['files'][0]
+            self.assertEqual((file['id'],file['filename']),(f['id'],'New package.xlsx'))
+            self.assertEqual([r['selected_rule'] for r in file['rows']],[second,second])
+            lid=file['rows'][0]['line_id']
+            self.assertEqual(conn.execute('SELECT quantity FROM project_lines WHERE id=?',(lid,)).fetchone()[0],8)
+            self.assertEqual(takeoffs.import_files(conn,self.ctx,[revised],new['file_version'],f['id'])['unchanged'],1)
+            rule=next(r for r in new['rules'] if r['id']==second)
+            with self.assertRaises(AccessError):
+                takeoffs.delete_rule(conn,second,{'expected_revision':rule['revision']+1})
+            takeoffs.delete_rule(conn,second,dict(expected_revision=rule['revision']))
+            seeded=next(r for r in new['rules'] if r['keywords']==['Surface batten'])
+            takeoffs.delete_rule(conn,seeded['id'],dict(expected_revision=seeded['revision']))
+            takeoffs.initialize(conn)
+            self.assertFalse({seeded['id'],second} & {r['id'] for r in takeoffs.rules(conn)})
+            after=takeoffs.preview(conn,self.ctx)['files'][0]['rows']
+            self.assertEqual([r['item']['id'] for r in after],[alternate['id'],original['id']])
+            takeoffs.import_files(conn,self.ctx,[book(0,'Zero count.xlsx')],new['file_version'],f['id'])
+            self.assertEqual(conn.execute('SELECT quantity FROM project_lines WHERE id=?',(lid,)).fetchone()[0],0)
+            self.assertEqual(takeoffs.preview(conn,self.ctx)['files'][0]['rows'][0]['status'],'generated')
+
+    def test_workbook_replaces_only_its_group_contribution_and_deletes_safely(self):
+        def book(name,qty):
+            return workbook([['Power',1,'DGPO-10A','Double socket',None,qty,0,qty,'Nos']],name)
+        with transaction() as conn:
+            self.item(conn,'DGPO-10A with 5m cable')
+            one,two=book('First.xlsx',2),book('Second.xlsx',3)
+            takeoffs.import_files(conn,self.ctx,[one,two])
+            view=takeoffs.preview(conn,self.ctx)
+            fid, other=[f['id'] for f in view['files']]
+            takeoffs.generate(conn,self.ctx,selected([r for f in view['files'] for r in f['rows']]))
+            line=calculate_project(conn,self.project)['lines'][0]
+            self.assertEqual(line['quantity'],5)
+            conn.execute("UPDATE project_lines SET quantity=6,notes='Manual extra outlet' WHERE id=?",(line['id'],))
+            # Simulate the metadata present on a generated v4.0 row.
+            conn.execute("UPDATE takeoff_rows SET generation='{}'")
+            with self.assertRaises(ValueError):
+                takeoffs.import_files(conn,self.ctx,[two],view['file_version'],fid)
+            takeoffs.import_files(conn,self.ctx,[book('First rev B.xlsx',6)],view['file_version'],fid)
+            line=calculate_project(conn,self.project)['lines'][0]
+            self.assertEqual((line['quantity'],line['notes']),(10,'Manual extra outlet'))
+            different_unit=workbook([['Power',1,'DGPO-10A','Double socket',None,100,0,100,'Meter']],'First rev B.xlsx')
+            self.assertEqual(takeoffs.import_files(conn,self.ctx,[different_unit])['review'],1)
+            self.assertEqual(calculate_project(conn,self.project)['lines'][0],line)
+            with self.assertRaises(AccessError):
+                takeoffs.delete_workbook(conn,self.ctx,fid,view)
+            updated=takeoffs.preview(conn,self.ctx)
+            takeoffs.delete_workbook(conn,self.ctx,fid,updated)
+            self.assertEqual([f['id'] for f in takeoffs.preview(conn,self.ctx)['files']],[other])
+            self.assertEqual(calculate_project(conn,self.project)['lines'][0],line)
+            with self.assertRaises(LookupError):
+                takeoffs.import_files(conn,self.ctx,[one],takeoffs.file_version(conn,self.ctx['space']),fid)
+            self.assertFalse(conn.execute('PRAGMA foreign_key_check').fetchall())
+
+    def test_revisions_reconcile_area_quantities_and_flag_unknown_values(self):
+        def book(a,b,q):
+            return workbook([['Power',1,'DGPO-10A','Double socket',None,a,b,q,'Nos']])
+        with transaction() as conn:
+            self.item(conn,'DGPO-10A with 5m cable')
+            takeoffs.import_files(conn,self.ctx,[book(2,3,5)])
+            view=takeoffs.preview(conn,self.ctx)
+            takeoffs.generate(conn,self.ctx,selected(view['files'][0]['rows']))
+            lid=calculate_project(conn,self.project)['lines'][0]['id']
+            areas='[{"area":"Level 1","quantity":2},{"area":"Level 2","quantity":3}]'
+            conn.execute('UPDATE project_lines SET area_allocations=? WHERE id=?',(areas,lid))
+            takeoffs.import_files(conn,self.ctx,[book(4,5,9)])
+            line=calculate_project(conn,self.project)['lines'][0]
+            self.assertEqual(line['quantity'],9)
+            self.assertEqual([a['quantity'] for a in json.loads(line['area_allocations'])],[4,5])
+            self.assertEqual(takeoffs.import_files(conn,self.ctx,[book(8,1,9)])['updated_lines'],1)
+            line=calculate_project(conn,self.project)['lines'][0]
+            self.assertEqual([a['quantity'] for a in json.loads(line['area_allocations'])],[8,1])
+            bad=book('TBC',3,None)
+            self.assertEqual(takeoffs.import_files(conn,self.ctx,[bad])['review'],1)
+            self.assertEqual(calculate_project(conn,self.project)['lines'][0]['quantity'],9)
+            self.assertEqual(takeoffs.import_files(conn,self.ctx,[book(2,2,4)])['updated_lines'],1)
+            self.assertEqual(calculate_project(conn,self.project)['lines'][0]['quantity'],4)
+
+    def test_attach_to_new_estimate_reuses_draft_and_opening_legacy_creates_nothing(self):
+        with transaction() as conn:
+            legacy=create_project(conn,{'name':'Legacy project'})['project']['id']
+            draft=takeoffs.new_draft(conn,self.user,'Tender takeoff')
+            new=takeoffs.attach(conn,self.user,draft,dict(new_name='Estimate from draft'))
+            takeoffs.initialize(conn)
+            self.assertIsNone(takeoffs.context(conn,self.user,'project',legacy,allow_missing=True)['space'])
+            self.assertEqual(takeoffs.context(conn,self.user,'project',new)['space'],draft)
+            self.assertEqual([c['key'] for c in takeoffs.directory(conn,self.user) if c['key']==new],[new])
+
+    def test_reordered_rows_reuse_their_actual_item_and_removed_sources_keep_lines(self):
+        def book(entries):
+            return workbook([['Power',i,'O1',desc,None,n,0,n,'Nos'] for i,(desc,n) in enumerate(entries,1)])
+        with transaction() as conn:
+            for name in ('Desk outlet','Wall outlet'):
+                item=self.item(conn,name)
+                takeoffs.save_rule(conn,dict(keywords=[name],scope='power',mode='item',catalog=item['id'],target=name))
+            takeoffs.import_files(conn,self.ctx,[book([('Desk outlet',2),('Wall outlet',4)])])
+            rows=takeoffs.preview(conn,self.ctx)['files'][0]['rows']
+            takeoffs.generate(conn,self.ctx,selected(rows))
+            original={r['description']:r['line_id'] for r in takeoffs.preview(conn,self.ctx)['files'][0]['rows']}
+            revised=book([('Wall outlet',6),('Desk outlet',1)])
+            self.assertEqual(takeoffs.import_files(conn,self.ctx,[revised])['updated_lines'],2)
+            lines={r['id']:r['quantity'] for r in calculate_project(conn,self.project)['lines']}
+            self.assertEqual(lines,{original['Desk outlet']:1,original['Wall outlet']:6})
+            takeoffs.import_files(conn,self.ctx,[book([('Different equipment',3)])])
+            rows=takeoffs.preview(conn,self.ctx)['files'][0]['rows']
+            self.assertEqual([r['status'] for r in rows],['changed','changed','review'])
+            self.assertEqual(takeoffs.import_files(conn,self.ctx,[revised])['updated_lines'],0)
+            self.assertEqual({r['description']:r['line_id'] for r in takeoffs.preview(conn,self.ctx)['files'][0]['rows']},original)
+
+    def test_linear_replacement_keeps_run_count_and_recalculates_per_run_components(self):
+        components=[dict(description='Track',uom='EA',quantity_per_unit=1),
+                    dict(description='Track extrusion',uom='m',quantity_per_unit=1)]
+        def schedule(metres,runs):
+            buf=BytesIO();wb=Workbook();ws=wb.active
+            ws.append(['Group','REF.','Description','TOTAL','Unit','Run count'])
+            ws.append(['General Lighting','T1','Recessed Track',metres,'m',runs])
+            wb.save(buf)
+            return parse_workbook('Lighting.xlsx',buf.getvalue())
+        with transaction() as conn:
+            self.item(conn,'REC TRACK- 18.1m','Lighting',components)
+            takeoffs.import_files(conn,self.ctx,[schedule(12,3)])
+            rows=takeoffs.preview(conn,self.ctx)['files'][0]['rows']
+            takeoffs.generate(conn,self.ctx,selected(rows))
+            takeoffs.import_files(conn,self.ctx,[schedule(18,3)])
+            line=calculate_project(conn,self.project)['lines'][0]
+            self.assertEqual(line['quantity'],3)
+            self.assertEqual(line['components'][1]['scaled_quantity'],18)
+            self.assertIn('6m',line['name_snapshot'])

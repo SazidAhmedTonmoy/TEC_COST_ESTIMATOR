@@ -175,7 +175,7 @@ function takeoffRowHtml(r,edit,selectable) {
   let actions='';
   if(r.line_id)actions=`<a href="${pageAddress('estimate',takeoffUI.data.project_id)}" data-to="find-line" data-id="${r.line_id}" class="text-button">View estimate item</a>`;
   else if(edit){
-    const mapping=`<button class="text-button" type="button" data-to="row-map" data-id="${r.id}">${r.rule_id?'Edit mapping':'Choose mapping'}</button>`;
+    const mapping=`<button class="text-button" type="button" data-to="row-map" data-id="${r.id}">${r.choices.length?'Choose mapping':r.rule_id?'Edit mapping':'Choose mapping'}</button>`;
     const measure=`<button class="text-button" type="button" data-to="measure" data-id="${r.id}">Edit quantity</button>`;
     actions=r.status==='quantity'?measure+mapping:mapping+measure;
   }
@@ -186,14 +186,19 @@ function takeoffRowHtml(r,edit,selectable) {
     <td data-label="Catalog item">${toEscape(item)}${r.item?.id?`<small>${toCatalogId(r.item.id)}</small>`:''}${r.status==='ready'&&r.plan.quantity!==r.quantity?`<small>Estimate quantity ${toFormat(r.plan.quantity)} ${toEscape(r.item.base_uom||'EA')}</small>`:''}</td>
     <td data-label="Status"><span class="to-status to-${r.status}">${takeoffStatuses[r.status]}</span>${reason?`<small>${toEscape(reason)}</small>`:''}${actions?`<div class="to-row-actions">${actions}</div>`:''}</td></tr>`;
 }
+function workbookActions(file) {
+  if(!takeoffUI.data.can_edit)return '';
+  return `<div class="to-workbook-actions"><button class="text-button" type="button" data-to="replace-workbook" data-id="${file.id}" aria-label="Replace ${toEscape(file.label)}">Replace workbook</button>
+    <button class="to-delete-text" type="button" data-to="delete-workbook" data-id="${file.id}" aria-label="Delete ${toEscape(file.label)} workbook">Delete workbook</button></div>`;
+}
 function workbookCard(file) {
   const ready=file.rows.filter(r=>r.status==='ready').length;
   const added=file.rows.filter(r=>r.status==='generated').length;
   const review=file.rows.length-ready-added;
   const counts=[ready?toFormat(ready)+' ready':'',review?toFormat(review)+' to review':'',added?toFormat(added)+' added':''].filter(Boolean);
-  return `<a class="takeoff-card to-workbook-card" href="${pageAddress('takeoff',takeoffUI.key,file.id)}">
+  return `<article class="to-workbook-wrap"><a class="takeoff-card to-workbook-card" href="${pageAddress('takeoff',takeoffUI.key,file.id)}">
     <strong>${toEscape(file.label)}</strong><span class="to-card-source">${toEscape(file.filename)}</span>
-    <span class="to-card-footer"><span>${[toCount(file.rows.length,'item'),...counts].join(' · ')}</span><span aria-hidden="true">→</span></span></a>`;
+    <span class="to-card-footer"><span>${[toCount(file.rows.length,'item'),...counts].join(' · ')}</span><span aria-hidden="true">→</span></span></a>${workbookActions(file)}</article>`;
 }
 function takeoffOverview(data) {
   const files=data.files;
@@ -207,7 +212,7 @@ function takeoffOverview(data) {
   if(pending.length){
     html+=`<div class="panel to-allowances"><h3>Pending allowances</h3>${pending.map(a=>`<p><strong>${toEscape(a.target)}</strong><small>${toEscape(a.reason||'Ready to add at zero quantity')}</small></p>`).join('')}${data.can_edit&&pending.some(a=>!a.reason)?toButton('allowances','Add ready allowances'):''}</div>`;
   }
-  if(data.can_edit)html+='<div class="to-manage"><button type="button" class="to-delete-link" data-to="delete-takeoff">Delete takeoff</button></div>';
+  if(data.can_edit)html+='<div class="to-manage"><button type="button" class="button small to-delete-button" data-to="delete-takeoff">Delete takeoff</button></div>';
   return html;
 }
 function takeoffReview(data,workbook) {
@@ -219,7 +224,7 @@ function takeoffReview(data,workbook) {
   const needsReview=rows.some(r=>r.status==='review'||r.status==='quantity');
   const note=ready?'Select ready items to add them to your estimate.':needsReview?'Check quantities and choose catalog mappings to make items ready.':'';
   const repeats=(workbook?[workbook]:data.files).reduce((n,f)=>n+f.overlaps,0);
-  return `<div class="panel to-review-panel"><div class="takeoff-heading"><div><h3>Review items</h3>${edit&&note?`<p class="helper-text">${note}</p>`:''}</div>${toButton('retry','Refresh')}</div>
+  return `<div class="panel to-review-panel"><div class="takeoff-heading"><div><h3>Review items</h3>${edit&&note?`<p class="helper-text">${note}</p>`:''}</div><div class="to-actions">${workbook?workbookActions(workbook):''}${toButton('retry','Refresh')}</div></div>
     ${statusChart(workbook?workbook.rows:toRows(),true)}
     ${selectable?`<div class="to-selection"><div class="to-actions">${toButton('select-all','Select ready items')}${toButton('clear','Clear selection')}${toButton('generate','Generate estimate','',true)}</div></div>`:''}
     <div class="takeoff-table-wrap"><table class="takeoff-table"><thead><tr>${selectable?'<th class="to-select-cell"><input type="checkbox" data-to-page-select aria-label="Select ready items on this page"></th>':''}<th scope="col" class="to-item-cell">Takeoff item</th><th scope="col" class="to-qty">Quantity</th><th scope="col">Catalog item</th><th scope="col">Status &amp; actions</th></tr></thead><tbody>${page.map(r=>takeoffRowHtml(r,edit,selectable)).join('')||`<tr><td colspan="${selectable?5:4}" class="to-empty">No items match this status.</td></tr>`}</tbody></table></div>
@@ -271,6 +276,23 @@ function toDialog(type,title,html,detail={}) {
   $('#takeoff-dialog-error').textContent='';
   const dialog=$('#takeoff-dialog');if(!dialog.open)dialog.showModal();
 }
+function matchChoices(row) {
+  const options=row.choices.map(choice=>{
+    const {id,item,quantity,issue}=choice, r=toRule(id);
+    const code=item?.id||r.catalog;
+    const label=[code?toCatalogId(code):'',item?.name||r.target].filter(Boolean).join(' · ');
+    const details=[r.keywords.join(' / '),takeoffScopes[r.scope],takeoffModes[r.mode],r.note].filter(Boolean);
+    const outcome=issue||(quantity==null?'':'Estimate quantity '+toFormat(quantity)+' '+(item?.base_uom||'EA'));
+    return `<label class="to-match-option"><input type="radio" name="rule" value="${id}" ${id===row.selected_rule?'checked':''} required>
+      <span><strong>${toEscape(label)}</strong><small>${toEscape(details.join(' · '))}</small><small>${toEscape(outcome)} · Mapping #${id}</small></span></label>`;
+  }).join('');
+  toDialog('choice','Choose mapping',`<form data-to-form="choice"><fieldset class="to-match-list"><legend>${toEscape(row.ref||row.description)}</legend>
+    ${row.ref?`<p class="helper-text">${toEscape(row.description)}</p>`:''}
+    ${options}<label class="to-match-option"><input type="radio" name="rule" value="auto" ${row.selected_rule===null&&row.rule_id?'checked':''} required>
+    <span><strong>Automatic matching</strong><small>Use the most specific rule. Equal matches need a choice.</small></span></label></fieldset>
+    <div class="to-map-footer">${toButton('specific-rule','Create a mapping',`data-id="${row.id}"`)}
+    <div class="to-actions">${toButton('close','Cancel')}<button class="button primary small">Apply to this item</button></div></div></form>`,{row});
+}
 function ruleList(query='') {
   const text=query.trim().toLocaleLowerCase();
   const rules=(takeoffUI.data?.rules||[]).filter(r=>[...r.keywords,r.target,r.catalog&&toCatalogId(r.catalog),r.hold,takeoffScopes[r.scope]].join(' ').toLocaleLowerCase().includes(text));
@@ -278,8 +300,9 @@ function ruleList(query='') {
     const words=r.mode==='allowance'?takeoffTriggers[r.trigger]+' allowance':r.keywords.join(' / ');
     const target=r.target||(r.catalog?toCatalogId(r.catalog):'Choose a catalog item');
     const flag=!r.enabled?'Paused':r.hold?'On hold':'';
-    return `<button type="button" class="to-rule-row" data-to="edit-rule" data-id="${r.id}"><span><strong>${toEscape(words)}</strong><small>${toEscape(takeoffScopes[r.scope])}</small></span>
-      <span class="to-rule-arrow" aria-hidden="true">→</span><span>${toEscape(target)}<small>${toEscape(takeoffModes[r.mode])}${flag?' · '+flag:''}</small></span></button>`;
+    return `<div class="to-rule-entry"><button type="button" class="to-rule-row" data-to="edit-rule" data-id="${r.id}"><span><strong>${toEscape(words)}</strong><small>${toEscape(takeoffScopes[r.scope])}</small></span>
+      <span class="to-rule-arrow" aria-hidden="true">→</span><span>${toEscape(target)}<small>${toEscape(takeoffModes[r.mode])}${r.catalog?' · '+toCatalogId(r.catalog):''}${flag?' · '+flag:''}</small></span></button>
+      ${takeoffUI.data.can_edit?`<button type="button" data-to="delete-rule" data-id="${r.id}" class="to-delete-text" aria-label="Delete mapping ${toEscape(words)}">Delete</button>`:''}</div>`;
   }).join('')||'<p class="to-empty">No matching rules.</p>';
 }
 function showRules(){
@@ -314,7 +337,7 @@ function editRule(r, row) {
   toDialog('rule',r?'Edit mapping':'New mapping',`<form data-to-form="rule"><fieldset class="to-map-form" ${edit?'':'disabled'}>${values}</fieldset>
     <p class="helper-text">Saving updates pending items across takeoffs. Preview matches in this takeoff first.</p>
     <div data-to-rule-preview role="status" aria-live="polite"></div>
-    <div class="to-map-footer">${toButton('rules','All mappings')}${edit&&r&&row?toButton('specific-rule','New rule for this item',`data-id="${row.id}"`):''}
+    <div class="to-map-footer">${toButton('rules','All mappings')}${edit&&r?`<button type="button" class="to-delete-text" data-to="delete-rule" data-id="${r.id}">Delete mapping</button>`:''}${edit&&r&&row?toButton('specific-rule','New rule for this item',`data-id="${row.id}"`):''}
       ${edit?`<div class="to-actions">${toButton('preview-rule','Preview matches')}<button type="submit" class="button primary small">Save mapping</button></div>`:''}</div></form>`,{rule:r});
   ruleModeFields();
 }
@@ -401,6 +424,29 @@ function showNewTakeoff() {
     <p class="helper-text to-wide">Choose an estimate to use its name, or start a standalone takeoff and link it later.</p>
     <div class="to-wide to-dialog-actions">${toButton('close','Cancel')}<button type="submit" class="button primary small">Create takeoff</button></div></form>`);
 }
+function manageWorkbook(file,replace) {
+  if(!file || !takeoffUI.data.can_edit)return;
+  const title=replace?'Replace workbook':'Delete workbook';
+  const detail=replace?'Choose the revised Excel file. Matching items keep their mappings and their new quantities update the linked estimate.':
+    'The takeoff will lose these source rows. Items already added to the estimate and your shared mappings are kept.';
+  toDialog('workbook',title,`<form data-to-form="${replace?'replace-workbook':'delete-workbook'}"><p><strong>${toEscape(file.filename)}</strong></p>
+    <p class="helper-text">${detail}</p>${replace?'<label class="to-file-label">Revised workbook<input type="file" name="revision" required accept=".xlsx"></label>':''}
+    <div class="to-dialog-actions">${toButton('close','Cancel',replace?'':'autofocus')}<button class="button small ${replace?'primary':'to-confirm-delete'}">${title}</button></div></form>`,
+    {file,space:takeoffUI.data.space,version:takeoffUI.data.file_version});
+}
+function confirmDeleteRule(rule) {
+  if(!rule || !takeoffUI.data.can_edit)return;
+  const name=rule.keywords.join(' / ')||takeoffTriggers[rule.trigger]+' allowance';
+  toDialog('delete-rule','Delete shared mapping',`<form data-to-form="delete-rule"><p><strong>${toEscape(name)}</strong> → ${toEscape(pickedCatalog(rule.catalog?toCatalogId(rule.catalog):'',rule.target))}</p>
+    <p class="helper-text">Pending items across takeoffs will use the remaining rules. Items already in estimates keep their catalog mapping.</p>
+    <div class="to-dialog-actions">${toButton('rules','Cancel','autofocus')}<button class="button small to-confirm-delete">Delete mapping</button></div></form>`,{rule,space:takeoffUI.data.space});
+}
+function uploadMessage(result) {
+  const parts=[];
+  if(result.updated_lines)parts.push(toCount(result.updated_lines,'estimate item')+' updated');
+  if(result.review)parts.push(toCount(result.review,'source item')+' to review');
+  return parts.length?' · '+parts.join(' · '):'';
+}
 function showDeleteTakeoff(card) {
   if(!card?.can_edit)return;
   const count=card.files.length;
@@ -438,6 +484,10 @@ async function toAction(el) {
   if(action==='retry'){await refreshTakeoff();return;}
   if(!data || takeoffUI.busy)return;
   if(action==='upload'){host.querySelector('[data-to-files]').click();return;}
+  if(action==='replace-workbook'||action==='delete-workbook'){
+    manageWorkbook(data.files.find(f=>f.id===Number(el.dataset.id)),action==='replace-workbook');return;
+  }
+  if(action==='delete-rule'){confirmDeleteRule(toRule(el.dataset.id));return;}
   if(action==='rules'){showRules();return;}
   if(action==='preview-rule'){await previewMapping(el.form);return;}
   if(action==='edit-rule'||action==='new-rule'){editRule(toRule(el.dataset.id));return;}
@@ -451,7 +501,7 @@ async function toAction(el) {
   }
   if(action==='row-map'){
     const row=toRow(el.dataset.id);
-    editRule(toRule(row.rule_id),row);
+    if(row.choices.length)matchChoices(row);else editRule(toRule(row.rule_id),row);
     return;
   }
   if(action==='specific-rule'){editRule(null,toRow(el.dataset.id));return;}
@@ -527,6 +577,38 @@ async function takeoffSubmit(form) {
         if(key===null)await refreshTakeoff();else location.replace(pageAddress('takeoff'));
         return;
       }
+      case 'choice':{
+        const rule=f.get('rule');
+        await api(toPath(key)+'/mapping-choice',{method:'POST',body:{space:takeoffUI.data.space,id:dialog.row.id,expected:dialog.row.token,rule_id:rule==='auto'?null:Number(rule)}});
+        if(!takeoffCurrent(key,user))return;
+        takeoffUI.notice='Mapping updated for this item.';break;
+      }
+      case 'delete-rule':{
+        await api(toPath(key)+'/rules/'+dialog.rule.id,{method:'DELETE',body:{space:dialog.space,expected_revision:dialog.rule.revision}});
+        if(!takeoffCurrent(key,user))return;
+        await refreshTakeoff();
+        if(takeoffCurrent(key,user)&&takeoffUI.data){showRules();toast('Mapping deleted.');}
+        return;
+      }
+      case 'delete-workbook':{
+        await api(toPath(key)+'/workbooks/'+dialog.file.id,{method:'DELETE',body:{space:dialog.space,file_version:dialog.version}});
+        if(!takeoffCurrent(key,user))return;
+        if(takeoffUI.file===dialog.file.id){
+          takeoffUI.file=null;takeoffUI.filter='all';takeoffUI.page=0;takeoffUI.selected.clear();
+          history.replaceState(null,'',pageAddress('takeoff',key));
+        }
+        takeoffUI.notice='Workbook deleted.';break;
+      }
+      case 'replace-workbook':{
+        const body=new FormData();body.append('files',form.elements.revision.files[0]);
+        const result=await api(toPath(key)+'/workbooks/'+dialog.file.id+'/replace',{method:'POST',body,
+          headers:{'X-Takeoff-File-Version':dialog.version,'X-Takeoff-Space':String(dialog.space)}});
+        if(!takeoffCurrent(key,user))return;
+        takeoffUI.notice=(result.unchanged?'This workbook is already up to date.':'Workbook replaced')+uploadMessage(result);
+        if(result.updated_lines)await updateActiveEstimate(takeoffUI.data.project_id);
+        if(!takeoffCurrent(key,user))return;
+        break;
+      }
       case 'rule':{
         await api(toPath(key)+'/rules',{method:'POST',body:rulePayload(form)});
         if(!takeoffCurrent(key,user))return;
@@ -594,7 +676,10 @@ document.addEventListener('change',event=>{
     const {key,user}=takeoffUI;const body=new FormData();files.forEach(f=>body.append('files',f));
     runTakeoffWrite(async()=>{
       const r=await api(toPath(key)+'/import',{method:'POST',headers:{'X-Takeoff-File-Version':takeoffUI.data.file_version,'X-Takeoff-Space':String(takeoffUI.data.space)},body});
-      if(takeoffCurrent(key,user))takeoffUI.notice=`${r.imported} workbook${r.imported===1?'':'s'} imported · ${r.unchanged} already uploaded.`;
+      if(takeoffCurrent(key,user)){
+        takeoffUI.notice=toCount(r.imported,'workbook')+' imported · '+r.unchanged+' already uploaded'+uploadMessage(r);
+        if(r.updated_lines)await updateActiveEstimate(takeoffUI.data.project_id);
+      }
     }).catch(e=>toast(e.message,true));
   }else if(el.matches('[data-to-select],[data-to-page-select]')){
     const start=takeoffUI.page*takeoffPageSize;
