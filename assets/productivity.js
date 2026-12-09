@@ -60,7 +60,7 @@ async function openRevisions(pid){
   productivityState.revisionProject=Number(pid);
   productivityState.revisionVersion=state.projectData?.project.id===Number(pid)?state.projectData.project.revision:null;
   productivityState.revisionRows=[];productivityState.revisionSelectedId=null;productivityState.revisionRequest=(productivityState.revisionRequest||0)+1;
-  $('#revision-label').value='';$('#revision-comparison').innerHTML='<div class="revision-empty"><h3>Choose a saved revision</h3><p>Select <strong>View</strong> to inspect a saved estimate, or <strong>Compare</strong> to see what changed. Viewing and comparing do not modify your current estimate.</p></div>';
+  $('#revision-label').value='';$('#revision-comparison').innerHTML='<div class="revision-empty"><h3>Choose a saved revision</h3><p>Select <strong>View</strong> to see the estimate as it was saved, or <strong>Compare</strong> to review changes.</p></div>';
   $('#revision-form').classList.toggle('hidden',!state.projectData?.project.can_edit);
   $('#revision-list').textContent='Loading…';$('#revision-dialog').showModal();
   const result=await api(`/api/projects/${pid}/revisions`);
@@ -75,6 +75,44 @@ function markSelectedRevision(id,mode){
   entry.querySelectorAll('[data-view-revision],[data-compare-revision]').forEach(button=>button.setAttribute('aria-pressed',String(selected && (mode==='view'?button.hasAttribute('data-view-revision'):button.hasAttribute('data-compare-revision')))));
  });
 }
+function revisionEstimateAction(row){
+ if(!row.can_open)return '';
+ const label='Open as estimate';
+ const title='Open the editable revision estimate in a new tab';
+ if(row.working_project_id){
+  return `<a class="button primary small" href="${pageAddress('estimate',row.working_project_id)}" target="_blank" rel="noopener" title="${title}">${label}</a>`;
+ }
+ return `<button type="button" class="button primary small" data-open-revision="${Number(row.id)}" title="${title}">${label}</button>`;
+}
+async function openRevisionEstimate(button){
+ const pid=productivityState.revisionProject;
+ const rid=Number(button.dataset.openRevision);
+ const row=revisionRow(rid);
+ if(!row?.can_open||button.disabled)return;
+ button.disabled=true;
+ // Reserve the tab during the click so opening it does not depend on network timing.
+ const tab=window.open('about:blank','_blank');
+ try{
+  if(tab)tab.opener=null;
+  const result=await api(`/api/projects/${pid}/revisions/${rid}/open`,{method:'POST',body:{}});
+  const projectId=Number(result.project_id);
+  if(!Number.isSafeInteger(projectId)||projectId<=0)throw new Error('Unable to open the revision estimate.');
+  row.working_project_id=projectId;
+  if(productivityState.revisionProject===pid)renderRevisions(productivityState.revisionRows);
+  if(tab&&!tab.closed){
+   const url=new URL(location.href);
+   url.hash=pageAddress('estimate',projectId);
+   tab.location.replace(url.href);
+  }else{
+   toast('Revision estimate ready. Select Open as estimate to open its tab.');
+  }
+ }catch(error){
+  if(tab&&!tab.closed)tab.close();
+  throw error;
+ }finally{
+  button.disabled=false;
+ }
+}
 function renderRevisions(rows){
  rows=rows||[];
  productivityState.revisionRows=rows;
@@ -83,7 +121,7 @@ function renderRevisions(rows){
   productivityState.revisionSelectedId=null;
   $('#revision-comparison').innerHTML='<div class="revision-empty"><h3>Choose a saved revision</h3><p>Select View to inspect the estimate, or Compare to review changes.</p></div>';
  }
- $('#revision-list').innerHTML=rows.length?`<div class="revision-list-heading"><h3>Saved revisions</h3><span class="pill">${rows.length}</span></div>`+rows.map(r=>`<article class="revision-entry${Number(r.id)===Number(productivityState.revisionSelectedId)?' selected':''}" data-revision-id="${Number(r.id)}"><div class="revision-entry-heading"><strong>${escapeHtml(r.label)}</strong><small>${escapeHtml(r.author||'Unknown')} · ${escapeHtml(new Date(r.created_at).toLocaleString('en-AU'))}</small><b>${escapeHtml(r.currency)} ${fmtMoney(r.quoted,r.currency)}</b></div><div class="revision-entry-actions"><button type="button" class="button secondary small" data-view-revision="${Number(r.id)}">View</button><button type="button" class="button secondary small" data-compare-revision="${Number(r.id)}">Compare</button><a class="button secondary small" href="/api/projects/${productivityState.revisionProject}/revisions/${Number(r.id)}/export">Excel</a></div>${r.can_redeploy||r.can_delete?`<details class="revision-more"><summary>More actions</summary><div class="revision-actions">${r.can_redeploy?`<button type="button" class="button secondary small" data-redeploy-revision="${Number(r.id)}" data-revision-label="${escapeHtml(r.label)}">Restore to working estimate</button>`:''}${r.can_delete?`<button type="button" class="button secondary small danger-text" data-delete-revision="${Number(r.id)}" data-revision-label="${escapeHtml(r.label)}">Delete revision</button>`:''}</div></details>`:''}</article>`).join(''):'<p class="helper-text">No saved revisions yet. Save an Original estimate to start your revision history.</p>';
+ $('#revision-list').innerHTML=rows.length?`<div class="revision-list-heading"><h3>Saved revisions</h3><span class="pill">${rows.length}</span></div>`+rows.map(r=>`<article class="revision-entry${Number(r.id)===Number(productivityState.revisionSelectedId)?' selected':''}" data-revision-id="${Number(r.id)}"><div class="revision-entry-heading"><strong>${escapeHtml(r.label)}</strong><small>${escapeHtml(r.author||'Unknown')} · ${escapeHtml(new Date(r.created_at).toLocaleString('en-AU'))}</small><b>${escapeHtml(r.currency)} ${fmtMoney(r.quoted,r.currency)}</b></div><div class="revision-entry-actions">${revisionEstimateAction(r)}<button type="button" class="button secondary small" data-view-revision="${Number(r.id)}">View</button><button type="button" class="button secondary small" data-compare-revision="${Number(r.id)}">Compare</button><a class="button secondary small" href="/api/projects/${productivityState.revisionProject}/revisions/${Number(r.id)}/export">Excel</a></div>${r.can_redeploy||r.can_delete?`<details class="revision-more"><summary>More actions</summary><div class="revision-actions">${r.can_redeploy?`<button type="button" class="button secondary small" data-redeploy-revision="${Number(r.id)}" data-revision-label="${escapeHtml(r.label)}">Restore to working estimate</button>`:''}${r.can_delete?`<button type="button" class="button secondary small danger-text" data-delete-revision="${Number(r.id)}" data-revision-label="${escapeHtml(r.label)}">Delete revision</button>`:''}</div></details>`:''}</article>`).join(''):'<p class="helper-text">No saved revisions yet. Save an Original estimate to start your revision history.</p>';
 }
 function focusRevisionPanelOnNarrowScreens(){
  // The preview appears below the revision list on phones and tablets.
@@ -180,6 +218,7 @@ function bindProductivityEvents(){
     try{
       if(target.dataset.close)$('#'+target.dataset.close).close();
       if(target.dataset.revisions)await openRevisions(target.dataset.revisions);
+      if(target.dataset.openRevision)await openRevisionEstimate(target);
       if(target.dataset.viewRevision)await viewRevision(target.dataset.viewRevision);
       if(target.dataset.compareRevision)showRevisionComparePicker(target.dataset.compareRevision);
       if(target.dataset.runRevisionCompare)await compareRevision(target.dataset.runRevisionCompare);

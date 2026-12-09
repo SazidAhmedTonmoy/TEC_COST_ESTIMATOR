@@ -2,7 +2,7 @@
 
 **Electrical Estimating & Tender Management Platform** · **From Opportunity to Award**
 
-Version 4.0.4 · Estimator and Tenders
+Version 4.0.5 · Estimator and Tenders
 
 For strip lights, linear extrusions and track lights, a reference such as LED1-7.39m sets the run length in the assembly name and the quantity on the PER METRE component. The estimate quantity is the number of assemblies.
 
@@ -151,12 +151,13 @@ In **Administration → Manage Users**, choose **Add user** or **Edit user** and
 
 **Tip:** The breakdown divides the existing estimate quantity; it must not increase project totals.
 
-### Save, view and compare revisions
+### Work on a saved revision alongside the main estimate
 
 1. Open Revisions in an estimate and save a snapshot at an appropriate milestone.
 2. Use View to inspect a saved snapshot without changing the live estimate.
-3. Use Compare to see differences against another revision or the working estimate.
-4. Restore a revision only when you intend to replace the working state.
+3. Select **Open as estimate** to start a separate editable estimate from the saved version. Make changes in the new tab and use the original tab for the main estimate.
+4. Choose **Open as estimate** on that revision again to continue your edits. **View** and **Compare** still use the snapshot you originally saved.
+5. Restore a revision only when you intend to replace the working state.
 
 **Tip:** Check the revision date, label and totals before restoring.
 

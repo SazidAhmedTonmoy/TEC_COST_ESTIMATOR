@@ -48,10 +48,21 @@ def revisions(conn,pid,user):
     project = require_project(conn,pid,user,'view')
     from .workspace import permissions
     access = permissions(conn,project,user)
-    return [{**dict(r),'can_redeploy':access['can_edit'],'can_delete':access['can_edit'] and (access['can_manage'] or r['created_by']==user['id'])} for r in conn.execute('''SELECT r.id,r.label,r.created_at,r.created_by,COALESCE(u.name,r.author_name_snapshot) AS author,
+    rows = conn.execute("""SELECT r.id,r.label,r.created_at,r.created_by,r.working_project_id,
+      COALESCE(u.name,r.author_name_snapshot) AS author,
       json_extract(r.snapshot_json,'$.totals.quoted') AS quoted,
       json_extract(r.snapshot_json,'$.project.currency') AS currency
-      FROM tender_revisions r LEFT JOIN users u ON u.id=r.created_by WHERE r.project_id=? ORDER BY r.id DESC''',(pid,))]
+      FROM tender_revisions r LEFT JOIN users u ON u.id=r.created_by WHERE r.project_id=? ORDER BY r.id DESC""",(pid,))
+    result = []
+    for row in rows:
+        working_id = row['working_project_id']
+        can_open = access['can_edit']
+        if working_id and can_open:
+            from .workspace import get_project
+            can_open = permissions(conn,get_project(conn,working_id),user)['can_edit']
+        result.append({**dict(row),'can_open':can_open,'can_redeploy':access['can_edit'],
+                       'can_delete':access['can_edit'] and (access['can_manage'] or row['created_by']==user['id'])})
+    return result
 
 
 def delete_revision(conn,pid,rid,user):
@@ -90,14 +101,28 @@ def redeploy_revision(conn, pid, rid, user, payload):
     values['excluded_categories'] = encode_exclusions(excluded_categories(snapshot['project'].get('excluded_categories')))
     conn.execute('UPDATE projects SET ' + ','.join(k+'=?' for k in values) + ' WHERE id=?', (*values.values(), pid))
     conn.execute('DELETE FROM project_lines WHERE project_id=?', (pid,))
+    _insert_revision_contents(conn, pid, snapshot, fresh_ids=False)
+    conn.execute('DELETE FROM check_acknowledgements WHERE project_id=?', (pid,))
+    record_activity(conn, pid, user, 'Redeployed tender revision', label)
+    return {'safety_revision_id': safety, 'revisions': revisions(conn, pid, user)}
+
+
+def _insert_revision_contents(conn, pid, snapshot, *, fresh_ids):
+    """Rebuild the saved estimate rows and area names on the target project."""
+    created_at = utc_now()
+    columns = {table: {r[1] for r in conn.execute('PRAGMA table_info('+table+')')}
+               for table in ('project_lines','project_line_components')}
     def insert(table, row):
-        columns = {r[1] for r in conn.execute('PRAGMA table_info('+table+')')}
-        data = {k: v for k, v in row.items() if k in columns}
+        data = {k: v for k, v in row.items() if k in columns[table]}
         if table == 'project_lines' and 'alternative_supply_costs' in data:
             from .lighting_alternatives import encode_prices
             data['alternative_supply_costs'] = encode_prices(data['alternative_supply_costs'])
         # Archived IDs preserve useful revision comparisons; never overwrite another row.
-        if data.get('id') and conn.execute('SELECT 1 FROM '+table+' WHERE id=?', (data['id'],)).fetchone():
+        if fresh_ids:
+            data.pop('id',None)
+            if table=='project_lines':
+                data.update(revision=0,created_at=created_at,updated_at=created_at)
+        elif data.get('id') and conn.execute('SELECT 1 FROM '+table+' WHERE id=?', (data['id'],)).fetchone():
             data.pop('id')
         return conn.execute('INSERT INTO '+table+' ('+','.join(data)+') VALUES ('+','.join('?' for _ in data)+')', tuple(data.values())).lastrowid
     for line in snapshot['lines']:
@@ -112,9 +137,48 @@ def redeploy_revision(conn, pid, rid, user, payload):
     conn.execute('DELETE FROM project_breakdown_areas WHERE project_id=?',(pid,))
     conn.executemany('INSERT INTO project_breakdown_areas(project_id,area,sort_order) VALUES(?,?,?)',
         ((pid,name,i) for i,name in enumerate(names)))
-    conn.execute('DELETE FROM check_acknowledgements WHERE project_id=?', (pid,))
-    record_activity(conn, pid, user, 'Redeployed tender revision', label)
-    return {'safety_revision_id': safety, 'revisions': revisions(conn, pid, user)}
+
+
+def open_revision(conn, pid, rid, user):
+    """Open the revision's editable project. The enclosing write transaction serializes first opens."""
+    source = require_project(conn,pid,user,'edit')
+    row = conn.execute('SELECT label,working_project_id FROM tender_revisions WHERE project_id=? AND id=?',
+                       (pid,rid)).fetchone()
+    if row is None:
+        raise LookupError('Tender revision not found')
+    if row['working_project_id'] is not None:
+        require_project(conn,row['working_project_id'],user,'edit')
+        return row['working_project_id']
+
+    snapshot = revision_snapshot(conn,pid,rid,user)
+    saved = snapshot['project']
+    suffix = ' — ' + row['label']
+    name = saved['name'][:500-len(suffix)].rstrip() + suffix
+    # The saved estimate supplies the prices, scope and quantities. Access comes
+    # from the source's current owner and assignments at the moment of creation.
+    from .projects import create_project
+    from .estimate_sections import excluded_categories, encode_exclusions
+    new_id = create_project(conn,{**saved,'name':name,'submission_deadline':None,
+                                  'dc_factor':saved.get('dc_factor',0),
+                                  'labor_hours_markup':saved.get('labor_hours_markup',0)})['project']['id']
+    conn.execute("""UPDATE projects SET owner_id=?,created_by=?,needs_admin_review=?,scope_of_work=?,
+                    scope_order=?,excluded_categories=?,submission_deadline=? WHERE id=?""",
+                 (source['owner_id'],user['id'],int(user['role']=='user'),saved.get('scope_of_work',''),
+                  saved.get('scope_order','[]'),encode_exclusions(excluded_categories(saved.get('excluded_categories'))),
+                  saved.get('submission_deadline'),new_id))
+    now = utc_now()
+    conn.execute("""INSERT INTO project_teams(project_id,team_id,assigned_by,assigned_at)
+                    SELECT ?,team_id,?,? FROM project_teams WHERE project_id=?""",(new_id,user['id'],now,pid))
+    conn.execute("""INSERT INTO project_user_access(project_id,user_id,granted_by,granted_at)
+                    SELECT ?,user_id,?,? FROM project_user_access WHERE project_id=?""",(new_id,user['id'],now,pid))
+    _insert_revision_contents(conn,new_id,snapshot,fresh_ids=True)
+    if saved.get('breakdown_enabled'):
+        conn.execute('INSERT INTO project_breakdown_preferences(project_id,enabled,updated_at) VALUES(?,1,?)',(new_id,now))
+    from .takeoffs import context
+    context(conn,user,'project',new_id,create=True)
+    conn.execute('UPDATE tender_revisions SET working_project_id=? WHERE id=?',(new_id,rid))
+    record_activity(conn,new_id,user,'Created estimate from revision',source['name']+' — '+row['label'])
+    return new_id
 
 
 def compare_snapshots(before,after):

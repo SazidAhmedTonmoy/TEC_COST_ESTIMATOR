@@ -1,4 +1,6 @@
-# TEC Flow — v4.0.4
+# TEC Flow — v4.0.5
+
+In **Revisions**, choose **Open as estimate** to edit a saved version in a separate tab. Choose it again to resume the same editable estimate.
 
 **Pseudo Admin** has workspace-wide access in Estimator and Tenders and can belong to multiple teams. Full Admins manage accounts, teams and App Settings.
 
@@ -8,7 +10,7 @@ In Build Estimate, use the branching-arrow button on a lighting item to compare 
 
 Excel export: area breakdown totals are linked on Estimate Summary, alternative prices are limited to the four lighting categories, and detail notes do not wrap. Category links select the actual detail range on the existing sheet; Excel controls its viewport in macro-free workbooks.
 
-The v4.0.4 updated-only package applies to v4.0.3. Existing estimates acquire the alternative-pricing field on startup. Priced quote revisions appear green in Tender Calendar. Revisions awaiting a price remain pink.
+The v4.0.5 updated-only package applies to v4.0.4. Existing estimates acquire the alternative-pricing field on startup. Priced quote revisions appear green in Tender Calendar. Revisions awaiting a price remain pink.
 
 **Tenders → Reminders** shows the signed-in user’s follow-ups, due count and alerts. Project Chase-up and Tender Calendar still show the shared schedule.
 
@@ -48,7 +50,7 @@ See [OPERATIONS.md](OPERATIONS.md) for encryption keys, recovery, load checks an
 
 ## Updating from v3.9.2
 
-Overlay the v4.0.4 updated-only files on the v4.0.3 source tree, or use the full v4.0.4 source package. Rebuild the Estimator assets with `python tools/build_frontend.py` and build Tenders with the deployment workflow below. The Estimator build removes superseded fingerprinted bundles. The server upgrades the existing Estimator database to schema 42 at startup.
+Overlay the v4.0.5 updated-only files on the v4.0.4 source tree, or use the full v4.0.5 source package. Rebuild the Estimator assets with `python tools/build_frontend.py` and build Tenders with the deployment workflow below. The Estimator build removes superseded fingerprinted bundles. The server upgrades the existing Estimator database to schema 43 at startup.
 
 ## Notification and screenshot import correction (v3.8.12)
 
@@ -185,8 +187,8 @@ the database to another path or host, configure the original key using
 
 ## Data compatibility
 
-- Application version: **4.0.4**
-- Estimator SQLite schema: **42**
+- Application version: **4.0.5**
+- Estimator SQLite schema: **43**
 - Tender data: additive shared contact directory and selection tables.
 - Database migration for v3.8.3: automatic, idempotent import of existing Tender and Open-Awarded contacts; original source records are preserved during migration.
 - v3.8.4 automatically adds deleted-contact records to prevent stale forms from restoring a removed contact.

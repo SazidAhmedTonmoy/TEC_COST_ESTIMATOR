@@ -111,6 +111,7 @@ SECTIONS = [
         ('revisions', 'Save, view and compare revisions', [
             'Open Revisions in an estimate and save a snapshot at an appropriate milestone.',
             'Use View to inspect a saved snapshot without changing the live estimate.',
+            'Choose Open as estimate to edit this revision in a separate tab. Choose it again to resume that editable estimate.',
             'Use Compare to see differences against another revision or the working estimate.',
             'Restore a revision only when you intend to replace the working state.',
         ], 'Check the revision date, label and totals before restoring.'),
