@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import math
 import sqlite3
 import json
@@ -238,10 +239,6 @@ def save_manual_estimate_item(conn, project_id, payload, line_id=None):
     from .release_v31_item_markups import markup_options
     exclusions=markup_options(payload,line)
     quantity=_nonnegative(payload.get('quantity',line['quantity'] if line else 1),'Estimate quantity')
-    if line is not None:
-        from .estimate_areas import allocations
-        assigned=allocations(line['area_allocations'])
-        if assigned and not math.isclose(quantity,sum(r['quantity'] for r in assigned)):raise ValueError('Edit the area quantities to change this allocated item quantity')
     source=payload.get('item')
     if not isinstance(source,dict):raise ValueError('Catalog item details are required')
     raw=deepcopy(source)
@@ -299,6 +296,29 @@ def save_manual_estimate_item(conn, project_id, payload, line_id=None):
     return {'item':item,'catalog_saved':mode!='estimate',**calculate_project(conn,project_id)}
 
 
+def apply_reference_length(conn, line_id, name, reference):
+    """Size the estimate copy of a linear lighting assembly from its fitting tag."""
+    if not re.search(r'\b(?:led[ -]+strip|strip[ -]+light(?:ing)?|(?:linear|led)[ -]+extrusion|(?:lighting[ -]+track|track[ -]+light(?:ing)?))\b', name, re.I):
+        return
+    match = re.search(r'(?<![\d.])(\d+(?:\.\d+)?)\s*m\s*$', reference, re.I)
+    if not match or not 0 < float(match[1]) <= 1e9:
+        return
+    length = match[1] + 'm'
+    # Replace the fitting length while retaining cable allowances such as TPS-3m.
+    pattern = r'(?<![\w.])\d+(?:\.\d+)?\s*m\b(?=\s+length\b)'
+    title, replaced = re.subn(pattern, length, name, count=1, flags=re.I)
+    if not replaced:
+        title, replaced = re.subn(r'(?<= – )\d+(?:\.\d+)?m$', length, name, flags=re.I)
+    if not replaced:
+        title = f'{name} – {length}'
+    conn.execute('UPDATE project_lines SET name_snapshot=? WHERE id=?', (title, line_id))
+    conn.execute("""UPDATE project_line_components SET quantity_per_unit=?,source_quantity=?,fixed_quantity=0
+                    WHERE project_line_id=? AND is_parent=0
+                    AND lower(trim(size)) IN ('per metre','per meter')
+                    AND lower(trim(uom)) IN ('m','metre','meter','metres','meters')""",
+                 (float(match[1]), float(match[1]), line_id))
+
+
 def update_project_line(conn: sqlite3.Connection, project_id: int, line_id: int, payload: dict[str, Any]) -> dict[str, Any]:
     line = conn.execute(
         "SELECT * FROM project_lines WHERE id = ? AND project_id = ?", (line_id, project_id)
@@ -323,10 +343,8 @@ def update_project_line(conn: sqlite3.Connection, project_id: int, line_id: int,
         extra['alternative_supply_costs'] = '{}'
     from .estimate_areas import allocations
     assigned=allocations(payload.get('area_allocations',line['area_allocations']))
-    if assigned:
-        total=sum(r['quantity'] for r in assigned)
-        if 'quantity' in payload and not math.isclose(quantity,total):raise ValueError('Edit the area quantities to change this allocated item quantity')
-        quantity=total
+    if assigned and 'area_allocations' in payload and 'quantity' not in payload:
+        quantity=sum(row['quantity'] for row in assigned)
     if 'area_allocations' in payload:extra['area_allocations']=json.dumps(assigned)
     if 'reference_name' in payload:
         if not isinstance(payload['reference_name'], str):
@@ -355,7 +373,6 @@ def update_project_line(conn: sqlite3.Connection, project_id: int, line_id: int,
         if payload.get('supply_quantity_override') is not None:
             quantity=_nonnegative(payload['supply_quantity_override'],'Quantity')
 
-        if assigned and not math.isclose(quantity,sum(r['quantity'] for r in assigned)):raise ValueError('Edit the area quantities to change this allocated item quantity')
         payload=dict(payload, supply_quantity_override=None)
 
     for field in ('supply_quantity_override','supply_unit_cost_override'):
@@ -377,6 +394,8 @@ def update_project_line(conn: sqlite3.Connection, project_id: int, line_id: int,
         ),
     )
     conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (utc_now(), project_id))
+    if extra.get('reference_name') and extra['reference_name'] != line['reference_name']:
+        apply_reference_length(conn,line_id,name,extra['reference_name'])
     prune_exclusions(conn, project_id)
     return calculate_project(conn, project_id)
 

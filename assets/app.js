@@ -507,7 +507,7 @@ function renderEstimateLine(line) {
           </div>
           ${alternativeEditor(line)}
         </div></div></td>
-      <td class="line-quantity-cell"><input class="line-quantity" ${JSON.parse(line.area_allocations||'[]').length?'readonly title="Edit area quantities using the project Breakdown button"':''} data-line-id="${line.id}" type="number" min="0" step="any" value="${Number(line.quantity)}" aria-label="Estimate quantity"><small class="line-unit">${escapeHtml(line.uom || "EA")}</small>${line.has_supply_allowance&&!Object.keys(line.alternative_supply_costs||{}).length?supplyInput(line):''}</td>
+      <td class="line-quantity-cell"><input class="line-quantity"  data-line-id="${line.id}" type="number" min="0" step="any" value="${Number(line.quantity)}" aria-label="Estimate quantity"><small class="line-unit">${escapeHtml(line.uom || "EA")}</small>${line.has_supply_allowance&&!Object.keys(line.alternative_supply_costs||{}).length?supplyInput(line):''}</td>
       <td>${fmtMoney(line.unit_supply_material)}</td><td>${fmtMoney(line.unit_installation_material)}</td><td>${fmtMoney(line.total_material)}${alternativeAmounts(line,'material',line.total_material,state.projectData?.project?.currency)}</td>
       <td>${catalogLaborLabel(line)}</td><td>${fmtNumber(line.total_hours)}</td>
       <td>${fmtMoney(line.total_labor)}</td><td>${fmtMoney(line.direct_total)}</td>

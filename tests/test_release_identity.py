@@ -9,7 +9,7 @@ ROOT=Path(__file__).resolve().parents[1]
 
 class ReleaseIdentityTests(unittest.TestCase):
     def test_versions_and_guide_are_consistent(self):
-        self.assertEqual(__version__, '4.0.3')
+        self.assertEqual(__version__, '4.0.4')
         pkg=json.loads((ROOT/'tenders_frontend/package.json').read_text())
         lock=json.loads((ROOT/'tenders_frontend/package-lock.json').read_text())
         npm_version = __version__ if __version__.count('.') == 2 else f'{__version__}.0'

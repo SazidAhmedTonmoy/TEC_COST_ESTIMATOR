@@ -75,7 +75,6 @@ def import_json(conn,raw,user):
   from .estimate_areas import allocations
   assigned=allocations(line.get('area_allocations','[]'))
   line['area_allocations']=json.dumps(assigned)
-  if assigned and not math.isclose(sum(a['quantity'] for a in assigned),line.get('quantity',0)):raise ValueError('Area quantities must equal the item quantity')
   if not line.get('name_snapshot','').strip() or len(line['name_snapshot'])>500:raise ValueError('Each item needs a name of up to 500 characters')
   if line.get('work_type_snapshot','assembly') not in WORK_TYPES:raise ValueError('Invalid item work type')
   components=row.get('components',[])

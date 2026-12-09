@@ -40,10 +40,10 @@
    const positive=areaAllocations.filter(a=>Number(a.quantity)>0);
    return {line,quantity:Number(line.quantity),mode:common?'common':legacyUnallocated?'unallocated':!areaAllocations.length?'multiple':allocations.some(a=>a.shared)||positive.length>1?'multiple':'single',
     target:positive[0]?.area||names[0],values:Object.fromEntries(areaAllocations.map(a=>[a.area,Number(a.quantity)])),
-    original:allocations,edited:false};
+    assignedQuantity:common?.quantity??positive[0]?.quantity??0,original:allocations,edited:false};
   });
   const d=document.createElement('dialog');d.className='area-dialog breakdown-matrix breakdown-v3712';d.setAttribute('aria-label','Project breakdown');document.body.append(d);
-  let tab='allocate',query='',searchVisible=false,treeState='collapsed',busy=false,unallocatedOnly=false,saveTimer=null,saveError='';
+  let tab='allocate',query='',searchVisible=false,treeState='collapsed',busy=false,unallocatedOnly=false,nonzeroOnly=false,saveTimer=null,saveError='';
   const preferenceKey=`conest.breakdown.expanded.${state.user?.id||'guest'}.${pid}`;
   let openNodes=new Set();
   try{const saved=JSON.parse(localStorage.getItem(preferenceKey)||'[]');if(Array.isArray(saved))openNodes=new Set(saved.filter(x=>typeof x==='string').slice(0,1500));}catch(_){}
@@ -52,7 +52,7 @@
   const unallocatedEntry=e=>e.quantity>0&&(e.mode==='unallocated'||remainder(e)>0.000001);
   const unallocatedCount=()=>entries.filter(unallocatedEntry).length;
   const undoStack=[],redoStack=[];
-  const snapshot=()=>JSON.stringify({names,entries:entries.map(e=>({quantity:e.quantity,mode:e.mode,target:e.target,values:{...e.values},edited:e.edited}))});
+  const snapshot=()=>JSON.stringify({names,entries:entries.map(e=>({quantity:e.quantity,mode:e.mode,target:e.target,assignedQuantity:e.assignedQuantity,values:{...e.values},edited:e.edited}))});
   let savedSnapshot=snapshot(),typedUnsaved=false;
   const dirtyBreakdown=()=>typedUnsaved||snapshot()!==savedSnapshot;
   const setSaveState=(label,error=false)=>{
@@ -79,16 +79,16 @@
   const invalid=(msg)=>{const el=d.querySelector('.area-error');if(el)el.textContent=msg;};
   const allocFor=e=>{
    if(e.mode==='unallocated')return !e.edited&&e.original.some(a=>a.area==='Shared / Unallocated')?e.original:[];
-   if(e.quantity<=0)return [];
-   if(e.mode==='common')return [{area:COMMON,quantity:e.quantity,common:true}];
-   if(e.mode==='single')return [{area:e.target||names[0],quantity:e.quantity}];
+
+   if(e.mode==='common')return e.assignedQuantity?[{area:COMMON,quantity:e.assignedQuantity,common:true}]:[];
+   if(e.mode==='single')return e.assignedQuantity?[{area:e.target||names[0],quantity:e.assignedQuantity}]:[];
    const base=names.filter(n=>qnum(e.values[n])>0).map(n=>({area:n,quantity:qnum(e.values[n])}));
    if(!e.edited&&e.original.some(a=>a.shared))base.forEach(a=>{if(e.original.some(old=>old.area===a.area&&old.shared))a.shared=true});
    return base;
   };
-  const remainder=e=>e.mode==='unallocated'?0:e.quantity-allocFor(e).reduce((s,a)=>s+a.quantity,0);
+  const remainder=e=>e.mode==='unallocated'?e.quantity:e.quantity-allocFor(e).reduce((s,a)=>s+a.quantity,0);
   const valueParts=(e,qty)=>{
-   const weight=e.quantity>0?qty/e.quantity:1;
+   const weight=e.quantity>0?qty/e.quantity:(qty===0?1:0);
    const l=e.line;
    const alternatives = Object.fromEntries(Object.entries(l.alternative_totals || {}).map(([slot, prices]) =>
     [slot, Object.fromEntries(Object.entries(prices).map(([key, amount]) => [key, amount * weight]))]));
@@ -101,7 +101,7 @@
    entries.forEach(e=>{
     const splits=allocFor(e),placements=splits.slice();
     const remaining=e.quantity-splits.reduce((sum,part)=>sum+Number(part.quantity||0),0);
-    if(remaining>0.000001)placements.push({area:UNALLOCATED,quantity:remaining});
+    if(Math.abs(remaining)>0.000001)placements.push({area:UNALLOCATED,quantity:remaining});
     if(!placements.length)placements.push({area:UNALLOCATED,quantity:e.quantity});
     placements.forEach(p=>{
      if(!p.quantity && e.quantity)return;
@@ -166,16 +166,16 @@
    const matches=e=>!filter||[e.line.name_snapshot,e.line.reference_name,e.line.notes,e.line.category_key,e.line.category_snapshot,
     ...names.filter(name=>e.mode==='single'?e.target===name:e.mode==='multiple'&&qnum(e.values[name])>0)]
     .some(value=>String(value||'').toLocaleLowerCase().includes(filter));
-   const groups=new Map();entries.forEach((e,i)=>{if(unallocatedOnly&&!unallocatedEntry(e)||!matches(e))return;let cat=e.line.category_key||e.line.category_snapshot||'Other';if(!groups.has(cat))groups.set(cat,[]);groups.get(cat).push([e,i])});
+   const groups=new Map();entries.forEach((e,i)=>{if(nonzeroOnly&&Math.abs(remainder(e))<=1e-6)return;if(unallocatedOnly&&!unallocatedEntry(e)||!matches(e))return;let cat=e.line.category_key||e.line.category_snapshot||'Other';if(!groups.has(cat))groups.set(cat,[]);groups.get(cat).push([e,i])});
    let trs='';
    for(const [cat,rows] of groups){
     trs+=`<tr class="breakdown-category-row"><th colspan="${5+names.length}">${safe(cat)} · ${rows.length} items</th></tr>`;
     for(const [e,i] of rows){
      const remain=remainder(e);
-     trs+=`<tr><th scope="row"><strong>${safe(e.line.name_snapshot)}</strong>${e.line.reference_name?`<span class="breakdown-item-ref" title="${safe(e.line.reference_name)}">Ref: ${safe(e.line.reference_name)}</span>`:''}${e.line.notes?`<span class="breakdown-item-remarks" title="${safe(e.line.notes)}">Remarks: ${safe(e.line.notes)}</span>`:''}<small>${safe(e.line.uom)} · ${safe(e.line.category_key)}</small></th><td><input data-total="${i}" type="number" min="0" max="1000000000" step="any" value="${e.quantity}" aria-label="Main quantity for ${safe(e.line.name_snapshot)}"></td><td><select data-mode="${i}" aria-label="Allocation mode for ${safe(e.line.name_snapshot)}">${[['unallocated','Unallocated'],['single','Single area'],['multiple','Multiple areas'],['common','Common to all areas']].map(([value,label])=>`<option value="${value}" ${e.mode===value?'selected':''}>${label}</option>`).join('')}</select>${e.mode==='single'?`<select data-target="${i}" aria-label="Select area for ${safe(e.line.name_snapshot)}">${names.map(n=>`<option value="${safe(n)}" ${n===e.target?'selected':''}>${safe(n)}</option>`).join('')}</select>`:''}${e.mode==='multiple'?`<button type="button" class="text-button" data-equal="${i}">Distribute equally</button>`:''}</td>${names.map((n,j)=>`<td><input type="number" min="0" step="any" data-item="${i}" data-area="${j}" value="${e.mode==='single'?(e.target===n?e.quantity:0):e.mode==='multiple'?qnum(e.values[n]):0}" ${e.mode==='multiple'?'':'disabled'} aria-label="${safe(e.line.name_snapshot+' / '+n)}"></td>`).join('')}<td><span data-remaining="${i}" class="${Math.abs(remain)>1e-6?'area-unreconciled':'area-reconciled'}">${e.mode==='unallocated'||e.mode==='multiple'&&!allocFor(e).length?'Unallocated':fmt(remain)}</span></td></tr>`;
+     trs+=`<tr><th scope="row"><strong>${safe(e.line.name_snapshot)}</strong>${e.line.reference_name?`<span class="breakdown-item-ref" title="${safe(e.line.reference_name)}">Ref: ${safe(e.line.reference_name)}</span>`:''}${e.line.notes?`<span class="breakdown-item-remarks" title="${safe(e.line.notes)}">Remarks: ${safe(e.line.notes)}</span>`:''}<small>${safe(e.line.uom)} · ${safe(e.line.category_key)}</small></th><td><input data-total="${i}" type="number" min="0" max="1000000000" step="any" value="${e.quantity}" aria-label="Main quantity for ${safe(e.line.name_snapshot)}"></td><td><select data-mode="${i}" aria-label="Allocation mode for ${safe(e.line.name_snapshot)}">${[['unallocated','Unallocated'],['single','Single area'],['multiple','Multiple areas'],['common','Common to all areas']].map(([value,label])=>`<option value="${value}" ${e.mode===value?'selected':''}>${label}</option>`).join('')}</select>${e.mode==='single'?`<select data-target="${i}" aria-label="Select area for ${safe(e.line.name_snapshot)}">${names.map(n=>`<option value="${safe(n)}" ${n===e.target?'selected':''}>${safe(n)}</option>`).join('')}</select>`:''}${e.mode==='multiple'?`<button type="button" class="text-button" data-equal="${i}">Distribute equally</button>`:''}</td>${names.map((n,j)=>`<td><input type="number" min="0" step="any" data-item="${i}" data-area="${j}" value="${e.mode==='single'?(e.target===n?e.assignedQuantity:0):e.mode==='multiple'?qnum(e.values[n]):0}" ${e.mode==='multiple'||e.mode==='single'&&e.target===n?'':'disabled'} aria-label="${safe(e.line.name_snapshot+' / '+n)}"></td>`).join('')}<td><span data-remaining="${i}" class="${Math.abs(remain)>1e-6?'area-unreconciled':'area-reconciled'}">${fmt(remain)}</span></td></tr>`;
     }
    }
-   if(!trs)trs=`<tr><td colspan="${5+names.length}">${filter?'No matching estimate items.':unallocatedOnly?'No unallocated items. All quantities are assigned.':'No estimate items.'}</td></tr>`;
+   if(!trs)trs=`<tr><td colspan="${5+names.length}">${filter?'No matching estimate items.':nonzeroOnly?'No items with a non-zero remaining quantity.':unallocatedOnly?'No unallocated items. All quantities are assigned.':'No estimate items.'}</td></tr>`;
    return `<p class="helper-text">Assign each quantity to one area, several areas, or a single common allowance for all areas. Unallocated items are shown separately, without changing the project total.</p><div class="breakdown-names">${areaControls()}<button type="button" class="button secondary" data-add-breakdown>+ Add area / floor / space</button></div><div class="breakdown-scroll" role="region" aria-label="Allocation matrix" tabindex="0"><table><thead><tr><th>Estimate item</th><th>Main quantity</th><th>Allocation type</th>${names.map(n=>`<th>${safe(n)}</th>`).join('')}<th>Remaining</th></tr></thead><tbody>${trs}</tbody></table></div><p class="helper-text">All manually assigned quantities must reconcile to the main quantity before saving. Use Unallocated for items not yet assigned.</p>`;
   };
   const saveMessage=()=>saveError?'Save failed':busy?'Saving…':dirtyBreakdown()?'Unsaved changes':'Saved';
@@ -187,7 +187,7 @@
    const focusData=focus&&d.contains(focus)?Object.entries(focus.dataset||{}).filter(([key])=>['item','area','total','mode','target','name','breakdownSearchInput'].includes(key)):[];
    const caret=focus&&typeof focus.selectionStart==='number'?focus.selectionStart:null;
    const toggle=`<div class="breakdown-activation" role="group" aria-label="Breakdown availability"><strong>Breakdown</strong><button type="button" data-breakdown-active="true" class="button ${active?'primary':'secondary'} small" aria-pressed="${active}">Active</button><button type="button" data-breakdown-active="false" class="button ${!active?'primary':'secondary'} small" aria-pressed="${!active}">Inactive</button>${active?`<div class="breakdown-search-controls"><button type="button" class="button secondary small breakdown-search-button" data-breakdown-search-toggle aria-expanded="${searchVisible}" aria-controls="breakdown-search-box"><span aria-hidden="true">⌕</span> Search</button>${searchVisible?`<label class="breakdown-search-label" for="breakdown-search-box"><span class="sr-only">Search estimate items, categories, references, remarks or areas</span><input type="search" id="breakdown-search-box" data-breakdown-search-input placeholder="Item, ref, remarks or area…" value="${safe(query)}" autocomplete="off"></label><button type="button" class="button secondary small" data-breakdown-search-clear title="Clear and close search" aria-label="Clear breakdown search">×</button>`:''}</div>`:''}</div>`;
-   d.innerHTML=`<form class="dialog-card" novalidate><div class="breakdown-heading"><div><h2>Breakdown — ${safe(project.project.name)}</h2></div><button type="button" class="button secondary" data-cancel aria-label="Close breakdown">×</button></div>${toggle}${active?`<div class="breakdown-tabs" role="tablist" aria-label="Breakdown view"><button type="button" role="tab" aria-selected="${tab==='allocate'}" class="${tab==='allocate'?'active':''}" data-tab="allocate">Allocation</button><button type="button" role="tab" aria-selected="${tab==='tree'}" class="${tab==='tree'?'active':''}" data-tab="tree">Structured View</button></div><div class="breakdown-utility-row"><label class="breakdown-unallocated-filter"><input type="checkbox" data-only-unallocated ${unallocatedOnly?'checked':''}> Show unallocated only <span class="breakdown-unallocated-count">${unallocatedCount()}</span></label><span class="breakdown-utility-actions"><button type="button" class="button secondary small" data-undo ${undoStack.length?'':'disabled'}>Undo</button><button type="button" class="button secondary small" data-redo ${redoStack.length?'':'disabled'}>Redo</button></span></div><section class="breakdown-pane" role="tabpanel">${tab==='allocate'?editor():renderTree()}</section><p role="alert" class="area-error"></p><div class="area-actions"><span class="breakdown-save-note">${entries.length} items · ${names.length} areas</span><span data-breakdown-save-state class="breakdown-save-state" role="status" aria-live="polite">${saveMessage()}</span><button type="button" class="button secondary small" data-breakdown-retry ${saveError?'':'hidden'}>Retry save</button><button type="button" class="button secondary" data-cancel>Close</button></div>`:`<div class="breakdown-disabled"><h3>Breakdown is inactive</h3><p>Activate it to assign estimate quantities to areas, floors or spaces. Inactive breakdown information is excluded from Excel exports and public share links. Existing allocations are retained if you reactivate it later.</p></div><div class="area-actions"><button type="button" class="button secondary" data-cancel>Close</button></div>`}</form>`;
+   d.innerHTML=`<form class="dialog-card" novalidate><div class="breakdown-heading"><div><h2>Breakdown — ${safe(project.project.name)}</h2></div><button type="button" class="button secondary" data-cancel aria-label="Close breakdown">×</button></div>${toggle}${active?`<div class="breakdown-tabs" role="tablist" aria-label="Breakdown view"><button type="button" role="tab" aria-selected="${tab==='allocate'}" class="${tab==='allocate'?'active':''}" data-tab="allocate">Allocation</button><button type="button" role="tab" aria-selected="${tab==='tree'}" class="${tab==='tree'?'active':''}" data-tab="tree">Structured View</button></div><div class="breakdown-utility-row"><label class="breakdown-unallocated-filter"><input type="checkbox" data-only-unallocated ${unallocatedOnly?'checked':''}> Show unallocated only <span class="breakdown-unallocated-count">${unallocatedCount()}</span></label>${tab==='allocate'?`<label><input type="checkbox" data-nonzero ${nonzeroOnly?'checked':''}> Non-zero remaining only</label>`:''}<span class="breakdown-utility-actions"><button type="button" class="button secondary small" data-undo ${undoStack.length?'':'disabled'}>Undo</button><button type="button" class="button secondary small" data-redo ${redoStack.length?'':'disabled'}>Redo</button></span></div><section class="breakdown-pane" role="tabpanel">${tab==='allocate'?editor():renderTree()}</section><p role="alert" class="area-error"></p><div class="area-actions"><span class="breakdown-save-note">${entries.length} items · ${names.length} areas</span><span data-breakdown-save-state class="breakdown-save-state" role="status" aria-live="polite">${saveMessage()}</span><button type="button" class="button secondary small" data-breakdown-retry ${saveError?'':'hidden'}>Retry save</button><button type="button" class="button secondary" data-cancel>Close</button></div>`:`<div class="breakdown-disabled"><h3>Breakdown is inactive</h3><p>Activate it to assign estimate quantities to areas, floors or spaces. Inactive breakdown information is excluded from Excel exports and public share links. Existing allocations are retained if you reactivate it later.</p></div><div class="area-actions"><button type="button" class="button secondary" data-cancel>Close</button></div>`}</form>`;
    d.querySelectorAll('[data-cancel]').forEach(b=>b.onclick=requestClose);
    d.querySelectorAll('[data-breakdown-active]').forEach(b=>b.onclick=()=>toggleBreakdown(b.dataset.breakdownActive==='true'));
    if(active){
@@ -196,6 +196,7 @@
     if(searchInput)searchInput.oninput=()=>{query=searchInput.value;render();};
     d.querySelector('[data-breakdown-search-clear]')?.addEventListener('click',()=>{query='';searchVisible=false;render();});
     d.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
+    const nonzero=d.querySelector('[data-nonzero]');if(nonzero)nonzero.onchange=()=>{nonzeroOnly=nonzero.checked;render()};
     d.querySelector('[data-only-unallocated]').onchange=e=>{unallocatedOnly=e.target.checked;render()};
     d.querySelector('[data-undo]').onclick=()=>historyAction('undo');
     d.querySelector('[data-redo]').onclick=()=>historyAction('redo');
@@ -238,13 +239,13 @@
     if(name===old)return;pushHistory();names[i]=name;entries.forEach(e=>{if(Object.prototype.hasOwnProperty.call(e.values,old)){e.values[name]=e.values[old];delete e.values[old];e.edited=true}if(e.target===old)e.target=name});render();
    });
    d.querySelectorAll('[data-up],[data-down]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.up??b.dataset.down),j=i+(b.hasAttribute('data-up')?-1:1);pushHistory();[names[i],names[j]]=[names[j],names[i]];render()});
-   d.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.remove),name=names[i];if(entries.some(e=>qnum(e.values[name])>0&&e.mode==='multiple'||e.mode==='single'&&e.target===name&&e.quantity>0)){invalid('Reassign quantities from '+name+' before deleting that area.');return}if(names.length===1){invalid('Keep at least one area.');return}pushHistory();names.splice(i,1);entries.forEach(e=>{delete e.values[name];if(e.target===name)e.target=names[0]});render()});
-   d.querySelectorAll('[data-mode]').forEach(el=>el.onchange=()=>{const e=entries[Number(el.dataset.mode)];if(e.mode!==el.value)pushHistory();e.mode=el.value;e.edited=true;if(e.mode==='single'&&!names.includes(e.target))e.target=names[0];render()});
+   d.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.remove),name=names[i];if(entries.some(e=>qnum(e.values[name])>0&&e.mode==='multiple'||e.mode==='single'&&e.target===name&&e.assignedQuantity>0)){invalid('Reassign quantities from '+name+' before deleting that area.');return}if(names.length===1){invalid('Keep at least one area.');return}pushHistory();names.splice(i,1);entries.forEach(e=>{delete e.values[name];if(e.target===name)e.target=names[0]});render()});
+   d.querySelectorAll('[data-mode]').forEach(el=>el.onchange=()=>{const e=entries[Number(el.dataset.mode)];if(e.mode!==el.value)pushHistory();e.mode=el.value;e.assignedQuantity=e.quantity;e.edited=true;if(e.mode==='single'&&!names.includes(e.target))e.target=names[0];render()});
    d.querySelectorAll('[data-target]').forEach(el=>el.onchange=()=>{if(entries[Number(el.dataset.target)].target!==el.value)pushHistory();entries[Number(el.dataset.target)].target=el.value;entries[Number(el.dataset.target)].edited=true;render()});
    d.querySelectorAll('[data-total]').forEach(el=>el.onchange=()=>{const q=Number(el.value),e=entries[Number(el.dataset.total)];if(!Number.isFinite(q)||q<0||q>1e9){invalid('Quantity must be a finite non-negative number.');el.value=e.quantity;return}if(e.quantity!==q)pushHistory();e.quantity=q;e.edited=true;render()});
    d.querySelectorAll('[data-item]').forEach(el=>{
     el.onfocus=()=>{el.dataset.before=snapshot()};
-    el.oninput=()=>{const e=entries[Number(el.dataset.item)];e.values[names[Number(el.dataset.area)]]=Number(el.value);e.edited=true;saveError='';scheduleAutoSave();const label=d.querySelector(`[data-remaining="${el.dataset.item}"]`);const remaining=remainder(e);label.textContent=fmt(remaining);label.className=Math.abs(remaining)>1e-6?'area-unreconciled':'area-reconciled'};
+    el.oninput=()=>{const e=entries[Number(el.dataset.item)];e.values[names[Number(el.dataset.area)]]=Number(el.value);if(e.mode==='single')e.assignedQuantity=qnum(el.value);e.edited=true;saveError='';scheduleAutoSave();const label=d.querySelector(`[data-remaining="${el.dataset.item}"]`);const remaining=remainder(e);label.textContent=fmt(remaining);label.className=Math.abs(remaining)>1e-6?'area-unreconciled':'area-reconciled'};
     el.onchange=()=>{if(el.dataset.before&&el.dataset.before!==snapshot())pushHistory(el.dataset.before);render()};
    });
    d.querySelectorAll('[data-equal]').forEach(b=>b.onclick=()=>{const e=entries[Number(b.dataset.equal)];pushHistory();let remaining=e.quantity;names.forEach((n,i)=>{const q=i===names.length-1?remaining:e.quantity/names.length;e.values[n]=q;remaining-=q});e.edited=true;render()});
@@ -265,11 +266,6 @@
    if(!dirtyBreakdown()){setSaveState('Saved');return true;}
    const error=d.querySelector('.area-error');if(error)error.textContent='';
    for(const e of entries){const assigned=allocFor(e),diff=remainder(e);
-    // Historical unallocated items show Multiple areas by default; untouched rows remain unallocated.
-    if(e.mode!=='unallocated'&&(e.mode!=='multiple'||assigned.length)&&Math.abs(diff)>1e-6){
-     const message=`Allocate ${fmt(e.quantity)} ${e.line.uom} for ${e.line.name_snapshot} (remaining ${fmt(diff)}).`;
-     invalid(message);setSaveState('Allocation incomplete',true);saveError=message;return false;
-    }
     if(assigned.some(a=>!Number.isFinite(a.quantity)||a.quantity<0)){invalid('Allocation quantities must be non-negative numbers.');return false;}
    }
    const sent=snapshot();busy=true;saveError='';setSaveState('Saving…');

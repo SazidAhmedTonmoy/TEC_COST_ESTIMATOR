@@ -529,6 +529,9 @@ def _add_row(conn,ctx,row,catalog_items,rule):
             if errors:
                 highlight=2
         if item['category'] in LIGHTING_CATEGORIES and not group:
+            from .projects import apply_reference_length
+            if not row['plan']['per_metre']:
+                apply_reference_length(conn,lid,item['name'],row['ref'])
             conn.execute('UPDATE project_lines SET reference_name=? WHERE id=?',(row['ref'][:120],lid))
         conn.execute('UPDATE project_lines SET highlight_level=? WHERE id=?',(highlight,lid))
     reference = revisions.line_reference(row)

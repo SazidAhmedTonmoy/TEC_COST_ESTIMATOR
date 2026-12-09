@@ -26,7 +26,14 @@ def allocations(value):
 def parts(line):
     rows=allocations(line.get('area_allocations','[]'))
     total=sum(r['quantity'] for r in rows)
-    return [(r['area'],r['quantity'],r['quantity']/total) for r in rows] if rows else [(DEFAULT,line['quantity'],1)]
+    quantity=line['quantity']
+    if not rows:
+        return [(DEFAULT,quantity,1)]
+    result=[(r['area'],r['quantity'],r['quantity']/quantity if quantity else 0) for r in rows]
+    remaining=quantity-total
+    if abs(remaining)>1e-6:
+        result.append((DEFAULT,remaining,remaining/quantity if quantity else 1))
+    return result
 
 def summary(lines, area_names=None):
     groups={}
@@ -153,9 +160,6 @@ def save_breakdown(conn,pid,user,payload):
         if type(q) not in (int,float) or not math.isfinite(q) or not 0<=q<=1e9:
             raise ValueError('Main quantities must be finite and non-negative')
         assigned=allocations(item.get('allocations',[]))
-        if assigned and not math.isclose(sum(row['quantity'] for row in assigned),q,rel_tol=0,abs_tol=tolerance):
-            raise ValueError('Allocation does not match main quantity for item '+str(lid))
-        if q==0 and assigned:raise ValueError('Zero-quantity items cannot have allocations')
         for allocation in assigned:
             area=allocation['area'];key=area.casefold()
             if key=='shared / unallocated' and assigned==allocations(old['area_allocations']):
@@ -224,20 +228,22 @@ def excel(wb,line_parent_rows,area_names,preview,option_starts=None):
     for name in area_names or []:area_rows.setdefault(name.casefold(),(name,[]))
     for index,(line,parent) in enumerate(line_parent_rows):
         entries=parts(line);start=ws.max_row+1;end=start+len(entries)-1
-        if allocations(line.get('area_allocations','[]')):detail.cell(parent,4,f"=SUM('AREA ALLOCATIONS'!D{start}:D{end})")
-        if allocations(line.get('area_allocations','[]')):detail.cell(parent,4).comment=Comment('Quantity is linked to AREA ALLOCATIONS. Edit the area quantities there. Fixed-total components are distributed proportionally, once per item.','TEC')
+        if allocations(line.get('area_allocations','[]')) and entries[-1][0]!=DEFAULT:detail.cell(parent,4,f"=SUM('AREA ALLOCATIONS'!D{start}:D{end})")
+        if allocations(line.get('area_allocations','[]')) and entries[-1][0]!=DEFAULT:detail.cell(parent,4).comment=Comment('Quantity is linked to AREA ALLOCATIONS. Edit the area quantities there. Fixed-total components are distributed proportionally, once per item.','TEC')
         for name,qty,weight_value in entries:
             allocated=bool(allocations(line.get('area_allocations','[]')))
             row=ws.max_row+1;area_rows.setdefault(name.casefold(),(name,[]))[1].append(row)
             ws.append([name,(line['name_snapshot'] + (' | Ref: '+line['reference_name'] if line.get('reference_name') else '')),line['category_key'],qty,None,None,None,None,'Optional' if line.get('included_in_total') is False else 'Included'])
             records.append((name,line['category_key'],line['name_snapshot'],line['uom'],row,line.get('reference_name') or ''))
             # When all allocations are zero, retain fixed costs in the first area.
-            weight=f'IF(SUM($D${start}:$D${end})=0,{1 if row==start else 0},D{row}/SUM($D${start}:$D${end}))'
+            weight=f'IF(SUM($D${start}:$D${end})=0,{1 if (row==end if entries[-1][0]==DEFAULT else row==start) else 0},D{row}/SUM($D${start}:$D${end}))'
             for col,source in [(5,'G'),(6,'I'),(7,'J'),(8,'L')]:ws.cell(row,col,f"='Estimate Detail'!{source}{parent}*{weight}")
             ws.cell(row,1).data_type='s'
             ws.cell(row,2,f"='Estimate Detail'!B{parent}")
             ws.cell(row,3,f"='Estimate Detail'!A{parent}")
             ws.cell(row,9,f"=IF('Estimate Detail'!P{parent}=1,\"Included\",\"Optional\")")
+            if allocated and name==DEFAULT:
+                ws.cell(row,4,f"='Estimate Detail'!D{parent}-SUM(D{start}:D{row-1})")
             if not allocated:ws.cell(row,4,f"='Estimate Detail'!D{parent}")
             ws.cell(row,4).fill=PatternFill('solid',fgColor='FFF7E4')
             area_values.update({f'B{row}':detail[f'B{parent}'].value, f'C{row}':detail[f'A{parent}'].value,

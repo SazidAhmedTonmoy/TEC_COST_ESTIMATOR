@@ -149,7 +149,9 @@ def apply_linear(conn,lid,row,previous_plan=None):
     length, per_metre = plan['length'],plan['per_metre']
     problems=[]
     components=conn.execute('SELECT * FROM project_line_components WHERE project_line_id=? ORDER BY line_order,id',(lid,)).fetchall()
-    child = components[1] if len(components)>1 else None
+    marked = [c for c in components if (c['size'] or '').strip().lower() in ('per metre','per meter')
+              and unit_kind(c['uom'])=='m' and not c['is_parent']]
+    child = marked[0] if marked else components[1] if len(components)>1 else None
     if child and unit_kind(child['uom'])=='m' and not child['is_parent'] and not re.search(r'\b(?:tps|earth|conduit)\b',words(child['description'])):
         ratio = 1 if per_metre else length or 0
         conn.execute('UPDATE project_line_components SET quantity_per_unit=?,source_quantity=?,fixed_quantity=0 WHERE id=?',(ratio,ratio,child['id']))

@@ -2,7 +2,11 @@
 
 **Electrical Estimating & Tender Management Platform** · **From Opportunity to Award**
 
-Version 4.0.3 · Estimator and Tenders
+Version 4.0.4 · Estimator and Tenders
+
+For strip lights, linear extrusions and track lights, a reference such as LED1-7.39m sets the run length in the assembly name and the quantity on the PER METRE component. The estimate quantity is the number of assemblies.
+
+Edit the main estimate quantity with Breakdown active or inactive. In Breakdown → Allocation, Remaining equals main quantity minus the quantity assigned to areas. Select **Non-zero remaining only** to see shortages and over-allocations.
 
 Open **? Help** inside the website to search these instructions.
 

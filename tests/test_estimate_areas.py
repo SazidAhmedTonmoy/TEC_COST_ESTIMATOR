@@ -23,7 +23,12 @@ class AreaTests(unittest.TestCase):
             for k in ('material','hours','labor','quoted'):self.assertAlmostEqual(sum(a['included'][k] for a in data['area_summary']),data['totals'][k])
             a=next(a for a in data['area_summary'] if a['area']=='Level 1');b=next(a for a in data['area_summary'] if a['area']=='Level 2')
             self.assertAlmostEqual(a['included']['quoted']/3,b['included']['quoted']/7)
-            with self.assertRaises(ValueError):projects.update_project_line(conn,pid,lid,{'quantity':11})
+            for quantity in (11,8,0,10):
+                data=projects.update_project_line(conn,pid,lid,{'quantity':quantity})
+                line=next(l for l in data['lines'] if l['id']==lid)
+                self.assertEqual(line['quantity'],quantity)
+                self.assertEqual(sum(a['quantity'] for a in allocations(line['area_allocations'])),10)
+                self.assertEqual(sum(q for _,q,_ in estimate_areas.parts(line)),quantity)
             data=self.toggle(conn)
             for k in ('material','hours','labor','quoted'):self.assertAlmostEqual(sum(a['included'][k] for a in data['area_summary']),data['totals'][k])
             self.assertGreater(sum(a['optional']['quoted'] for a in data['area_summary']),0)
@@ -41,6 +46,22 @@ class AreaTests(unittest.TestCase):
                 for c in row:
                     if c.data_type=='f':self.assertNotIn('#REF!',c.value)
         wb.close()
+    def test_reference_sizes_only_lighting_component(self):
+        with connect() as conn:
+            pid,_=self.prepare(conn)
+            lid=self.data['line_id']
+            child=conn.execute('SELECT id FROM project_line_components WHERE project_line_id=? LIMIT 1',(lid,)).fetchone()[0]
+            conn.execute("UPDATE project_line_components SET size='PER METRE',uom='M',is_parent=0 WHERE id=?",(child,))
+            for title in ('LED STRIP-3.75m LENGTH + TPS-3m','REC LED EXTRUSION DALI','Track light','Downlight'):
+                projects.apply_reference_length(conn,lid,title,'LED1-7.39m')
+                if title=='Downlight':
+                    self.assertEqual(name,conn.execute('SELECT name_snapshot FROM project_lines WHERE id=?',(lid,)).fetchone()[0])
+                    continue
+                name=conn.execute('SELECT name_snapshot FROM project_lines WHERE id=?',(lid,)).fetchone()[0]
+                self.assertIn('7.39m',name)
+                if 'TPS' in title:self.assertEqual(name,'LED STRIP-7.39m LENGTH + TPS-3m')
+                self.assertEqual(conn.execute('SELECT quantity_per_unit FROM project_line_components WHERE id=?',(child,)).fetchone()[0],7.39)
+
     def test_invalid_and_clear(self):
         for value in ([{'area':'A','quantity':float('nan')}],[{'area':'A','quantity':-1}],[{'area':'A','quantity':0}],[{'area':'A','quantity':1},{'area':'a','quantity':2}]):
             with self.assertRaises(ValueError):allocations(value)
