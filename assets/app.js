@@ -73,8 +73,32 @@ function cleanEstimateTitle(value) {
   return String(value||'').replace(/\(([^()]*)\)/g,(whole,inner)=>/^(?:(?:l|length|qty|quantity)\s*[:=.-]?\s*)?\d+(?:\.\d+)?\s*(?:m|metres?|meters?|ea|pcs|units?|nos?\.?)?$/i.test(inner.trim())?'':whole).replace(/\s+/g,' ').trim();
 }
 
+function catalogMappingTick(item) {
+  return `<span class="catalog-mapping-tick" data-catalog-mapping-id="${Number(item.id)}" role="img" aria-label="Has a takeoff keyword mapping" title="Has a takeoff keyword mapping"${item.has_takeoff_mapping ? "" : " hidden"}>✓</span>`;
+}
+
 function catalogName(item) {
-  return escapeHtml(item.display_name || cleanEstimateTitle(item.name)) + (item.specification ? ` <span class="item-spec">${escapeHtml(item.specification)}</span>` : "");
+  return escapeHtml(item.display_name || cleanEstimateTitle(item.name)) + (item.specification ? ` <span class="item-spec">${escapeHtml(item.specification)}</span>` : "") + catalogMappingTick(item);
+}
+
+let catalogMappingRequest = 0;
+async function refreshCatalogMappingTicks() {
+  if (!state.user) return;
+  // Clear detail and hover entries even when the Catalog tab is closed.
+  state.catalogCache.clear();
+  if (!document.querySelector('[data-catalog-mapping-id]')) return;
+  const request = ++catalogMappingRequest;
+  const userId = state.user.id;
+  try {
+    const result = await api('/api/catalog/mapped-ids');
+    if (request !== catalogMappingRequest || state.user?.id !== userId) return;
+    const mapped = new Set(result.ids);
+    for (const tick of $$('[data-catalog-mapping-id]')) {
+      tick.hidden = !mapped.has(Number(tick.dataset.catalogMappingId));
+    }
+  } catch (_) {
+    // Preserve the last known status if a background refresh is interrupted.
+  }
 }
 
 function componentLabel(component) {
@@ -105,10 +129,10 @@ async function fetchCatalogItem(itemId) {
   state.catalogCache.set(key, pending);
   try {
     const item = await pending;
-    state.catalogCache.set(key, item);
+    if (state.catalogCache.get(key) === pending) state.catalogCache.set(key, item);
     return item;
   } catch (error) {
-    state.catalogCache.delete(key);
+    if (state.catalogCache.get(key) === pending) state.catalogCache.delete(key);
     throw error;
   }
 }
@@ -1131,7 +1155,7 @@ async function showCatalogDetail(itemId) {
   $$(".catalog-result").forEach((row) => row.classList.toggle("active", Number(row.dataset.id) === Number(itemId)));
   const componentRows = item.components.map((component) => `<tr><td>${componentLabel(component)}${component.fixed_quantity?'<small class="fixed-quantity-note">Fixed total quantity</small>':''}</td><td>${fmtNumber(component.quantity_per_unit, 4)}</td><td>${escapeHtml(component.uom || "")}</td><td>${fmtMoney(component.unit_material)}</td><td>${componentLaborLabel(component)}</td></tr>`).join("");
   const sources = item.occurrences.length ? `<div class="catalog-source-scroll"><table class="mini-table catalog-source-table"><thead><tr><th>Imported</th><th>Source workbook</th><th>Project / Sheet</th><th>Row</th></tr></thead><tbody>${item.occurrences.map(source=>`<tr><td>${escapeHtml(catalogTimestamp(source.imported_at))}</td><td>${escapeHtml(source.file_name||'—')}</td><td>${escapeHtml(source.project_name||'—')} · ${escapeHtml(source.sheet_name||'—')}</td><td>${escapeHtml(String(source.source_row??'—'))}</td></tr>`).join('')}</tbody></table></div>` : `<p class="catalog-source-empty">Manual catalog item · updated ${escapeHtml(catalogTimestamp(item.updated_at))}</p>`;
-  const variants = (item.variants || []).map((variant) => `<a href="#/catalog/${variant.id}" class="variant-option${Number(variant.id) === Number(item.id) ? " active" : ""}" data-variant-id="${variant.id}"><span><strong>${escapeHtml(variant.specification || variant.name || "Saved option")}</strong><small>${escapeHtml(variant.source_file || "Manual catalog")} · ${variant.component_count} rows</small></span><span><b>${fmtMoney(variant.unit_material)}</b><small>${catalogLaborLabel(variant)}</small></span><em class="data-status ${escapeHtml(variant.data_status)}">${dataStatusLabel(variant.data_status)}</em></a>`).join("");
+  const variants = (item.variants || []).map((variant) => `<a href="#/catalog/${variant.id}" class="variant-option${Number(variant.id) === Number(item.id) ? " active" : ""}" data-variant-id="${variant.id}"><span><strong>${escapeHtml(variant.specification || variant.name || "Saved option")}${catalogMappingTick(variant)}</strong><small>${escapeHtml(variant.source_file || "Manual catalog")} · ${variant.component_count} rows</small></span><span><b>${fmtMoney(variant.unit_material)}</b><small>${catalogLaborLabel(variant)}</small></span><em class="data-status ${escapeHtml(variant.data_status)}">${dataStatusLabel(variant.data_status)}</em></a>`).join("");
   $("#catalog-detail").classList.remove("empty-detail");
   $("#catalog-detail").innerHTML = `
     <div class="detail-header"><div><h3>${catalogName(item)}</h3>
@@ -1280,6 +1304,8 @@ async function saveSettings(event) {
 }
 
 function bindEvents() {
+  window.addEventListener('takeoff-mappings-changed', refreshCatalogMappingTicks);
+  window.addEventListener('focus', refreshCatalogMappingTicks);
   $$(".nav-button").forEach((button) => { if(button.tagName!=='A')button.addEventListener("click", () => setView(button.dataset.view)); });
   $("#project-select").addEventListener("change", (event) => loadProject(event.target.value).catch((error) => toast(error.message, true)));
   $("#smart-search-form").addEventListener("submit", (event) => { event.preventDefault(); runSmartSearch(); });

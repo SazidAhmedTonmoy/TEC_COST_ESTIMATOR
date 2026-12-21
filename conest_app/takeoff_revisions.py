@@ -5,6 +5,7 @@ import re
 from collections import Counter, defaultdict
 
 from . import takeoff_rules as mapping
+from .estimate_options import LIGHTING_CATEGORIES, RUN_SUFFIX, measured_fitting_title
 from .takeoff_import import number, unit_kind, words
 from .utils import json_dumps, stable_hash, utc_now
 
@@ -178,7 +179,68 @@ def apply_linear(conn,lid,row,previous_plan=None):
     return problems
 
 
-def _sync_line(conn, line, source, saved):
+_LINEAR_LIGHT = re.compile(r'\b(?:(?:linear|led)[ -]+extrusion|led[ -]+strip|strip[ -]+lights?(?:ing)?)\b', re.I)
+
+
+def run_title(name, source, plan):
+    """Label a measured linear fitting with the workbook run length and piece count."""
+    length = plan.get('length') or source.get('length')
+    if not length or not _LINEAR_LIGHT.search(name):
+        return None
+    unit = unit_kind(source['unit'])
+    if unit == 'ea':
+        pieces = source['quantity']
+    elif unit == 'm':
+        pieces = source.get('runs') or source['quantity'] / length
+    else:
+        return None
+    if pieces is None or not math.isclose(pieces,round(pieces),abs_tol=1e-6,rel_tol=0):
+        return None
+
+    # Show a single takeoff suffix after TPS, even for legacy "+ TPS-3m"
+    # titles. The cable allowance stays on the original component.
+    base = RUN_SUFFIX.sub('',name).rstrip()
+    base = re.sub(r'\s*[-–—]?\s*\d+(?:\.\d+)?\s*m\s+length\b', '', base, flags=re.I)
+    base = re.sub(r'\s*[-–—]?\s*\d+(?:\.\d+)?\s*m(?=\s*\+\s*TPS\b)', '', base, flags=re.I)
+    trailing = re.search(r'\s*[-–—]?\s*\d+(?:\.\d+)?\s*m\s*$',base,re.I)
+    if trailing and not re.search(r'\b(?:cable|lead|flex|tail|drop)\s*$',base[:trailing.start()],re.I):
+        base = base[:trailing.start()]
+    return measured_fitting_title(base, length, round(pieces))
+
+
+def _sync_run_title(conn,line,previous,source,saved,plan):
+    if line['category_snapshot'] not in LIGHTING_CATEGORIES or saved['rule']['mode']=='group':
+        return False
+    name = saved['item']['name']
+    if not _LINEAR_LIGHT.search(name):
+        return False
+    old_title = saved.get('assembly_title')
+    title = run_title(name,source,plan)
+    if old_title is None:
+        # Pre-existing workbooks may have the original catalog title or one of
+        # the two previous automatic length labels. Leave a custom name alone.
+        from .projects import reference_length_title
+        reference = reference_length_title(name,previous['ref'])
+        prior = saved['plan']
+        old_titles = {name}
+        if reference:
+            old_titles.add(reference[0])
+        if saved['rule']['mode']=='suspended':
+            base = re.sub(r'\s*[-–]?\s*\d+(?:\.\d+)?\s*m\s*$','',name,flags=re.I)
+            old_titles.add(f"{base} – {prior['length']:g}m" if prior['length'] else base)
+        if line['name_snapshot'] not in old_titles or title is None:
+            return False
+    elif line['name_snapshot']!=old_title:
+        return False
+    title = title or name
+    saved['assembly_title'] = title
+    if title==line['name_snapshot']:
+        return False
+    conn.execute('UPDATE project_lines SET name_snapshot=? WHERE id=?',(title,line['id']))
+    return True
+
+
+def _sync_line(conn, line, previous, source, saved):
     rule, item, old = saved['rule'],saved['item'],saved['plan']
     if line['catalog_item_id'] != item['id'] or unit_kind(line['uom']) != unit_kind(item['base_uom']):
         return 'The estimate item or its unit has changed. Review the linked line.', False
@@ -213,7 +275,8 @@ def _sync_line(conn, line, source, saved):
         problems = apply_linear(conn,line['id'],dict(plan=plan,mode=rule['mode'],item=item),previous_plan=old)
         if problems:
             conn.execute('UPDATE project_lines SET highlight_level=2 WHERE id=?',(line['id'],))
-    changed = bool(delta or length_changed or redistributed)
+    title_changed = _sync_run_title(conn,line,previous,source,saved,plan)
+    changed = bool(delta or length_changed or redistributed or title_changed)
     if changed:
         conn.execute("""UPDATE project_lines SET quantity=?,area_allocations=?,revision=revision+1,updated_at=?,
                      supply_quantity_override=CASE WHEN ? THEN NULL ELSE supply_quantity_override END WHERE id=?""",
@@ -233,7 +296,7 @@ def reconcile_generated(conn, record, previous, current, rulebook, targets, ambi
     elif not saved and current_digest!=applied:
         issue = 'The original quantity basis is unavailable. Review the linked estimate item.'
     elif saved:
-        issue, changed = _sync_line(conn,line,current,saved)
+        issue, changed = _sync_line(conn,line,previous,current,saved)
     return saved, applied if issue else current_digest, issue, changed
 
 

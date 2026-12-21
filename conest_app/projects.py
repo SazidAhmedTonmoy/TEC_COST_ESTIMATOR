@@ -12,7 +12,7 @@ from .utils import as_float, clean_text, utc_now
 from .builders import project_with_builders, stored_builders
 from .taxonomy import scope_sort_key
 from .workspace import check_revision
-from .estimate_options import display_title, supply_component, LIGHTING_CATEGORIES
+from .estimate_options import display_title, supply_component, LIGHTING_CATEGORIES, RUN_SUFFIX, measured_fitting_title
 from .estimate_sections import excluded_categories, prune_exclusions, section_key
 
 
@@ -296,13 +296,17 @@ def save_manual_estimate_item(conn, project_id, payload, line_id=None):
     return {'item':item,'catalog_saved':mode!='estimate',**calculate_project(conn,project_id)}
 
 
-def apply_reference_length(conn, line_id, name, reference):
-    """Size the estimate copy of a linear lighting assembly from its fitting tag."""
+def reference_length_title(name, reference):
     if not re.search(r'\b(?:led[ -]+strip|strip[ -]+light(?:ing)?|(?:linear|led)[ -]+extrusion|(?:lighting[ -]+track|track[ -]+light(?:ing)?))\b', name, re.I):
         return
     match = re.search(r'(?<![\d.])(\d+(?:\.\d+)?)\s*m\s*$', reference, re.I)
     if not match or not 0 < float(match[1]) <= 1e9:
         return
+    # Changing the fitting tag on a generated line must not add a second length.
+    suffix = RUN_SUFFIX.search(name)
+    if suffix:
+        value = float(match[1])
+        return measured_fitting_title(name[:suffix.start()], value, suffix[1]), value
     length = match[1] + 'm'
     # Replace the fitting length while retaining cable allowances such as TPS-3m.
     pattern = r'(?<![\w.])\d+(?:\.\d+)?\s*m\b(?=\s+length\b)'
@@ -311,12 +315,21 @@ def apply_reference_length(conn, line_id, name, reference):
         title, replaced = re.subn(r'(?<= – )\d+(?:\.\d+)?m$', length, name, flags=re.I)
     if not replaced:
         title = f'{name} – {length}'
+    return title, float(match[1])
+
+
+def apply_reference_length(conn, line_id, name, reference):
+    """Size the estimate copy of a linear lighting assembly from its fitting tag."""
+    measurement = reference_length_title(name, reference)
+    if measurement is None:
+        return
+    title, length = measurement
     conn.execute('UPDATE project_lines SET name_snapshot=? WHERE id=?', (title, line_id))
     conn.execute("""UPDATE project_line_components SET quantity_per_unit=?,source_quantity=?,fixed_quantity=0
                     WHERE project_line_id=? AND is_parent=0
                     AND lower(trim(size)) IN ('per metre','per meter')
                     AND lower(trim(uom)) IN ('m','metre','meter','metres','meters')""",
-                 (float(match[1]), float(match[1]), line_id))
+                 (length, length, line_id))
 
 
 def update_project_line(conn: sqlite3.Connection, project_id: int, line_id: int, payload: dict[str, Any]) -> dict[str, Any]:

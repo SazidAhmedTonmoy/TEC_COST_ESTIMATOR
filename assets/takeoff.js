@@ -286,22 +286,86 @@ function matchChoices(row) {
     <div class="to-map-footer">${toButton('specific-rule','Create a mapping',`data-id="${row.id}"`)}
     <div class="to-actions">${toButton('close','Cancel')}<button class="button primary small">Apply to this item</button></div></div></form>`,{row});
 }
-function ruleList(query='') {
-  const text=query.trim().toLocaleLowerCase();
-  const rules=(takeoffUI.data?.rules||[]).filter(r=>[...r.keywords,r.target,r.catalog&&toCatalogId(r.catalog),r.hold,takeoffScopes[r.scope]].join(' ').toLocaleLowerCase().includes(text));
-  return rules.map(r=>{
-    const words=r.mode==='allowance'?takeoffTriggers[r.trigger]+' allowance':r.keywords.join(' / ');
-    const target=r.target||(r.catalog?toCatalogId(r.catalog):'Choose a catalog item');
-    const flag=!r.enabled?'Paused':r.hold?'On hold':'';
-    return `<div class="to-rule-entry"><button type="button" class="to-rule-row" data-to="edit-rule" data-id="${r.id}"><span><strong>${toEscape(words)}</strong><small>${toEscape(takeoffScopes[r.scope])}</small></span>
-      <span class="to-rule-arrow" aria-hidden="true">→</span><span>${toEscape(target)}<small>${toEscape(takeoffModes[r.mode])}${r.catalog?' · '+toCatalogId(r.catalog):''}${flag?' · '+flag:''}</small></span></button>
-      ${takeoffUI.data.can_edit?`<button type="button" data-to="delete-rule" data-id="${r.id}" class="to-delete-text" aria-label="Delete mapping ${toEscape(words)}">Delete</button>`:''}</div>`;
-  }).join('')||'<p class="to-empty">No matching rules.</p>';
+function groupedMappings(rules,query='') {
+  const text=query.trim().toLocaleLowerCase(), groups=new Map();
+  for(const rule of rules){
+    const item=rule.resolved_item;
+    // A missing or ambiguous target has no verified catalog ID.
+    const key=item?'catalog-'+item.id:'rule-'+rule.id;
+    const code=item?.id||rule.catalog;
+    const title=item?.name||rule.target||'Choose a catalog item';
+    const matches=value=>String(value||'').toLocaleLowerCase().includes(text);
+    const details=[title,item?.description,code&&toCatalogId(code),rule.target,rule.hold,
+      rule.resolve_issue,takeoffScopes[rule.scope],takeoffModes[rule.mode]];
+    const names=rule.mode==='allowance'?[takeoffTriggers[rule.trigger]+' allowance']:rule.keywords;
+    const visible=names.map((name,index)=>({name,index})).filter(entry=>details.some(matches)||matches(entry.name));
+    if(!visible.length)continue;
+    if(!groups.has(key))groups.set(key,{item,code,title,issue:rule.resolve_issue,rules:[]});
+    groups.get(key).rules.push({rule,names:visible});
+  }
+  return [...groups.values()];
 }
-function showRules(){
-  toDialog('rules','Keyword mappings',`<p class="helper-text">A rule matches words in a workbook to a catalog item and tells TEC Flow how to use its quantity.</p>
-    <div class="takeoff-toolbar"><input type="search" data-to-rule-filter aria-label="Search mappings" placeholder="Search workbook words or catalog items">${takeoffUI.data.can_edit?toButton('new-rule','New mapping','',true):''}</div>
-    <div class="to-rule-columns" aria-hidden="true"><span>Workbook words</span><span>Catalog item</span></div><div class="to-rule-list">${ruleList()}</div>`);
+function ruleList(query='') {
+  const edit=takeoffUI.data.can_edit;
+  const groups=groupedMappings(takeoffUI.data.rules,query);
+  return groups.map(group=>{
+    const code=group.code?toCatalogId(group.code):'Unresolved catalog item';
+    const mappings=group.rules.map(({rule,names})=>{
+      const details=[takeoffScopes[rule.scope],takeoffModes[rule.mode],!rule.enabled?'Paused':'',rule.hold?'On hold':''].filter(Boolean);
+      const rows=names.map(({name,index})=>{
+        const attrs=`data-id="${rule.id}" data-index="${index}"`;
+        const actions=edit&&rule.mode!=='allowance'?`<span class="to-name-actions">
+          <button type="button" class="text-button" data-to="rename-keyword" ${attrs} aria-label="Edit name ${toEscape(name)}">Edit</button>
+          <button type="button" class="to-delete-text" data-to="remove-keyword" ${attrs} aria-label="Delete name ${toEscape(name)}">Delete</button></span>`:'';
+        return `<li><strong>${toEscape(name)}</strong>${actions}</li>`;
+      }).join('');
+      return `<div class="to-rule-set"><ul>${rows}</ul><div class="to-rule-details"><small>${toEscape(details.join(' · '))}</small>
+        <button type="button" class="text-button" data-to="edit-rule" data-id="${rule.id}">${edit?'Rule settings':'View rule'}</button></div></div>`;
+    }).join('');
+    return `<section class="to-rule-group"><div class="to-rule-catalog"><small>${toEscape(code)}</small>
+      <strong>${toEscape(group.title)}</strong>${group.item?.description&&group.item.description!==group.title?`<span>${toEscape(group.item.description)}</span>`:''}
+      ${group.issue?`<small>${toEscape(group.issue)}</small>`:''}
+      ${edit&&group.item?toButton('add-keyword','Add name',`data-id="${group.item.id}"`):''}</div>
+      <div class="to-rule-names">${mappings}</div></section>`;
+  }).join('')||'<p class="to-empty">No matching mappings.</p>';
+}
+function showRules(query=''){
+  toDialog('rules','Keyword mappings',`<div class="takeoff-toolbar"><input type="search" data-to-rule-filter aria-label="Search mappings" placeholder="Search by CAT number, description or workbook name" value="${toEscape(query)}">${takeoffUI.data.can_edit?toButton('new-rule','New mapping','',true):''}</div>
+    <div class="to-rule-columns" aria-hidden="true"><span>Catalog item</span><span>Workbook mapping names</span></div><div class="to-rule-list">${ruleList(query)}</div>`);
+}
+function manageKeyword(action,rule,index,catalogId){
+  if(!takeoffUI.data.can_edit)return;
+  const add=action==='add-keyword', remove=action==='remove-keyword';
+  const query=$('[data-to-rule-filter]')?.value||'';
+  const same=add?takeoffUI.data.rules.filter(r=>r.resolved_item?.id===catalogId):[];
+  const item=add?same[0]?.resolved_item:rule?.resolved_item;
+  const options=same.filter(r=>r.mode!=='allowance'&&r.keywords.length<30);
+  if(add&&!item)return;
+  if(!add&&(rule?.mode==='allowance'||typeof rule?.keywords[index]!=='string'))return;
+  const title=add?'Add workbook name':remove?'Delete workbook name':'Edit workbook name';
+  const name=add?'':rule.keywords[index];
+  const selector=options.length>1?`<label>Use mapping settings from<select name="source">${options.map(r=>`<option value="${r.id}">${toEscape(r.keywords[0])} · ${toEscape(takeoffScopes[r.scope])} · ${toEscape(takeoffModes[r.mode])} (#${r.id})</option>`).join('')}</select></label>`:'';
+  toDialog('keyword',title,`<form data-to-form="keyword"><div class="to-map-block">
+    <p>${toEscape(pickedCatalog(item?toCatalogId(item.id):'',item?.name||rule?.target))}</p>
+    ${remove?`<p>Delete <strong>${toEscape(name)}</strong> from shared keyword mappings?</p>`:`<label>Workbook mapping name<input name="keyword" required maxlength="250" value="${toEscape(name)}" autofocus></label>${selector}`}
+    <div class="to-dialog-actions">${toButton('rules','Cancel')}<button class="button small ${remove?'to-confirm-delete':'primary'}">${remove?'Delete name':'Save name'}</button></div>
+    </div></form>`,{rule,index,options,item,add,remove,query,space:takeoffUI.data.space});
+}
+function keywordChange(dialog,fields){
+  const {space,add,remove,index,item}=dialog;
+  const rule=add?(dialog.options.find(r=>r.id===Number(fields.get('source')))||dialog.options[0]):dialog.rule;
+  const name=String(fields.get('keyword')||'').trim();
+  if(!remove&&!/[\p{L}\p{N}]/u.test(name.normalize('NFKC').replaceAll('×','x')))
+    throw new Error('Enter a workbook mapping name with a letter or number.');
+  if(!rule)return {method:'POST',body:{space,catalog:item.id,target:item.name,scope:'any',mode:'item',keywords:[name]}};
+  const keywords=rule.keywords.slice();
+  if(!remove&&keywords.some((k,i)=>(add||i!==index)&&k.toLocaleLowerCase()===name.toLocaleLowerCase()))
+    throw new Error('This mapping already includes that workbook name.');
+  if(add)keywords.push(name);else if(remove)keywords.splice(index,1);else keywords[index]=name;
+  const version={space,expected_revision:rule.revision};
+  if(!keywords.length)return {suffix:'/'+rule.id,method:'DELETE',body:version};
+  const {resolved_item,resolve_issue,...settings}=rule;
+  return {method:'POST',body:{...settings,...version,keywords}};
 }
 function pickedCatalog(catalog,target){
   return [catalog, target].filter(Boolean).join(' · ')||'Choose an item from the search results.';
@@ -386,7 +450,7 @@ async function searchTakeoffCatalog(query,request) {
     const results=id?[(await api('/api/catalog/'+Number(id[1]))).item].filter(x=>x?.is_active):
       (await api('/api/catalog/search?include_incomplete=1&group_variants=0&limit=15&q='+encodeURIComponent(query))).results;
     if(request!==takeoffUI.catalogSearch||!box.isConnected)return;
-    box.innerHTML=results.map(i=>`<button type="button" class="to-catalog-choice" data-to="pick-catalog" data-id="${i.id}" data-name="${toEscape(i.name)}"><strong>${toCatalogId(i.id)}</strong> ${toEscape(i.name)} <small>${toEscape(i.base_uom||'EA')}</small></button>`).join('')||'No catalog items found.';
+    box.innerHTML=results.map(i=>`<button type="button" class="to-catalog-choice" data-to="pick-catalog" data-id="${i.id}" data-name="${toEscape(i.name)}"><strong>${toCatalogId(i.id)}</strong> ${toEscape(i.name)} ${catalogMappingTick(i)} <small>${toEscape(i.base_uom||'EA')}</small></button>`).join('')||'No catalog items found.';
   }catch(e){if(request===takeoffUI.catalogSearch)box.textContent=e.message;}
 }
 
@@ -493,6 +557,9 @@ async function toAction(el) {
   if(action==='replace-workbook'||action==='delete-workbook'){
     manageWorkbook(data.files.find(f=>f.id===Number(el.dataset.id)),action==='replace-workbook');return;
   }
+  if(['add-keyword','rename-keyword','remove-keyword'].includes(action)){
+    manageKeyword(action,toRule(el.dataset.id),Number(el.dataset.index),Number(el.dataset.id));return;
+  }
   if(action==='delete-rule'){confirmDeleteRule(toRule(el.dataset.id));return;}
   if(action==='rules'){showRules();return;}
   if(action==='preview-rule'){await previewMapping(el.form);return;}
@@ -590,8 +657,18 @@ async function takeoffSubmit(form) {
         if(!takeoffCurrent(key,user))return;
         takeoffUI.notice='Mapping updated for this item.';break;
       }
+      case 'keyword':{
+        const {suffix='',method,body}=keywordChange(dialog,f);
+        await api(toPath(key)+'/rules'+suffix,{method,body});
+        window.dispatchEvent(new Event('takeoff-mappings-changed'));
+        if(!takeoffCurrent(key,user))return;
+        await refreshTakeoff();
+        if(takeoffCurrent(key,user)){showRules(dialog.query);toast(dialog.remove?'Mapping name deleted.':'Mapping name saved.');}
+        return;
+      }
       case 'delete-rule':{
         await api(toPath(key)+'/rules/'+dialog.rule.id,{method:'DELETE',body:{space:dialog.space,expected_revision:dialog.rule.revision}});
+        window.dispatchEvent(new Event('takeoff-mappings-changed'));
         if(!takeoffCurrent(key,user))return;
         await refreshTakeoff();
         if(takeoffCurrent(key,user)&&takeoffUI.data){showRules();toast('Mapping deleted.');}
@@ -618,6 +695,7 @@ async function takeoffSubmit(form) {
       }
       case 'rule':{
         await api(toPath(key)+'/rules',{method:'POST',body:rulePayload(form)});
+        window.dispatchEvent(new Event('takeoff-mappings-changed'));
         if(!takeoffCurrent(key,user))return;
         takeoffUI.notice='Mapping saved. Pending rows have been matched again.';break;
       }

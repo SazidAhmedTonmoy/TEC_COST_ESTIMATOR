@@ -313,12 +313,54 @@ class TakeoffTests(TestCase):
             self.assertTrue(all(row['notes']=='' for row in lines))
             self.assertEqual(line['quantity'],2)
             self.assertEqual([c['scaled_quantity'] for c in line['components']],[2,8.4,16.8])
-            self.assertIn('4.2m',line['name_snapshot'])
+            self.assertEqual(line['name_snapshot'],'Suspended linear extrusion- with Driver- 4.20 m × 2 pcs')
             self.assertEqual(next(r for r in lines if r['reference_name']=='P2')['highlight_level'],2)
             self.assertEqual([r['highlight_level'] for r in lines if not r['quantity']],[1,1])
             self.assertEqual(takeoffs.generate(conn,self.ctx,selected(preview))['allowances_added'],0)
             source=conn.execute('SELECT quantity_per_unit FROM catalog_components WHERE catalog_item_id=? ORDER BY line_order',(item['id'],))
             self.assertEqual([r[0] for r in source],[1,1,2])
+
+    def test_strip_run_title_uses_takeoff_count_and_preserves_manual_name(self):
+        def book(count):
+            return workbook([['General lighting',1,'S1-2.50m','Special strip',None,count,0,count,'Nos']])
+        with transaction() as conn:
+            name='LED STRIP-3.75m LENGTH + TPS-3m'
+            components=[dict(description='Fitting',uom='EA',quantity_per_unit=1),
+                        dict(description='Strip',uom='m',size='PER METRE',quantity_per_unit=3.75),
+                        dict(description='TPS',uom='m',quantity_per_unit=3)]
+            item=self.item(conn,name,'Lighting',components)
+            takeoffs.save_rule(conn,dict(keywords=['Special strip'],scope='lighting',mode='item',catalog=item['id']))
+            takeoffs.import_files(conn,self.ctx,[book(9)])
+            rows=takeoffs.preview(conn,self.ctx)['files'][0]['rows']
+            takeoffs.generate(conn,self.ctx,selected(rows))
+            def line():
+                return next(r for r in calculate_project(conn,self.project)['lines'] if r['reference_name']=='S1-2.50m')
+            self.assertEqual(line()['name_snapshot'],'LED STRIP + TPS- 2.50 m × 9 pcs')
+            self.assertEqual([c['scaled_quantity'] for c in line()['components']],[9,22.5,27])
+            row=takeoffs.preview(conn,self.ctx)['files'][0]['rows'][0]
+            result=takeoffs.correct_measurement(conn,self.ctx,dict(id=row['id'],quantity=7,unit='EA',
+                                                expected=row['measurement_version']))
+            self.assertTrue(result['updated_line'])
+            self.assertEqual(line()['name_snapshot'],'LED STRIP + TPS- 2.50 m × 7 pcs')
+            takeoffs.import_files(conn,self.ctx,[book(6)])
+            self.assertEqual(line()['name_snapshot'],'LED STRIP + TPS- 2.50 m × 6 pcs')
+            conn.execute('UPDATE project_lines SET name_snapshot=? WHERE id=?',('Tender strip alternative',line()['id']))
+            takeoffs.import_files(conn,self.ctx,[book(5)])
+            self.assertEqual((line()['name_snapshot'],line()['quantity']),('Tender strip alternative',5))
+
+    def test_linear_title_counts_pieces_from_measured_metres(self):
+        from conest_app.takeoff_revisions import run_title
+        name='Recessed DALI Linear Extrusion + TPS'
+        source=dict(unit='m',quantity=22.5,runs=9,length=None)
+        self.assertEqual(run_title(name,source,dict(length=2.5)),name+'- 2.50 m × 9 pcs')
+        from conest_app.projects import reference_length_title
+        title = run_title(name,source,dict(length=2.5))
+        self.assertEqual(reference_length_title(title, 'LED2-3.125m'), (name+'- 3.125 m × 9 pcs', 3.125))
+        self.assertIsNone(run_title(name,dict(source,runs=None,quantity=1),dict(length=2.5)))
+        self.assertIsNone(run_title('Downlight + TPS',source,dict(length=2.5)))
+        self.assertIsNone(run_title('Track light + TPS',source,dict(length=2.5)))
+        self.assertEqual(run_title('Linear Extrusion – 1.2m + TPS',source,dict(length=2.5)),
+                         'Linear Extrusion + TPS- 2.50 m × 9 pcs')
 
     def test_different_scopes_and_concurrent_generation(self):
         rows=[['Power',1,'DGPO-10A','Double socket',None,2,0,2,'Nos']]

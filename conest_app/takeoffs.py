@@ -7,6 +7,7 @@ from . import takeoff_rules as mapping
 from .accounts import AccessError
 from .estimate_options import LIGHTING_CATEGORIES
 from .projects import create_project, insert_catalog_line
+from .read_cache import catalog_read_cache
 from .takeoff_import import number, words
 from .utils import clean_text, json_dumps, multiline_text, stable_hash, utc_now
 from .workspace import check_revision, permissions, register_project, require_project
@@ -250,6 +251,49 @@ def rules(conn):
     return [dict(id=x['id'],revision=x['revision'],**json.loads(x['body'])) for x in conn.execute('SELECT * FROM takeoff_rules WHERE deleted=0 ORDER BY id')]
 
 
+def mapped_catalog_ids(conn):
+    """Keep mapping status independent of cached catalog search pages."""
+    versions = tuple((row['id'], row['revision']) for row in conn.execute(
+        'SELECT id,revision FROM takeoff_rules WHERE deleted=0 ORDER BY id'))
+    return _mapped_ids_for_versions(conn, versions)
+
+
+@catalog_read_cache
+def _mapped_ids_for_versions(conn, versions):
+    # Rule changes and catalog changes both affect exact-name resolution.
+    if not versions:
+        return set()
+    index = mapping.catalog_index(conn)
+    resolved = (mapping.resolve_target(rule, index)[0] for rule in rules(conn))
+    return {item['id'] for item in resolved if item}
+
+
+def mark_catalog_items(conn, items):
+    if not items:
+        return
+    mapped = mapped_catalog_ids(conn)
+    for item in items:
+        item['has_takeoff_mapping'] = item['id'] in mapped
+        for variant in item.get('variants', []):
+            variant['has_takeoff_mapping'] = variant['id'] in mapped
+
+
+def _display_rules(conn, rulebook, targets):
+    """Attach catalog details only to the mapping list, outside generation tokens."""
+    ids = {item['id'] for item, _ in targets.values() if item}
+    descriptions = {row['id']: row['description'] for row in conn.execute(
+        'SELECT id,description FROM catalog_items WHERE id IN (SELECT value FROM json_each(?))',
+        (json_dumps(sorted(ids)),))}
+    result = []
+    for rule in rulebook:
+        item, issue = targets[rule['id']]
+        resolved = None
+        if item:
+            resolved = dict(id=item['id'], name=item['name'], description=descriptions[item['id']] or '')
+        result.append(dict(rule, resolved_item=resolved, resolve_issue=issue))
+    return result
+
+
 def save_rule(conn, payload):
     rule = mapping.validate(payload)
     rid = payload.get('id')
@@ -400,7 +444,7 @@ def _preview(dbrow, rulebook, targets):
 def preview(conn,ctx):
     rulebook = rules(conn)
     files = [dict(f,rows=[]) for f in conn.execute('SELECT id,label,filename,overlaps FROM takeoff_files WHERE space_id=? ORDER BY id',(ctx['space'],))]
-    index = mapping.catalog_index(conn) if files else ({},{})
+    index = mapping.catalog_index(conn)
     targets = {r['id']:mapping.resolve_target(r,index) for r in rulebook}
     by_id = {f['id']:f for f in files}
     triggered = set()
@@ -416,7 +460,8 @@ def preview(conn,ctx):
             item, reason = targets[r['id']]
             allowances.append(dict(id=r['id'],target=r['target'] or (item or {}).get('name',''),trigger=r['trigger'],
                                    triggered=r['trigger'] in triggered,added=r['id'] in filled,item=item,reason=r['hold'] or reason,note=r['note']))
-    return dict(**ctx,files=files,rules=rulebook,allowances=allowances,file_version=file_version(conn,ctx['space']))
+    return dict(**ctx,files=files,rules=_display_rules(conn,rulebook,targets),
+                allowances=allowances,file_version=file_version(conn,ctx['space']))
 
 
 def preview_rule(conn,ctx,payload):
@@ -512,6 +557,7 @@ def _add_row(conn,ctx,row,catalog_items,rule):
     qty = row['plan']['quantity']
     group = row['rule_id'] if row['mode']=='group' else None
     previous = None
+    assembly_title = None
     if group:
         previous = conn.execute("""SELECT DISTINCT p.id,p.area_allocations,p.notes FROM project_lines p
                 JOIN takeoff_rows r ON r.line_id=p.id WHERE r.group_rule=? AND p.project_id=? AND p.catalog_item_id=? ORDER BY p.id LIMIT 1""",
@@ -532,6 +578,9 @@ def _add_row(conn,ctx,row,catalog_items,rule):
             from .projects import apply_reference_length
             if not row['plan']['per_metre']:
                 apply_reference_length(conn,lid,item['name'],row['ref'])
+            assembly_title = revisions.run_title(item['name'],row,row['plan'])
+            if assembly_title:
+                conn.execute('UPDATE project_lines SET name_snapshot=? WHERE id=?',(assembly_title,lid))
             conn.execute('UPDATE project_lines SET reference_name=? WHERE id=?',(row['ref'][:120],lid))
         conn.execute('UPDATE project_lines SET highlight_level=? WHERE id=?',(highlight,lid))
     reference = revisions.line_reference(row)
@@ -541,6 +590,8 @@ def _add_row(conn,ctx,row,catalog_items,rule):
         if remarks is not None and remarks != notes:
             conn.execute('UPDATE project_lines SET notes=? WHERE id=?',(remarks,lid))
     saved = revisions.snapshot(rule,item,row['plan'],row)
+    if assembly_title:
+        saved['assembly_title'] = assembly_title
     conn.execute('UPDATE takeoff_rows SET line_id=?,generated_digest=?,group_rule=?,triggers=?,generation=?,sync_issue=\'\' WHERE id=?',
                  (lid,row['digest'],group,json_dumps(_triggers(row)),json_dumps(saved),row['id']))
     return lid, previous is None

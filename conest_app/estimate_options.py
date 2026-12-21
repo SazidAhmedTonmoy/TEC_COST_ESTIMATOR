@@ -4,6 +4,15 @@ from .utils import clean_text
 
 LIGHTING_CATEGORIES=('Lighting','General Lighting','External Lighting','Emergency & Exit Lighting')
 
+RUN_SUFFIX = re.compile(r'\s*[-–—]?\s*\d+(?:\.\d+)?\s*m\s*×\s*(\d+)\s*pcs?\s*$', re.I)
+
+def measured_fitting_title(base, length, pieces):
+    # At least two decimal places, without discarding finer takeoff dimensions.
+    whole, fraction = f'{length:.6f}'.split('.')
+    length_text = whole + '.' + fraction.rstrip('0').ljust(2, '0')
+    suffix = f'- {length_text} m × {pieces} pcs'
+    return base[:500-len(suffix)].rstrip(' -–—') + suffix
+
 def display_title(value):
     text=clean_text(value)
     def strip(match):

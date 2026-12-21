@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from conest_app import __version__
+from conest_app import __version__, takeoffs
 
 import argparse
 import gzip
@@ -436,6 +436,11 @@ class ConEstHandler(ProductivityHTTP, WorkspaceHTTP, BaseHTTPRequestHandler):
                 result = summary(self.user, mode=query.get('mode', ['month'])[0],
                                  period=query.get('period', [''])[0])
                 self._send_json({'success': True, **result});return
+            if path == "/api/catalog/mapped-ids":
+                with self._read_connection() as conn:
+                    ids = sorted(takeoffs.mapped_catalog_ids(conn))
+                self._send_json({"success": True, "ids": ids})
+                return
             if path == "/api/catalog/search":
                 page_info = {}
                 term = query.get("q", [""])[0]
@@ -455,12 +460,15 @@ class ConEstHandler(ProductivityHTTP, WorkspaceHTTP, BaseHTTPRequestHandler):
                         sort_by=query.get("sort", ["legacy"])[0],
                         offset=int(query.get("offset",["0"])[0]),page_info=page_info,
                     )
+                    takeoffs.mark_catalog_items(conn, results)
                 self._send_json({"success": True, "query": term, "results": results, **page_info})
                 return
             match = re.fullmatch(r"/api/catalog/(\d+)", path)
             if match:
                 with self._read_connection() as conn:
                     item = get_catalog_item(conn, int(match.group(1)))
+                    if item:
+                        takeoffs.mark_catalog_items(conn, [item])
                 if not item:
                     raise ApiError(404, "Catalog item not found")
                 self._send_json({"success": True, "item": item})
@@ -644,6 +652,7 @@ class ConEstHandler(ProductivityHTTP, WorkspaceHTTP, BaseHTTPRequestHandler):
                 payload = self._json_body()
                 with self._write_connection() as conn:
                     item = create_manual_catalog_item(conn, payload)
+                    takeoffs.mark_catalog_items(conn, [item])
                     capture_price(conn,item['id'],self.user['id'],payload, payload.get('source_item_id'))
                     conn.commit()
                 self._send_json({"success": True, "item": item}, 201)
@@ -682,8 +691,9 @@ class ConEstHandler(ProductivityHTTP, WorkspaceHTTP, BaseHTTPRequestHandler):
                 text = clean_text(payload.get("text"))
                 if not text:
                     raise ValueError("text is required")
-                with connect() as conn:
+                with self._read_connection() as conn:
                     result = interpret_request(conn, text)
+                    takeoffs.mark_catalog_items(conn, result["candidates"])
                 self._send_json({"success": True, **result})
                 return
             preview_commit=re.fullmatch(r'/api/import-previews/([a-f0-9]{32})/commit',path)
@@ -829,6 +839,7 @@ class ConEstHandler(ProductivityHTTP, WorkspaceHTTP, BaseHTTPRequestHandler):
             with self._write_connection() as conn:
                 capture_price(conn,int(match.group(1)),self.user['id'],{'source':'Before catalog edit'})
                 item = update_manual_catalog_item(conn, int(match.group(1)), payload)
+                takeoffs.mark_catalog_items(conn, [item])
                 capture_price(conn,item['id'],self.user['id'],payload)
                 conn.commit()
             self._send_json({"success": True, "item": item})
