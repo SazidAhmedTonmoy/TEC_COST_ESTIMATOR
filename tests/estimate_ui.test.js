@@ -124,19 +124,42 @@ const estimateCtx={console,Date,Map,Set,document:{addEventListener(){}},$:(s)=>e
  estimateViewState:{collapsed:new Set(),expanded:new Set(),query:'',bulkCollapsed:true},
  scopeKey:c=>`3:${c}`,estimateSectionName:l=>l.category_key||l.category_snapshot||'Other',escapeHtml:esc,
  fmtMoney:n=>String(n||0),fmtNumber:n=>String(n||0),renderEstimateLine:()=>'<tr><td>Assembly</td></tr>',
- scopeNames:()=>[],fitEstimateText:()=>{},syncCategoryToggle:()=>{},syncExpandEstimateAll:()=>{},
+ scopeNames:()=>[],fitEstimateText:()=>{},syncExpandEstimateAll:()=>{},
  restoreEstimateViewPreferences:()=>{},saveEstimateViewPreferences:()=>{}};
 const lines=[{id:11,category_key:'Lighting',total_material:100,quoted_total:150},{id:12,category_key:'Power',total_material:50,quoted_total:80}];
 estimateCtx.state.projectData.lines=lines;
 vm.createContext(estimateCtx);
+vm.runInContext(read('estimate_extras.js'),estimateCtx);
+const allCategories=element('#toggle-all-categories');
+allCategories.setAttribute=(key,value)=>{allCategories[key]=value;};
 const estimateSrc=read('estimate_workspace.js');
 vm.runInContext(estimateSrc.slice(estimateSrc.indexOf('function renderGroupedEstimate(lines){'),estimateSrc.indexOf('async function estimateOperation(')),estimateCtx);
 estimateCtx.estimateViewState.collapsed.add('3:Lighting');estimateCtx.estimateViewState.collapsed.add('3:Power');
 vm.runInContext('renderGroupedEstimate(state.projectData.lines)',estimateCtx);
 assert.equal(element('#estimate-columns-heading').classList.contains('hidden'),true,'Shrink All hides item-level heading');
+assert.match(element('#estimate-lines').innerHTML,/aria-label="Expand Lighting"[^>]*aria-expanded="false">▲</);
+assert.equal(allCategories.textContent,'▲');
+assert.equal(allCategories['aria-label'],'Expand all categories');
+assert.equal(allCategories['aria-expanded'],'false');
 estimateCtx.estimateViewState.collapsed.delete('3:Lighting');
 vm.runInContext('renderGroupedEstimate(state.projectData.lines)',estimateCtx);
 assert.equal(element('#estimate-columns-heading').classList.contains('hidden'),false,'Expanding a scope restores the heading');
+assert.match(element('#estimate-lines').innerHTML,/aria-label="Collapse Lighting"[^>]*aria-expanded="true">▼</);
+assert.equal(allCategories.textContent,'▼');
+assert.equal(allCategories['aria-label'],'Collapse all categories');
+assert.equal(allCategories['aria-expanded'],'true');
+
+const app=read('app.js');
+Object.assign(estimateCtx,{estimateLineHighlightLevel:()=>0,estimateHighlightTitle:()=>'',estimateLineHighlighted:()=>false,
+ lightingCategories:new Set(),alternativeEditor:()=>'',alternativeAmounts:()=>'',catalogLaborLabel:()=>'',
+ componentLabel:()=>'Lamp',componentLaborLabel:()=>''});
+vm.runInContext(app.slice(app.indexOf('function renderEstimateLine(line)'),app.indexOf('let suggestionTimer;')),estimateCtx);
+const assembly={...lines[0],display_name:'Batten',components:[{id:31}]};
+assert.match(estimateCtx.renderEstimateLine(assembly),/aria-label="Expand component details"[^>]*aria-expanded="false">▲</);
+estimateCtx.estimateViewState.expanded.add(assembly.id);
+const expandedAssembly=estimateCtx.renderEstimateLine(assembly);
+assert.match(expandedAssembly,/aria-label="Collapse component details"[^>]*aria-expanded="true">▼</);
+assert.match(expandedAssembly,/aria-label="Copy component">\+</);
 
 const revisionCtx={console,Date,Map,Set,document:{addEventListener(){}},$:(s)=>element(s),$$:()=>[],escapeHtml:esc,
  fmtMoney:(v,c)=>`${c||'AUD'} ${Number(v||0).toFixed(2)}`,fmtNumber:v=>String(v),

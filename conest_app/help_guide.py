@@ -139,9 +139,11 @@ SECTIONS = [
             'Use Source history to trace imported sheets and workbook occurrences.',
         ], 'Catalog prices may be historical; confirm current supplier pricing.'),
         ('light-price', 'Light Price library', [
-            'Open Light Price and search by supplier, catalogue number, description, project or nickname.',
-            'Inspect individual components, included/excluded items and connected unit cost.',
-            'Use supplier quotations as pricing references, not automatically current offers.',
+            'Open Light Price and search by drawing symbol, light type, name, supplier, catalogue number, project or nickname. Searching D1 distinguishes it from D10.',
+            'Matching fittings at the same unit price appear once. Open a card and use Source quote to switch between matching quotes. Check each quote’s components, date and unit price before using it.',
+            'Select Edit details / photo to change the light type or drawing symbols. Enter one or more symbols separated by commas, such as LT12, D1, D2. Click Add symbol, then Save light details. Click a symbol to edit it or × to remove it.',
+            'Use automatic type and Use detected symbols restore the suggested labels. Saved labels apply to matching fittings across projects. Prices and quantities belong to the individual quote.',
+            'Show non-lighting items includes entries such as GPOs or standalone freight. Original import / audit information keeps the source wording and totals.',
         ], 'Quoted supplier prices are generally AUD excluding GST.'),
         ('import-catalog', 'Import an estimating workbook', [
             'Open Import and select the workbook upload/preview tools.',

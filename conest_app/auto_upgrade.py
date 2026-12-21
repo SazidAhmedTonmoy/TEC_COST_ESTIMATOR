@@ -15,8 +15,8 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-CURRENT_SCHEMA = 43
-MIGRATION_KEY = 'v4.0.5-editable-revisions'
+CURRENT_SCHEMA = 44
+MIGRATION_KEY = 'v4.0.7-light-library'
 _local = threading.local()
 _ready = {}
 log = logging.getLogger(__name__)
@@ -104,6 +104,9 @@ def _status(path, expected_version=CURRENT_SCHEMA, migration_key=MIGRATION_KEY):
         if expected_version >= 40:
             required['takeoff_rows'] = {'selected_rule','generation','sync_issue'}
             required['takeoff_rules'] = {'deleted'}
+        if expected_version >= 44:
+            required['lighting_price_index'] = {'group_id','fixture_key','price_key','display_name','detected_type','source_symbols','hidden'}
+            required['lighting_fittings'] = {'fixture_key','type_override','detected','added','removed','symbols','revision'}
         if expected_version >= 43:
             required['tender_revisions'] = {'working_project_id'}
         if expected_version >= 41:
@@ -192,7 +195,7 @@ def ensure_database(path=None):
                     log.warning('Upgrading TEC Flow database to schema %s (safety backup: %s)', CURRENT_SCHEMA, backup)
                     # A complete schema-24 installation needs only the new
                     # access table, not another run of historical backfills.
-                    if previous in (32,33,34,35,36,37,38,39,40,41,42,43):
+                    if previous in (32,33,34,35,36,37,38,39,40,41,42,43,44):
                         pass  # Repair the current marker/column only; never replay historical data backfills.
                     elif previous == 31 and _status(target,31,'v3.3-workspace-memory')[0]:
                         pass  # Add the team alias table without replaying historical migrations.
@@ -265,6 +268,9 @@ def ensure_database(path=None):
                         if 'working_project_id' not in {r[1] for r in conn.execute('PRAGMA table_info(tender_revisions)')}:
                             conn.execute('ALTER TABLE tender_revisions ADD COLUMN working_project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL')
                         conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_revision_working_project ON tender_revisions(working_project_id)')
+                        conn.execute('INSERT OR IGNORE INTO app_migrations VALUES (?,?)',('v4.0.5-editable-revisions',utc_now()))
+                        from .light_library import initialize as initialize_light_library
+                        initialize_light_library(conn)
                         conn.execute('INSERT OR IGNORE INTO app_migrations VALUES (?,?)',(MIGRATION_KEY,utc_now()))
                         conn.execute('UPDATE schema_version SET version=?',(CURRENT_SCHEMA,))
                     with _raw_connect(target) as conn:

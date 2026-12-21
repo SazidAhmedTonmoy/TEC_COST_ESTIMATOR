@@ -1,16 +1,18 @@
-# TEC Flow — v4.0.6
+# TEC Flow — v4.0.7
 
 In **Revisions**, choose **Open as estimate** to edit a saved version in a separate tab. Choose it again to resume the same editable estimate.
 
 **Pseudo Admin** has workspace-wide access in Estimator and Tenders and can belong to multiple teams. Full Admins manage accounts, teams and App Settings.
 
-**Takeoff** shows saved takeoffs. Each new estimate gets a linked takeoff, including estimates created through Opportunities. **New takeoff** also supports standalone work and older estimates. Replace a workbook to update quantities on the same generated estimate lines. Choose among matching keyword rules for a single item. Use the status chart to review workbook items, preview keyword rules against pending rows, then generate the selected estimate items. Review all matching rows in a single list. Edit or clear the takeoff description and correct quantities or units directly from any row. Compatible quantity changes update the linked estimate. Cable routes and distribution-board references appear in estimate Remarks. Deleting a takeoff removes its workbooks and keeps the linked estimate and generated items. Estimate category and item controls use ▲ to collapse and ▼ to expand.
+**Takeoff** shows saved takeoffs. Each new estimate gets a linked takeoff, including estimates created through Opportunities. **New takeoff** also supports standalone work and older estimates. Replace a workbook to update quantities on the same generated estimate lines. Choose among matching keyword rules for a single item. Use the status chart to review workbook items, preview keyword rules against pending rows, then generate the selected estimate items. Review all matching rows in a single list. Edit or clear the takeoff description and correct quantities or units directly from any row. Compatible quantity changes update the linked estimate. Cable routes and distribution-board references appear in estimate Remarks. Deleting a takeoff removes its workbooks and keeps the linked estimate and generated items. Estimate category and item controls use ▲ to expand and ▼ to collapse.
 
 In Build Estimate, use the branching-arrow button on a lighting item to compare alternative fitting supply prices. Each numbered alternative uses the original price on items without a price for that option. Compare supply, total material and quoted prices in the estimate, its shared view and its editable Excel export. General Lighting and External Lighting also support fitting references and supply pricing.
 
 Excel export: area breakdown totals are linked on Estimate Summary, alternative prices are limited to the four lighting categories, and detail notes do not wrap. Category links select the actual detail range on the existing sheet; Excel controls its viewport in macro-free workbooks.
 
-The v4.0.6 updated-only package applies to v4.0.5. No schema change is required for this update.
+The v4.0.7 updated-only package applies to v4.0.6. On startup, schema 44 indexes existing light prices and drawing symbols. The original supplier rows, photos and quote history are retained.
+
+**Light Price** groups matching packages at the same unit price. Choose a source quote to see its quantities, component costs and original import. Different dimensions, suppliers, rates and component combinations remain separate. Fitting types and drawing symbols are detected from quote data and can be corrected under **Edit details / photo**. Symbols are shared across matching fittings, so searches for LT12 and D1 can find the same model.
 
 **Keyword mappings** groups workbook names by catalog item. Add, edit or delete each name individually. A green ✓ in search and Catalog identifies items with saved mappings. Generated strip light and linear extrusion names show the length and piece count from the takeoff, for example **Recessed DALI Linear Extrusion + TPS- 2.50 m × 9 pcs**. The existing calculation is unchanged.
 
@@ -52,9 +54,9 @@ contains the current app, frontend source, required database migration code, and
 See [USER_GUIDE.md](USER_GUIDE.md) or **? Help → User Guide** for feature instructions.
 See [OPERATIONS.md](OPERATIONS.md) for encryption keys, recovery, load checks and monitoring.
 
-## Updating from v3.9.2
+## Updating from v4.0.6
 
-Overlay the v4.0.6 updated-only files on the v4.0.5 source tree, or use the full v4.0.6 source package. Rebuild the Estimator assets with `python tools/build_frontend.py` and build Tenders with the deployment workflow below. The Estimator build removes superseded fingerprinted bundles. The server upgrades the existing Estimator database to schema 43 at startup.
+Overlay the v4.0.7 updated-only files on the v4.0.6 source tree, or use the full v4.0.7 source package. Rebuild the Estimator assets with `python tools/build_frontend.py` and build Tenders with the deployment workflow below. The Estimator build removes superseded fingerprinted bundles. The server upgrades the existing Estimator database to schema 44 at startup.
 
 ## Notification and screenshot import correction (v3.8.12)
 
@@ -191,8 +193,8 @@ the database to another path or host, configure the original key using
 
 ## Data compatibility
 
-- Application version: **4.0.6**
-- Estimator SQLite schema: **43**
+- Application version: **4.0.7**
+- Estimator SQLite schema: **44**
 - Tender data: additive shared contact directory and selection tables.
 - Database migration for v3.8.3: automatic, idempotent import of existing Tender and Open-Awarded contacts; original source records are preserved during migration.
 - v3.8.4 automatically adds deleted-contact records to prevent stale forms from restoring a removed contact.

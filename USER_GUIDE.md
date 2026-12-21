@@ -2,9 +2,11 @@
 
 **Electrical Estimating & Tender Management Platform** · **From Opportunity to Award**
 
-Version 4.0.6 · Estimator and Tenders
+Version 4.0.7 · Estimator and Tenders
 
 For strip lights, linear extrusions and track lights, a reference such as LED1-7.39m sets the run length in the assembly name and the quantity on the PER METRE component. For strip lights and linear extrusions, the generated name shows the length per piece and the takeoff count, for example **Recessed DALI Linear Extrusion + TPS- 2.50 m × 9 pcs**. This label does not change how the assembly is priced.
+
+Use ▲ to expand a category or item and ▼ to collapse it. The floating triangle applies to all categories.
 
 Edit the main estimate quantity with Breakdown active or inactive. In Breakdown → Allocation, Remaining equals main quantity minus the quantity assigned to areas. Select **Non-zero remaining only** to see shortages and over-allocations.
 
@@ -198,9 +200,11 @@ In **Administration → Manage Users**, choose **Add user** or **Edit user** and
 
 ### Light Price library
 
-1. Open Light Price and search by supplier, catalogue number, description, project or nickname.
-2. Inspect individual components, included/excluded items and connected unit cost.
-3. Use supplier quotations as pricing references, not automatically current offers.
+1. Open Light Price and search by drawing symbol, light type, name, supplier, catalogue number, project or nickname. Searching D1 distinguishes it from D10.
+2. Matching fittings at the same unit price appear once. Open a card and use Source quote to switch between matching quotes. Check each quote’s components, date and unit price before using it.
+3. Select Edit details / photo to change the light type or drawing symbols. Enter one or more symbols separated by commas, such as LT12, D1, D2. Click Add symbol, then Save light details. Click a symbol to edit it or × to remove it.
+4. Use automatic type and Use detected symbols restore the suggested labels. Saved labels apply to matching fittings across projects. Prices and quantities belong to the individual quote.
+5. Show non-lighting items includes entries such as GPOs or standalone freight. Original import / audit information keeps the source wording and totals.
 
 **Tip:** Quoted supplier prices are generally AUD excluding GST.
 

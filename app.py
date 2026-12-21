@@ -393,7 +393,10 @@ class ConEstHandler(ProductivityHTTP, WorkspaceHTTP, BaseHTTPRequestHandler):
                 return
             if path == '/api/light-prices':
                 from conest_app import light_prices
-                self._send_json({'success':True,**light_prices.search(query.get('q',[''])[0],offset=query.get('offset',[0])[0],supplier=query.get('supplier',[]))});return
+                result = light_prices.search(query.get('q',[''])[0], offset=query.get('offset',[0])[0],
+                                             supplier=query.get('supplier',[]), include_hidden=query.get('include_hidden',['0'])[0]=='1')
+                self._send_json({'success': True, **result})
+                return
             if path == '/api/light-prices/backup':
                 from conest_app import light_prices
                 if self.user['role']!='admin':raise ApiError(403,'Administrator access is required')

@@ -1,4 +1,4 @@
-"""Supplier quotes in the main application database; types stay internal."""
+"""Supplier quotes and the working copies used by the Light Price library."""
 from pathlib import Path
 from datetime import datetime
 from collections import OrderedDict
@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from decimal import Decimal,InvalidOperation
 import hashlib,io,json,os,re,sqlite3,threading
 from .database import database_path, write_lock
+from . import light_library
 
 LOCK=write_lock
 def db_path():
@@ -128,6 +129,7 @@ def insert_quote(conn, quote, digest, canonical_hash=None, file_hash=None):
     qid=conn.execute('INSERT INTO quotes(reference,project,quote_date,source,content_hash,imported_at,total_ex,canonical_hash,file_sha256) VALUES(?,?,?,?,?,?,?,?,?)',
         (quote['reference'],quote['project'],quote['quote_date'],quote['source'],digest,datetime.now().isoformat(),quote['total_ex'],canonical_hash,file_hash)).lastrowid
     group_count = line_count = 0
+    group_ids = []
     for typ,members in group_lines(quote['lines']).items():
         primary=members[0];search=' '.join([quote['project'],quote['reference']]+[str(l.get(k) or '') for l in members for k in ('supplier','cat_no','description')]).casefold()
         gid=conn.execute('INSERT INTO groups(quote_id,type_code,base_qty,description,supplier,cat_no,search_text,source_group) VALUES(?,?,?,?,?,?,?,?)',
@@ -136,6 +138,8 @@ def insert_quote(conn, quote, digest, canonical_hash=None, file_hash=None):
             keys=('item_no','type_raw','type_effective','supplier','quantity','cat_no','description','raw_description','unit_ex','total_ex','status','page','source_row','connection_basis','source_values')
             conn.execute('INSERT INTO lines(group_id,line_order,'+','.join(keys)+') VALUES('+','.join('?' for _ in range(len(keys)+2))+')',(gid,index,*(line.get(k) for k in keys)))
         group_count+=1;line_count+=len(members)
+        group_ids.append(gid)
+    light_library.index_groups(conn, group_ids)
     return qid, group_count, line_count
 
 
@@ -252,22 +256,16 @@ def _get_items(conn, identifiers):
     return [_price_details(groups[ident], members[ident]) for ident in identifiers if ident in groups]
 
 
-def search(query='', limit=40, offset=0, supplier=''):
-    terms = clean(query).casefold().split()[:12]
+def search(query='', limit=40, offset=0, supplier='', include_hidden=False):
     offset = max(0, int(offset)); limit = min(100, max(1, int(limit)))
-    where = ' AND '.join('instr(lower(g.search_text || \' \' || g.nickname || \' \' || g.description),?)>0' for _ in terms) or '1=1'
     suppliers = [supplier] if isinstance(supplier, str) else supplier
     if not isinstance(suppliers, (list, tuple)) or len(suppliers)>200:raise ValueError('Select up to 200 suppliers')
     suppliers = list(dict.fromkeys(clean(s) for s in suppliers if clean(s)))
-    if suppliers:
-        where += ' AND (' + ' OR '.join('(g.supplier=? COLLATE NOCASE OR EXISTS (SELECT 1 FROM lines sl WHERE sl.group_id=g.id AND sl.supplier=? COLLATE NOCASE))' for _ in suppliers) + ')'
-        terms.extend(value for s in suppliers for value in (s,s))
     with connect() as conn:
-        total = conn.execute(f'SELECT COUNT(*) FROM groups g WHERE {where}', terms).fetchone()[0]
-        ids = [r[0] for r in conn.execute(f'''SELECT g.id FROM groups g JOIN quotes q ON q.id=g.quote_id
-            WHERE {where} ORDER BY COALESCE(g.quote_date_override,q.quote_date) DESC,q.id DESC,g.id
-            LIMIT ? OFFSET ?''', (*terms, limit, offset))]
+        conn.execute('BEGIN')
+        total, ids = light_library.search_ids(conn,query,suppliers,include_hidden,limit,offset)
         results = _get_items(conn, ids)
+        light_library.annotate(conn, results)
         for item in results:
             item.pop('components', None)
             item.pop('search_text', None)
@@ -280,10 +278,12 @@ def search(query='', limit=40, offset=0, supplier=''):
 def detail(ident, conn=None):
     if conn is None:
         with connect() as opened:
+            opened.execute('BEGIN')
             return detail(ident, opened)
     items = _get_items(conn, [ident])
     if not items:
         raise LookupError('Lighting price group not found')
+    light_library.annotate(conn, items, detail=True)
     item = items[0]
     item['edit_count'] = conn.execute('SELECT COUNT(*) FROM lighting_edit_history WHERE group_id=?', (ident,)).fetchone()[0]
     return item
@@ -319,15 +319,19 @@ def update(conn, ident, payload, user):
     if type(payload.get('expected_revision')) is not int or payload['expected_revision'] != before['revision']:
         raise AccessError(409, 'This light was changed by someone else. Close the editor, reopen it and apply your changes again.')
     allowed = {'expected_revision','description','nickname','notes','base_qty','primary_unit',
-               'project','reference','quote_date','components','photo_data_url','remove_photo'}
+               'project','reference','quote_date','components','photo_data_url','remove_photo',
+               'light_type','symbols','labels_revision'}
     if set(payload) - allowed:
         raise ValueError('Unknown lighting edit field')
+    changes = light_library.label_changes(payload, before)
     values = {key: _field(payload.get(key, before[key]) or '', label, length, required)
               for key,label,length,required in [
-                  ('description','Light name',1000,True),('nickname','Nickname',120,False),
+                  ('nickname','Nickname',120,False),
                   ('notes','Notes',10000,False),('primary_unit','Primary unit label',40,True),
                   ('project','Project',500,False),('reference','Quote reference',250,True),
                   ('quote_date','Quote date',10,False)]}
+    values['description'] = (_field(payload['description'],'Light name',1000,True)
+                             if 'description' in payload else before['description'])
     if values['quote_date']:
         from datetime import date
         try:
@@ -395,9 +399,13 @@ def update(conn, ident, payload, user):
             DO UPDATE SET mime=excluded.mime,image=excluded.image,updated_at=excluded.updated_at''', (ident,*photo,now))
     elif payload.get('remove_photo'):
         conn.execute('DELETE FROM lighting_photos WHERE group_id=?', (ident,))
+    light_library.index_groups(conn, [ident], changes)
     after = detail(ident, conn)
-    # Save working snapshots, never duplicate binary photos or credentials in history.
+    # Each edit records only this quote and its labels. Other quotes remain
+    # available from the live source selector without duplication in history.
+    def snapshot(item):
+        return json.dumps({k:v for k,v in item.items() if k != 'sources'})
     conn.execute('''INSERT INTO lighting_edit_history(group_id,user_id,actor_name,before_json,after_json,created_at)
-        VALUES (?,?,?,?,?,?)''', (ident,user['id'],user['name'],json.dumps(before),json.dumps(after),now))
+        VALUES (?,?,?,?,?,?)''', (ident,user['id'],user['name'],snapshot(before),snapshot(after),now))
     after['edit_count'] += 1
     return after

@@ -10,7 +10,7 @@
   <meta name="application-name" content="TEC Flow">
   <meta name="description" content="TEC Flow — Electrical Estimating &amp; Tender Management Platform. From Opportunity to Award.">
   <link rel="icon" type="image/svg+xml" href="/assets/tec-mark.svg?v=3.8.2">
-  <link rel="stylesheet" href="/assets/styles.fb0882cb206b.css">
+  <link rel="stylesheet" href="/assets/styles.8e12856db395.css">
   <link rel="stylesheet" href="/assets/responsive-v3511.css?v=3.5.11">
 <link rel="stylesheet" href="/assets/workspace-transition.css?v=3.0-r5"><script src="/assets/workspace-transition.js?v=3.0-r5"></script><script src="/assets/startup-watchdog.js?v=3.0-r1" defer></script><link rel="stylesheet" href="/assets/help_shared.css?v=3.8.14">
   <link rel="stylesheet" href="/assets/mobile-v3512.css?v=3.7.9">
@@ -311,8 +311,13 @@
       <section class="view" id="light-prices-view">
 
         <section class="panel"><div class="panel-heading"><div><p class="eyebrow">Supplier quote library</p><h2>Light Price</h2></div></div>
-          <p class="helper-text">Search by name, nickname, supplier, catalogue number or project. All prices are AUD excluding GST. Open a result here to see exactly which rows and totals make up its package price.</p>
-          <form id="light-price-search-form" class="light-price-search"><label class="light-query">Find a quoted fitting<input type="search" id="light-price-search" placeholder="Name, nickname, cat no or project..." autocomplete="off"></label><div class="light-supplier"><span>Suppliers</span><details id="light-price-supplier" class="supplier-picker"><summary>All suppliers</summary><div class="supplier-options"><input type="search" id="supplier-filter" placeholder="Type a supplier name…" aria-label="Search suppliers" autocomplete="off"><div class="supplier-choices"></div></div></details></div><button class="button primary" type="submit">Search</button></form>
+          <p class="helper-text">Matching fittings at the same price appear once. Open a fitting to review its quotes and edit drawing symbols. Prices are in AUD excluding GST.</p>
+          <form id="light-price-search-form" class="light-price-search">
+            <label class="light-query">Find a quoted fitting<input type="search" id="light-price-search" placeholder="Name, symbol (LT12, D1), light type, cat no or project…" autocomplete="off"></label>
+            <div class="light-supplier"><span>Suppliers</span><details id="light-price-supplier" class="supplier-picker"><summary>All suppliers</summary><div class="supplier-options"><input type="search" id="supplier-filter" placeholder="Type a supplier name…" aria-label="Search suppliers" autocomplete="off"><div class="supplier-choices"></div></div></details></div>
+            <button class="button primary" type="submit">Search</button>
+            <label class="light-show-other"><input type="checkbox" id="light-include-hidden">Show non-lighting items</label>
+          </form>
 
           <p id="light-price-status" role="status" class="helper-text"></p><div id="light-price-results"></div><div class="light-price-pages"><button id="light-price-prev" class="button secondary small" type="button">Previous</button><button id="light-price-next" class="button secondary small" type="button">Next</button></div>
         </section>
@@ -408,7 +413,7 @@
     <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
   </button>
   <button class="floating-search-button hidden" id="light-price-floating-search" type="button" aria-label="Go to light price search" title="Go to light price search"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
-  <button class="floating-category-button hidden" id="toggle-all-categories" type="button" aria-label="Collapse all categories" title="Collapse all categories"><span aria-hidden="true">▲</span></button>
+  <button class="floating-category-button hidden" id="toggle-all-categories" type="button" aria-label="Collapse all categories" title="Collapse all categories" aria-expanded="true"><span aria-hidden="true">▼</span></button>
   <button class="floating-bottom-button hidden" id="floating-bottom-button" type="button" title="Go to end of estimate" aria-label="Go to bottom of estimate">↓</button>
   <dialog id="quick-search-dialog" aria-labelledby="quick-search-title">
     <div class="dialog-card">
@@ -503,6 +508,6 @@
 <dialog id="price-dialog" class="productivity-dialog"><div class="dialog-heading"><h2>Price history & source</h2><button class="button secondary" data-close="price-dialog">Close</button></div>
 <form id="price-source-form" class="inline-form"><label>Supplier<input id="price-supplier" maxlength="1000"></label><label>Quote date<input id="price-date" type="date"></label><label>Source / reference<input id="price-source" maxlength="1000" required></label><button class="button primary">Record current price source</button></form><div id="price-history-list"></div></dialog>
   
-  <script src="/assets/app.c3463ff9e5b8.js" defer></script>
+  <script src="/assets/app.a8441c59a8fd.js" defer></script>
 </body>
 </html>
