@@ -139,10 +139,11 @@ SECTIONS = [
             'Use Source history to trace imported sheets and workbook occurrences.',
         ], 'Catalog prices may be historical; confirm current supplier pricing.'),
         ('dedicated-components', 'Dedicated Components', [
-            'Open Catalog Explorer and select Dedicated Components. Check the price per metre or per piece and the number of linked items.',
-            'Choose Set price or Edit, review the affected items and save the base price in AUD. New component adds another shared material.',
-            'In Edit catalog item, choose a component beside Detail. Auto-match checks the material, size and unit on catalog save. Manual price disconnects a row.',
-            'Editing keeps your search and filters. Changing a shared rate updates linked catalog rows. Saved estimates and revisions retain their own prices.',
+            'Open Catalog Explorer and select Dedicated Components. Review the unit price, labour per unit and linked item count.',
+            'Choose New component and type in Description. Select a catalog match to fill size, unit, price and labour. Give it a short name and save. Selecting an existing dedicated item opens it for editing.',
+            'Choose hours or a fixed AUD amount per unit. Check the box to replace labour on existing eligible rows. Leave it clear to change only the default for future selections.',
+            'In Edit catalog item, type in Detail or use the Dedicated Component list. Auto-match checks the material, size and unit on catalog save. Manual price disconnects a row.',
+            'Editing keeps your search and filters. Changing the base price updates linked catalog rows. Saved estimates and revisions retain their own prices.',
         ], 'Check rates marked From catalog against supplier pricing. These start with the most common positive rate in matching rows.'),
         ('light-price', 'Light Price library', [
             'Open Light Price and search by drawing symbol, light type, name, supplier, catalogue number, project or nickname. Searching D1 distinguishes it from D10.',

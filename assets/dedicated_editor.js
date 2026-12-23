@@ -22,9 +22,66 @@ function dedicatedCell(component) {
     '<small class="dedicated-summary"></small></td>';
 }
 
+function populateComponentDetail(row, item, workType) {
+  const original = JSON.parse(row.dataset.component || '{}');
+  delete row.dataset.autoDescription;
+  delete row.dataset.useDedicatedLabor;
+  $('.component-description', row).value = item.description;
+  $('.component-uom', row).value = item.uom || 'EA';
+  $('.component-size', row).value = item.size || '';
+  if (item.unit_material != null) $('.component-material', row).value = item.unit_material;
+  // A new material must not inherit the previous product code or the amount
+  // for the opposite labour basis when switching back and forth.
+  original.item_no = '';
+  if (item.labor_pricing && workType !== 'supply_only') {
+    const fixed = item.labor_pricing === 'fixed';
+    const input = $('.component-labor-value', row);
+    row.dataset.laborMode = item.labor_pricing;
+    $('.component-labor-mode', row).value = item.labor_pricing;
+    original.unit_hours = fixed ? 0 : (item.unit_hours ?? 0);
+    original.unit_labor_price = fixed ? (item.unit_labor_price ?? 0) : 0;
+    input.value = fixed ? original.unit_labor_price : original.unit_hours;
+    input.setAttribute('aria-label', fixed ? 'Unit labour price' : 'Unit labour hours');
+    $('.component-labor-label', row).textContent = fixed ? 'Price / unit' : 'Hours / unit';
+    if (item.id && item.labor_source !== 'unset') row.dataset.useDedicatedLabor = '1';
+  }
+  row.dataset.component = JSON.stringify(original);
+}
+
+function chooseDetailSuggestion(row, item) {
+  const select = $('.component-dedicated', row);
+  const workType = $('#manual-work-type').value;
+  if (select.disabled || workType === 'installation_only' || item.unit_material == null) return;
+  if (item.dedicated_component_id) {
+    // Search results may include newer shared rates than the open dropdown.
+    const id = item.dedicated_component_id;
+    const entries = state.dedicatedComponents || [];
+    const index = entries.findIndex(c => c.id === id);
+    const fresh = {...entries[index], ...item, id};
+    if (index === -1) entries.push(fresh);
+    else entries[index] = fresh;
+    state.dedicatedComponents = entries;
+    select.innerHTML = dedicatedOptions(String(id));
+    select.value = String(id);
+    syncDedicatedRow(row, workType, true);
+  } else {
+    if (select.value !== 'manual') select.value = 'auto';
+    populateComponentDetail(row, item, workType);
+  }
+  refreshManualPricing();
+}
+
 function syncDedicatedRow(row, workType, userSelection = false) {
   const select = $('.component-dedicated', row);
   const original = JSON.parse(row.dataset.component || '{}');
+  const input = $('.component-description', row);
+  if (typeof bindComponentSuggestions === 'function') {
+    bindComponentSuggestions(input, {
+      scope: 'detail',
+      enabled: () => !select.disabled && !input.readOnly,
+      onSelect: item => chooseDetailSuggestion(row, item)
+    });
+  }
   const disabled = workType === 'installation_only' || Boolean(original.is_supply_copy);
   select.disabled = disabled;
   const key = disabled ? 0 : Number(select.value);
@@ -36,11 +93,9 @@ function syncDedicatedRow(row, workType, userSelection = false) {
   for (const field of ['.component-size', '.component-uom', '.component-description', '.component-material']) {
     $(field, row).readOnly = linked;
   }
-  if (userSelection && entry) {
-    delete row.dataset.autoDescription;
-    $('.component-description', row).value = entry.description;
-    $('.component-uom', row).value = entry.uom;
-    $('.component-size', row).value = entry.size;
+  if (userSelection) {
+    delete row.dataset.useDedicatedLabor;
+    if (entry) populateComponentDetail(row, entry, workType);
   }
   if (entry && entry.unit_material != null) price.value = entry.unit_material;
   const summary = disabled ? 'No shared material' : entry ? (entry.unit_material == null
@@ -61,11 +116,13 @@ function dedicatedFields(row, original) {
   delete original.dedicated_short_name;
   delete original.dedicated_pending;
   delete original.dedicated_excluded;
+  delete original.use_dedicated_labor;
   if ($('.component-dedicated', row).disabled || value === 'auto') return original;
   if (value === 'manual') return {...original, dedicated_component_id: null, dedicated_excluded: 1};
   const key = Number(value);
   const entry = state.dedicatedComponents?.find(c => c.id === key);
   return {...original, dedicated_component_id: key, dedicated_short_name: entry?.short_name,
+    use_dedicated_labor: row.dataset.useDedicatedLabor === '1',
     dedicated_pending: entry ? entry.unit_material == null : Boolean(pending)};
 }
 

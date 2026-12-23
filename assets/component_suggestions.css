@@ -1,0 +1,35 @@
+/* The popup is a child of its dialog even when shown in the top layer. */
+.component-suggestions {
+  position: fixed;
+  z-index: 100;
+  inset: auto;
+  margin: 0;
+  padding: .25rem;
+  box-sizing: border-box;
+  border-radius: .75rem;
+  background: var(--flow-surface);
+  border: 1px solid var(--flow-border);
+  color: var(--flow-text);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, .22);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  line-height: 1.4;
+  font-size: .875rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.component-suggestions > div { padding: .55rem .75rem; border-radius: .5rem; }
+.component-suggestions [role="option"] { cursor: pointer; }
+.component-suggestions [role="option"] + [role="option"] { border-top: 1px solid var(--flow-border); }
+.component-suggestions [role="option"]:hover,
+.component-suggestions [aria-selected="true"] { background: var(--flow-tint); }
+.component-suggestions [aria-selected="true"] { box-shadow: inset 3px 0 var(--flow-accent); }
+.component-suggestions [aria-disabled="true"] { opacity: .75; cursor: default; }
+.component-match-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
+.component-match-heading strong { color: var(--flow-accent-text); }
+.component-match-heading small { white-space: nowrap; }
+.component-match-heading small, .component-match-detail, .component-suggestions [role="status"] {
+  color: var(--flow-muted);
+  font-size: .8125rem;
+}
+.component-match-detail { font-variant-numeric: tabular-nums; margin-top: .125rem; }

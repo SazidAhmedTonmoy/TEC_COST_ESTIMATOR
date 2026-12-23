@@ -888,7 +888,7 @@ function catalogLaborLabel(item) {
 function componentRow(component = {}) {
   const mode = component.labor_pricing || "hours";
   return `<tr class="manual-component" data-component="${escapeHtml(JSON.stringify(component))}" data-labor-mode="${escapeHtml(mode)}">
-    <td data-label="Detail"><div class="component-row-tools"><label class="fixed-quantity-control" title="Restore original database quantity and keep it independent of the assembly quantity"><input type="checkbox" class="component-fixed-quantity"${component.fixed_quantity?' checked':''}> Fixed total</label><span class="drag-handle" draggable="true" data-drag-kind="manual" title="Drag component">⠿</span><button class="clipboard-component" type="button" title="Copy component to paste into another item" aria-label="Copy component to clipboard"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg><span>Copy</span></button><button class="copy-manual-component" type="button" title="Copy component below" aria-label="Copy component">+</button></div><input class="component-description" aria-label="Detail description" required value="${escapeHtml(component.description || "")}" placeholder="Product, material or work description">
+    <td data-label="Detail"><div class="component-row-tools"><label class="fixed-quantity-control" title="Restore original database quantity and keep it independent of the assembly quantity"><input type="checkbox" class="component-fixed-quantity"${component.fixed_quantity?' checked':''}> Fixed total</label><span class="drag-handle" draggable="true" data-drag-kind="manual" title="Drag component">⠿</span><button class="clipboard-component" type="button" title="Copy component to paste into another item" aria-label="Copy component to clipboard"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg><span>Copy</span></button><button class="copy-manual-component" type="button" title="Copy component below" aria-label="Copy component">+</button></div><input class="component-description" aria-label="Detail description" required value="${escapeHtml(component.description || "")}" placeholder="Search components or type a description">
       <details class="component-extra"><summary>Specifications, factors & notes</summary><div>
 
         <label>Material factor<input class="component-material-factor" type="number" min="0" step="any" required value="${Number(component.material_factor ?? 1)}"></label>
@@ -1498,6 +1498,7 @@ function bindEvents() {
     }
     if (event.target.matches(".component-labor-mode")) {
       const row = event.target.closest("tr");
+      delete row.dataset.useDedicatedLabor;
       const input = $(".component-labor-value", row);
       const values = JSON.parse(row.dataset.component || "{}");
       values[row.dataset.laborMode === "fixed" ? "unit_labor_price" : "unit_hours"] = Number(input.value || 0);
@@ -1512,6 +1513,7 @@ function bindEvents() {
   $('#manual-rating').addEventListener('click',event=>{const button=event.target.closest('[data-rating]');if(button)changeManualRating(Number(button.dataset.rating));});
   $("#manual-item-form").addEventListener("input", (event) => {
     if (event.target.matches(".component-description")) event.target.closest("tr").dataset.autoDescription = "0";
+    if (event.target.matches(".component-labor-value")) delete event.target.closest("tr").dataset.useDedicatedLabor;
     // Select changes switch the value first in the change handler above.
     if (!event.target.matches(".component-labor-mode")) refreshManualPricing();
   });

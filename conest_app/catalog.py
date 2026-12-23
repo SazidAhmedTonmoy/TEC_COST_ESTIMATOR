@@ -396,7 +396,7 @@ def _catalog_components(conn, catalog_item_id):
     return [
         dict(component)
         for component in conn.execute(
-            """SELECT c.*, d.short_name AS dedicated_short_name,
+            """SELECT c.*, d.short_name AS dedicated_short_name, 0 AS use_dedicated_labor,
                       (d.id IS NOT NULL AND d.unit_material IS NULL) AS dedicated_pending
                FROM catalog_components c LEFT JOIN dedicated_components d ON d.id=c.dedicated_component_id
                WHERE c.catalog_item_id = ? ORDER BY c.line_order, c.id""",
@@ -522,6 +522,9 @@ def _validated_components(payload: dict[str, Any]) -> list[dict[str, Any]]:
     for index, component in enumerate(rows):
         if not isinstance(component, dict):
             raise ValueError(f"Component {index + 1} must be an object")
+        use_labor = component.get("use_dedicated_labor", True)
+        if type(use_labor) is not bool and not (type(use_labor) is int and use_labor in (0, 1)):
+            raise ValueError("Choose whether to use the dedicated labour allowance.")
         description = clean_text(component.get("description"))
         if not description:
             raise ValueError(f"Component {index + 1} needs a description")
@@ -541,7 +544,8 @@ def _validated_components(payload: dict[str, Any]) -> list[dict[str, Any]]:
             {
                 **({"dedicated_component_id": component["dedicated_component_id"],
                     "dedicated_excluded": int(component["dedicated_component_id"] is None),
-                    "dedicated_pending": bool(component.get("dedicated_pending"))}
+                    "dedicated_pending": bool(component.get("dedicated_pending")),
+                    "use_dedicated_labor": bool(use_labor)}
                    if "dedicated_component_id" in component else {}),
                 "line_order": index,
                 "item_no": clean_text(component.get("item_no")),

@@ -1,6 +1,8 @@
 // The library and the catalog editor use the same, current list of base rates.
 let dedicatedRequest = 0;
 let dedicatedEditing = null;
+let dedicatedDraft = null;
+const dedicatedHours = new Intl.NumberFormat('en-AU', {maximumSignificantDigits: 14});
 const dedicatedRate = new Intl.NumberFormat('en-AU', {
   style: 'currency', currency: 'AUD', minimumFractionDigits: 2, maximumFractionDigits: 20
 });
@@ -16,6 +18,7 @@ async function fetchDedicatedComponents() {
 function resetDedicatedComponents() {
   dedicatedRequest++;
   dedicatedEditing = null;
+  dedicatedDraft = null;
   state.dedicatedComponents = [];
   $('#dedicated-rows').replaceChildren();
   $('#dedicated-table').hidden = true;
@@ -34,6 +37,14 @@ function dedicatedPriceLabel(price) {
   // actual rate, including sub-cent values for ties and small fixings.
   const value = Number(price.toPrecision(14));
   return value > 0 && value < 1e-20 ? '$' + value : dedicatedRate.format(value);
+}
+
+function dedicatedLabourLabel(component) {
+  const fixed = component.labor_pricing === 'fixed';
+  const value = fixed ? component.unit_labor_price : component.unit_hours;
+  if (component.labor_source === 'unset' || value == null) return '<span class="helper-text">Not set</span>';
+  const rate = fixed ? dedicatedPriceLabel(value) + ' fixed' : dedicatedHours.format(value) + ' hrs';
+  return rate + (component.labor_source === 'catalog' ? '<small>From catalog</small>' : '');
 }
 
 function renderDedicatedComponents() {
@@ -63,6 +74,7 @@ function renderDedicatedComponents() {
       <td data-label="Size">${escapeHtml(c.size || '—')}</td>
       <td data-label="Unit">${escapeHtml(c.uom)}</td>
       <td data-label="Base price (AUD)">${price}</td>
+      <td data-label="Labour / unit">${dedicatedLabourLabel(c)}</td>
       <td data-label="Catalog items">${Number(c.catalog_count)}<small>${dedicatedCount(Number(c.row_count), 'row')}</small></td>
       <td><button type="button" class="button secondary small" data-dedicated-edit="${Number(c.id)}" aria-label="Edit ${shortName}">${c.unit_material == null ? 'Set price' : 'Edit'}</button></td>
     </tr>`;
@@ -89,29 +101,109 @@ async function loadDedicatedComponents() {
   }
 }
 
-function editDedicatedComponent(component) {
+function updateDedicatedLabourFields() {
+  const component = dedicatedEditing;
+  const apply = $('#dedicated-apply-labor').checked;
+  const required = !component || apply || component.labor_source !== 'unset';
+  const basis = $('#dedicated-labor-basis').value;
+  for (const key of ['hours', 'fixed']) {
+    const input = $('#dedicated-' + key);
+    $('#dedicated-' + key + '-label').hidden = key !== basis;
+    input.disabled = key !== basis;
+    input.required = key === basis && required;
+    input.placeholder = required ? '' : 'Not set';
+  }
+  const price = component?.row_count
+    ? 'Base price changes affect ' + dedicatedCount(component.row_count, 'row') + ' across ' +
+      dedicatedCount(component.catalog_count, 'catalog item') + '. '
+    : component ? '' : 'Matching catalog rows link automatically and use this base price. ';
+  const labour = apply
+    ? 'Saving will replace labour on eligible ' + (component ? 'linked' : 'matching') + ' rows.'
+    : 'Labour changes set the default for future selections only.';
+  $('#dedicated-impact').textContent = (component?.price_source === 'catalog'
+    ? 'The base price comes from matching catalog rows. ' : '') + price + labour;
+}
+
+function fillDedicatedRates(values) {
+  $('#dedicated-form').elements.unit_material.value = values?.unit_material ?? '';
+  const fixed = values?.labor_pricing === 'fixed';
+  const unset = values?.labor_source === 'unset';
+  $('#dedicated-labor-basis').value = fixed ? 'fixed' : 'hours';
+  $('#dedicated-hours').value = unset || fixed ? '' : values?.unit_hours ?? 0;
+  $('#dedicated-fixed').value = unset || !fixed ? '' : values.unit_labor_price ?? 0;
+  updateDedicatedLabourFields();
+}
+
+function editDedicatedComponent(component, draft = null) {
   const form = $('#dedicated-form');
   const locked = Boolean(component?.is_seed || component?.row_count);
   form.reset();
   dedicatedEditing = component || null;
-  $('#dedicated-title').textContent = locked ? 'Update base price' : component ? 'Edit dedicated component' : 'New dedicated component';
+  dedicatedDraft = component ? draft : null;
+  $('#dedicated-existing').hidden = !dedicatedDraft;
+  $('#dedicated-apply-label').hidden = Boolean(component && !component.row_count);
+  $('#dedicated-apply-text').textContent = component
+    ? 'Replace labour on eligible linked catalog rows'
+    : 'Apply labour to eligible matching catalog rows';
+  $('#dedicated-apply-labor').checked = !component && Boolean(draft?.apply_labor);
+  $('#dedicated-title').textContent = locked ? 'Update component rates' : component ? 'Edit dedicated component' : 'New dedicated component';
   $('#dedicated-error').textContent = '';
+  const values = component || draft;
   for (const name of ['short_name', 'description', 'size', 'uom']) {
-    form.elements[name].value = component?.[name] ?? (name === 'uom' ? 'EA' : '');
+    form.elements[name].value = values?.[name] ?? (name === 'uom' ? 'EA' : '');
     form.elements[name].readOnly = locked;
   }
-  form.elements.unit_material.value = component?.unit_material ?? '';
-  const impact = component?.row_count
-    ? 'Saving updates ' + dedicatedCount(component.row_count, 'row') + ' across ' + dedicatedCount(component.catalog_count, 'catalog item') + '.'
-    : locked ? 'Select this component in a catalog pricing breakdown to use its price.'
-      : 'Matching catalog rows will link automatically and use this price. You can also select this component in a pricing breakdown.';
-  $('#dedicated-impact').textContent = (component?.price_source === 'catalog'
-    ? 'The current price is the most common positive rate in matching catalog rows. ' : '') + impact;
-  $('#dedicated-save').textContent = locked ? 'Save price' : 'Save component';
-  $('#dedicated-dialog').showModal();
-  const field = component ? form.elements.unit_material : form.elements.short_name;
+  form.elements.description.placeholder = component ? '' : 'Search catalog descriptions or enter a new one…';
+  fillDedicatedRates(values);
+  $('#dedicated-save').textContent = locked ? 'Save rates' : 'Save component';
+  if (!$('#dedicated-dialog').open) $('#dedicated-dialog').showModal();
+  const field = component ? form.elements.unit_material : form.elements.description;
   field.focus();
   field.select();
+}
+
+async function selectDedicatedSuggestion(item) {
+  const dialog = $('#dedicated-dialog');
+  if (dedicatedEditing || !dialog.open || $('#dedicated-save').disabled) return;
+  const form = $('#dedicated-form');
+  $('#dedicated-error').textContent = '';
+  if (item.dedicated_component_id) {
+    const matches = row => row.id === Number(item.dedicated_component_id);
+    let existing = state.dedicatedComponents.find(matches);
+    const fields = ['description', 'short_name', 'size', 'uom', 'unit_material',
+      'labor_pricing', 'labor_source', 'unit_hours', 'unit_labor_price'];
+    if (!existing || fields.some(key => key in item && existing[key] !== item[key])) {
+      // A colleague may have created or repriced this entry since the page opened.
+      const query = form.elements.description.value;
+      try {
+        await fetchDedicatedComponents();
+      } catch (error) {
+        $('#dedicated-error').textContent = error.message;
+        return;
+      }
+      if (dedicatedEditing || !dialog.open || $('#dedicated-save').disabled || form.elements.description.value !== query) return;
+      existing = state.dedicatedComponents.find(matches);
+      if (!existing) {
+        $('#dedicated-error').textContent = 'The library changed. Refresh and select the component again.';
+        return;
+      }
+    }
+    const draft = Object.fromEntries(new FormData(form));
+    draft.labor_pricing = $('#dedicated-labor-basis').value;
+    draft.unit_hours = $('#dedicated-hours').value;
+    draft.unit_labor_price = $('#dedicated-fixed').value;
+    draft.apply_labor = $('#dedicated-apply-labor').checked;
+    editDedicatedComponent(existing, draft);
+    return;
+  }
+  form.elements.description.value = item.description;
+  form.elements.size.value = item.size || '';
+  form.elements.uom.value = item.uom || 'EA';
+  if (item.short_name) form.elements.short_name.value = item.short_name;
+  fillDedicatedRates(item);
+  const next = form.elements.short_name.value.trim() ? form.elements.unit_material : form.elements.short_name;
+  next.focus();
+  next.select();
 }
 
 async function saveDedicatedComponent(event) {
@@ -124,6 +216,14 @@ async function saveDedicatedComponent(event) {
   const body = Object.fromEntries(new FormData(form));
   for (const key of Object.keys(body)) body[key] = body[key].trim();
   body.unit_material = form.elements.unit_material.valueAsNumber;
+  const basis = $('#dedicated-labor-basis').value;
+  const labour = $('#dedicated-' + basis);
+  body.apply_labor = Boolean((!item || item.row_count) && $('#dedicated-apply-labor').checked);
+  if (labour.value !== '') {
+    body.labor_pricing = basis;
+    body.unit_hours = basis === 'hours' ? labour.valueAsNumber : 0;
+    body.unit_labor_price = basis === 'fixed' ? labour.valueAsNumber : 0;
+  }
   if (item) body.version = item.version;
   $('#dedicated-error').textContent = '';
   const label = button.textContent;
@@ -153,6 +253,7 @@ async function saveDedicatedComponent(event) {
     $('#dedicated-error').textContent = error.message;
   } finally {
     for (const field of form.elements) field.disabled = false;
+    updateDedicatedLabourFields();
     button.textContent = label;
   }
 }
@@ -169,6 +270,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (item) editDedicatedComponent(item);
   });
   const dialog = $('#dedicated-dialog');
+  bindComponentSuggestions($('#dedicated-description'), {
+    scope: 'library', enabled: () => !dedicatedEditing, onSelect: selectDedicatedSuggestion
+  });
+  $('#dedicated-return').addEventListener('click', () => editDedicatedComponent(null, dedicatedDraft));
+  $('#dedicated-labor-basis').addEventListener('change', updateDedicatedLabourFields);
+  $('#dedicated-apply-labor').addEventListener('change', updateDedicatedLabourFields);
   $('#dedicated-form').addEventListener('submit', saveDedicatedComponent);
   for (const button of $$('[data-dedicated-cancel]')) button.addEventListener('click', () => dialog.close());
   dialog.addEventListener('cancel', event => { if ($('#dedicated-save').disabled) event.preventDefault(); });

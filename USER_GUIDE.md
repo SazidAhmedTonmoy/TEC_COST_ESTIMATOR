@@ -2,7 +2,7 @@
 
 **Electrical Estimating & Tender Management Platform** · **From Opportunity to Award**
 
-Version 4.0.8 · Estimator and Tenders
+Version 4.0.9 · Estimator and Tenders
 
 For strip lights, linear extrusions and track lights, a reference such as LED1-7.39m sets the run length in the assembly name and the quantity on the PER METRE component. For strip lights and linear extrusions, the generated name shows the length per piece and the takeoff count, for example **Recessed DALI Linear Extrusion + TPS- 2.50 m × 9 pcs**. This label does not change how the assembly is priced.
 
@@ -191,11 +191,13 @@ In **Administration → Manage Users**, choose **Add user** or **Edit user** and
 
 ### Dedicated Components
 
-1. Open **Catalog Explorer → Dedicated Components**. Search by short name, description or size. Check the unit, base price and linked catalog count.
-2. Select **Set price** or **Edit**. Review the number of items affected and save the AUD rate per unit before mark-ups. All linked catalog rows update together. An existing estimate or saved revision retains its original allowance.
-3. Choose **New component** for a shared material such as conduit. Supply a unique short name, description, size if applicable, unit and base price. Matching rows link on save. To change the specification of a linked product, create a separate component.
-4. In **Edit catalog item**, use **Dedicated Component** beside **Detail**. Selecting a component fills the description, size, unit and price. Set quantity, factors, labour and notes on the row. **Manual price** disconnects that row and preserves the local allowance. **Auto-match** checks for a matching component when you save to the catalog.
-5. The search text, category and sort order stay in place after saving. Open the next match to continue reviewing items.
+1. Open **Catalog Explorer → Dedicated Components** to see price, labour per unit and the linked item count.
+2. Select **New component** and type in **Description**. Search by words, part number or size. Choose the correct combination of size, unit, base price and labour, using the mouse or the arrow keys and Enter. Distinct catalog rates appear separately. You can still type a new material manually.
+3. A catalog suggestion fills the description, size, unit, base price and labour. Enter a unique short name and save to link matching rows. Choosing an existing dedicated component opens it for editing and avoids a duplicate. Return to the draft to choose another material.
+4. Use **Hours** for time per unit or **Fixed price** for AUD per unit. The initial labour default is the most common allowance on eligible linked rows, including zero. Check the default against the installation conditions.
+5. Base price changes always apply to matching linked rows. To replace existing labour allowances too, select the labour checkbox before saving. Leave it clear to keep different allowances on existing jobs in the catalog. Supply-only items always exclude labour. Saved estimates and revisions keep their original rates.
+6. In **Edit catalog item**, type in an editable **Detail** description or choose a **Dedicated Component**. A shared selection links the row and fills its rates. Adjust quantity, factors, notes or local labour as needed. **Manual price** disconnects the row. **Auto-match** checks for an exact compatible match on catalog save.
+7. The search text, category and sort order stay in place after saving. Open the next match to continue reviewing items.
 
 **Review imported rates**. Starter prices marked **From catalog** use the most common positive rate among compatible matches during upgrade. A tie favours the latest entry. A material without a positive rate shows **Needs price** until you set a price or a priced match supplies one. Check these prices against current supplier rates. A manually entered zero remains zero.
 

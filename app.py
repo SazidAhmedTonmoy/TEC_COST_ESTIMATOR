@@ -439,6 +439,12 @@ class ConEstHandler(ProductivityHTTP, WorkspaceHTTP, BaseHTTPRequestHandler):
                 result = summary(self.user, mode=query.get('mode', ['month'])[0],
                                  period=query.get('period', [''])[0])
                 self._send_json({'success': True, **result});return
+            if path == "/api/dedicated-components/suggestions":
+                from conest_app.component_suggestions import search_suggestions
+                with self._read_connection() as conn:
+                    suggestions = search_suggestions(conn, query.get("q", [""])[0])
+                self._send_json({"success": True, "suggestions": suggestions})
+                return
             if path == "/api/dedicated-components":
                 from conest_app.dedicated_components import list_components
                 with self._read_connection() as conn:

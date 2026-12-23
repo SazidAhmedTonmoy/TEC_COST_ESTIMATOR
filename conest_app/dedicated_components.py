@@ -1,4 +1,4 @@
-"""Shared base material rates. Catalog rows carry their resolved cost for every
+"""Shared base material rates and labour defaults. Catalog rows carry their resolved cost for every
 existing calculation path. Estimate and revision snapshots remain independent.
 All writes use the caller's database transaction.
 """
@@ -22,6 +22,15 @@ def initialize(conn):
         price_source TEXT NOT NULL DEFAULT 'unset',
         is_seed INTEGER NOT NULL DEFAULT 0,
         version INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL)""")
+    fields = {r[1] for r in conn.execute('PRAGMA table_info(dedicated_components)')}
+    for name, definition in (
+        ('labor_pricing', "TEXT NOT NULL DEFAULT 'hours'"),
+        ('unit_hours', 'REAL NOT NULL DEFAULT 0'),
+        ('unit_labor_price', 'REAL NOT NULL DEFAULT 0'),
+        ('labor_source', "TEXT NOT NULL DEFAULT 'unset'"),
+    ):
+        if name not in fields:
+            conn.execute(f'ALTER TABLE dedicated_components ADD COLUMN {name} {definition}')
     cols = {r[1] for r in conn.execute('PRAGMA table_info(catalog_components)')}
     if 'dedicated_component_id' not in cols:
         conn.execute('ALTER TABLE catalog_components ADD COLUMN dedicated_component_id INTEGER REFERENCES dedicated_components(id)')
@@ -34,6 +43,7 @@ def initialize(conn):
             VALUES (:short_name,:description,:size,:uom,1,:now)""", {**item, 'now': utc_now()})
     if _backfill(conn):
         refresh_catalog_index(conn)
+    _infer_linked_labor(conn)
 
 
 def list_components(conn):
@@ -64,14 +74,66 @@ def _propagate(conn, entry):
         (entry['unit_material'], entry['id'], entry['unit_material']))
 
 
+def _labor_tuple(row):
+    basis = row.get('labor_pricing', 'hours')
+    if basis not in ('hours', 'fixed'):
+        raise ValueError('Select hours or fixed labour pricing.')
+    name = 'unit_hours' if basis == 'hours' else 'unit_labor_price'
+    value = row.get(name)
+    try:
+        amount = float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError('Enter labour per unit.') from None
+    if isinstance(value, bool) or not math.isfinite(amount) or not 0 <= amount <= 1e9:
+        raise ValueError('Labour per unit must be between 0 and 1,000,000,000.')
+    return (basis, amount, 0.0) if basis == 'hours' else (basis, 0.0, amount)
+
+
+def _observe_labor(counter, row):
+    try:
+        basis, hours, fixed = _labor_tuple(row)
+    except ValueError:
+        return
+    # Zero can be intentional, e.g. fixings included in assembly labour.
+    counter[basis, float(format(hours, '.15g')), float(format(fixed, '.15g'))] += 1
+
+
+def _initial_labor(conn, entry, observations):
+    if observations and entry['labor_source'] == 'unset':
+        basis, hours, fixed = observations.most_common(1)[0][0]
+        conn.execute("""UPDATE dedicated_components SET labor_pricing=?, unit_hours=?,
+            unit_labor_price=?, labor_source='catalog', updated_at=?, version=version+1
+            WHERE id=? AND labor_source='unset'""", (basis, hours, fixed, utc_now(), entry['id']))
+        entry.update(labor_pricing=basis, unit_hours=hours, unit_labor_price=fixed,
+                     labor_source='catalog', version=entry['version'] + 1)
+
+
+def _infer_linked_labor(conn, only_id=None):
+    """Choose an observed allowance without rewriting the source rows."""
+    entries = registry(conn)
+    observations = defaultdict(Counter)
+    for row in conn.execute("""SELECT c.dedicated_component_id, c.labor_pricing,
+            c.unit_hours, c.unit_labor_price
+        FROM catalog_components c JOIN catalog_items i ON i.id=c.catalog_item_id
+        JOIN dedicated_components d ON d.id=c.dedicated_component_id
+        WHERE d.labor_source='unset' AND (? IS NULL OR d.id=?)
+          AND i.work_type NOT IN ('supply_only','installation_only') AND c.is_supply_copy=0
+        ORDER BY i.is_active DESC, i.updated_at DESC, c.id DESC""", (only_id, only_id)):
+        _observe_labor(observations[row[0]], dict(row))
+    for key, choices in observations.items():
+        _initial_labor(conn, entries[key], choices)
+
+
 def workbook_rates(conn, assemblies, *, persist=False):
     """Forecast one shared price across a batch, including an empty library.
     Previewing must not change the library. On commit use only selected records.
     """
     entries = registry(conn)
-    if all(item['unit_material'] is not None for item in entries.values()):
+    if all(item['unit_material'] is not None and (not persist or item['labor_source'] != 'unset')
+           for item in entries.values()):
         return entries
     observations = defaultdict(Counter)
+    allowances = defaultdict(Counter)
     for assembly in assemblies:
         if not isinstance(assembly, dict):
             assembly = vars(assembly)
@@ -81,11 +143,17 @@ def workbook_rates(conn, assemblies, *, persist=False):
             if not isinstance(row, dict):
                 row = vars(row)
             price = row.get('unit_material')
-            if not price or not 0 < price <= 1e9 or row.get('is_supply_copy'):
+            if row.get('is_supply_copy'):
                 continue
             key = match_component(row, entries)
-            if key is not None and entries[key]['unit_material'] is None:
+            if key is None:
+                continue
+            if entries[key]['unit_material'] is None and price and 0 < price <= 1e9:
                 observations[key][float(format(price, '.15g'))] += 1
+            if persist and assembly.get('work_type') != 'supply_only' and entries[key]['labor_source'] == 'unset':
+                _observe_labor(allowances[key], row)
+    for key, choices in allowances.items():
+        _initial_labor(conn, entries[key], choices)
     for key, prices in observations.items():
         price = prices.most_common(1)[0][0]
         if persist:
@@ -133,6 +201,7 @@ def resolve_rows(conn, rows, work_type, *, automatic=True, entries=None, seed=Tr
     if entries is None:
         entries = registry(conn)
     to_price = []
+    allowances = defaultdict(Counter)
     for row in rows:
         key = row.get('dedicated_component_id')
         explicit = key is not None
@@ -154,17 +223,42 @@ def resolve_rows(conn, rows, work_type, *, automatic=True, entries=None, seed=Tr
         price = row.get('unit_material', 0)
         if seed and entry['unit_material'] is None and price and 0 < price <= 1e9:
             _set_initial_price(conn, entry, price)
+        if seed and work_type != 'supply_only' and entry['labor_source'] == 'unset':
+            _observe_labor(allowances[key], row)
         to_price.append((row, entry, explicit))
+    for key, choices in allowances.items():
+        _initial_labor(conn, entries[key], choices)
     for row, entry, explicit in to_price:
         if entry['unit_material'] is None and explicit and not row.get('dedicated_pending'):
             raise ValueError('Set the base price in Dedicated Components before linking this item.')
-        row.update(dedicated_component_id=entry['id'], dedicated_excluded=0,
+        # Only a fresh selection adopts the default. Reopening a linked row,
+        # saving an estimate twice, or matching an import keeps local labour.
+        if (explicit and row.get('use_dedicated_labor', True) and work_type != 'supply_only'
+                and entry['labor_source'] != 'unset'):
+            row.update(labor_pricing=entry['labor_pricing'], unit_hours=entry['unit_hours'],
+                       unit_labor_price=entry['unit_labor_price'])
+        row.update(dedicated_component_id=entry['id'], dedicated_excluded=0, use_dedicated_labor=False,
                    dedicated_pending=entry['unit_material'] is None)
         if entry['unit_material'] is not None:
             row['unit_material'] = entry['unit_material']
 
 
-def _record_catalog_prices(conn, entry, user_id):
+def _apply_labor(conn, entry):
+    """Collect actual changes so a labour sync excludes unchanged and supply-only items."""
+    predicate = """dedicated_component_id=:id AND is_supply_copy=0
+        AND catalog_item_id IN (SELECT id FROM catalog_items
+                                WHERE work_type NOT IN ('supply_only','installation_only'))
+        AND (labor_pricing<>:labor_pricing OR unit_hours<>:unit_hours
+             OR unit_labor_price<>:unit_labor_price)"""
+    affected = {r[0] for r in conn.execute(
+        'SELECT DISTINCT catalog_item_id FROM catalog_components WHERE ' + predicate, entry)}
+    if affected:
+        conn.execute("""UPDATE catalog_components SET labor_pricing=:labor_pricing,
+            unit_hours=:unit_hours, unit_labor_price=:unit_labor_price WHERE """ + predicate, entry)
+    return affected
+
+
+def _record_catalog_prices(conn, entry, user_id, changed=None):
     """Save price history in two ordered queries, without loading every variant
     and alias once per affected catalog item."""
     parts = defaultdict(list)
@@ -185,7 +279,7 @@ def _record_catalog_prices(conn, entry, user_id):
         (catalog_item_id,supplier,quote_date,source,snapshot_json,created_by,created_at)
         VALUES (?,'','',?,?,?,?)""",
         ((r['id'], source, json.dumps({**dict(r), 'components': parts[r['id']]}, separators=(',', ':')),
-          user_id, now) for r in rows))
+          user_id, now) for r in rows if changed is None or r['id'] in changed))
 
 
 def save_component(conn, payload, component_id=None, *, user_id=None):
@@ -215,7 +309,7 @@ def save_component(conn, payload, component_id=None, *, user_id=None):
     changed_identity = not before or any(before[k] != v for k, v in fields.items())
     if before and changed_identity and (before['is_seed'] or conn.execute(
             'SELECT 1 FROM catalog_components WHERE dedicated_component_id=? LIMIT 1', (component_id,)).fetchone()):
-        raise ValueError('Only the price can change for a starter or linked component.')
+        raise ValueError('Only the price and labour can change for a starter or linked component.')
     for key, other in entries.items():
         if key == component_id:
             continue
@@ -223,23 +317,49 @@ def save_component(conn, payload, component_id=None, *, user_id=None):
             raise ValueError('This short name is already in use.')
         if match_component(fields, [other]) is not None:
             raise ValueError('That material, size and unit already exist in Dedicated Components.')
-    values = {**fields, 'price': price, 'now': utc_now(), 'id': component_id}
+    supplied = any(key in payload for key in ('labor_pricing', 'unit_hours', 'unit_labor_price'))
+    apply_labor = payload.get('apply_labor', False)
+    if type(apply_labor) is not bool:
+        raise ValueError('Choose whether to update labour on matching rows.')
+    previous = _labor_tuple(before) if before else ('hours', 0.0, 0.0)
+    source = before['labor_source'] if before else 'unset'
+    rates = previous
+    if supplied:
+        rates = _labor_tuple({'labor_pricing': previous[0], **payload})
+        # A price-only client may echo the full library record, including its
+        # unset placeholder. A deliberately entered 0 is a valid allowance.
+        if rates != previous or (source == 'unset' and (apply_labor or payload.get('labor_source') != 'unset')):
+            source = 'manual'
+    if apply_labor and source == 'unset':
+        raise ValueError('Enter labour per unit before applying it to the catalog.')
+    price_changed = not before or before['unit_material'] != price
+    values = {**fields, 'price': price, 'now': utc_now(), 'id': component_id,
+              'price_source': 'manual' if price_changed else before['price_source'],
+              'labor_pricing': rates[0], 'unit_hours': rates[1], 'unit_labor_price': rates[2],
+              'labor_source': source}
     if before:
         conn.execute("""UPDATE dedicated_components SET short_name=:short_name,description=:description,
-            size=:size,uom=:uom,unit_material=:price,price_source='manual',updated_at=:now,
-            version=version+1 WHERE id=:id""", values)
+            size=:size,uom=:uom,unit_material=:price,price_source=:price_source,updated_at=:now,
+            labor_pricing=:labor_pricing,unit_hours=:unit_hours,unit_labor_price=:unit_labor_price,
+            labor_source=:labor_source,version=version+1 WHERE id=:id""", values)
     else:
         component_id = conn.execute("""INSERT INTO dedicated_components
-            (short_name,description,size,uom,unit_material,price_source,updated_at)
-            VALUES (:short_name,:description,:size,:uom,:price,'manual',:now)""", values).lastrowid
+            (short_name,description,size,uom,unit_material,price_source,updated_at,
+             labor_pricing,unit_hours,unit_labor_price,labor_source)
+            VALUES (:short_name,:description,:size,:uom,:price,'manual',:now,
+                    :labor_pricing,:unit_hours,:unit_labor_price,:labor_source)""", values).lastrowid
     if changed_identity:
         _backfill(conn, component_id)
-    record = {**fields, 'id': component_id, 'unit_material': price}
-    _propagate(conn, record)
+        if source == 'unset':
+            _infer_linked_labor(conn, component_id)
     components = list_components(conn)
     current = next(c for c in components if c['id'] == component_id)
-    affected = current['catalog_count'] if not before or before['unit_material'] != price or changed_identity else 0
+    _propagate(conn, current)
+    changed = _apply_labor(conn, current) if apply_labor else set()
+    if price_changed or changed_identity:
+        changed = None  # All linked items receive a new price or link.
+    affected = current['catalog_count'] if changed is None else len(changed)
     if affected:
         refresh_catalog_index(conn)
-        _record_catalog_prices(conn, current, user_id)
+        _record_catalog_prices(conn, current, user_id, changed)
     return {'component': current, 'components': components, 'affected_catalogs': affected}
