@@ -1,4 +1,4 @@
-# TEC Flow — v4.0.9
+# TEC Flow — v4.0.10
 
 **Catalog Explorer → Dedicated Components** lists shared material prices in AUD and labour per unit. Start typing in **New component → Description** to find materials in the active catalog and the shared library. Select the matching size and rate to fill the form. The same lookup is available in a catalog detail row. Changing the base price updates all linked catalog items. Labour changes apply to future selections, with an option to replace allowances in existing linked rows. Saved estimates and revisions retain their original rates.
 
@@ -56,9 +56,11 @@ contains the current app, frontend source, required database migration code, and
 See [USER_GUIDE.md](USER_GUIDE.md) or **? Help → User Guide** for feature instructions.
 See [OPERATIONS.md](OPERATIONS.md) for encryption keys, recovery, load checks and monitoring.
 
-## Updating from v4.0.8
+## Updating from v4.0.9
 
-Back up both databases and keep your existing encryption key. Overlay the updated-only files on the v4.0.8 source tree or use the full v4.0.9 source package. Rebuild the Estimator assets with `python tools/build_frontend.py` and follow the deployment workflow below. The Estimator build removes superseded bundles. After restart, the server makes a protected pre-upgrade backup of the existing Estimator database and upgrades it to schema 46. Check `/api/health` for release 4.0.9 and schema 46.
+Back up both databases and keep your existing encryption key. Overlay the updated-only files on the corrected v4.0.9 source tree or use the full v4.0.10 package. Rebuild the Estimator assets with `python tools/build_frontend.py` and follow the deployment workflow below. The build removes superseded bundles. Check `/api/health` for release 4.0.10 and schema 46.
+
+This release reorganises the dedicated component editor and its search results. It keeps the existing catalog links, rate calculations and database schema. The Tenders lockfile retains picomatch 4.0.7.
 
 Schema 46 adds labour defaults to the existing library. It infers the most frequent combination of labour basis and amount, including zero, from eligible linked rows. Ties favour active items, then the latest update and highest row ID. It leaves individual catalog allowances, estimates and revisions intact. A fresh install includes four starter materials. Earlier databases use the most common positive material price for compatible starter matches. Review **From catalog** and **Needs price** before tendering. No database or key is bundled.
 
@@ -180,7 +182,7 @@ mismatch. It does not by itself indicate a failed database migration. The workfl
 reports the expected and served versions and keeps the version check enabled;
 see **OPERATIONS.md → Deployment version mismatch**.
 
-The **UPDATED_ONLY** ZIP applies to v4.0.8. It preserves your
+The **UPDATED_ONLY** ZIP applies to v4.0.9. It preserves your
 host's `passenger_wsgi.py`; the installer delegates that existing entry point to
 the updated runtime without removing its interpreter or environment setup.
 Rebuilding the Estimator assets also removes the superseded generated bundle.
@@ -197,7 +199,7 @@ the database to another path or host, configure the original key using
 
 ## Data compatibility
 
-- Application version: **4.0.9**
+- Application version: **4.0.10**
 - Estimator SQLite schema: **46**
 - Tender data: additive shared contact directory and selection tables.
 - Database migration for v3.8.3: automatic, idempotent import of existing Tender and Open-Awarded contacts; original source records are preserved during migration.

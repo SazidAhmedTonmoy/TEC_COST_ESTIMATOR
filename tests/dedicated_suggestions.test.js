@@ -81,13 +81,14 @@ test('typing a description renders distinct rates, supports arrow keys and opens
   await type('2C&E 2.5mm');
   assert.equal(ui.request, '/api/dedicated-components/suggestions?q=2C%26E%202.5mm');
   const list = dialog.children[0];
-  assert.equal(list.style.width,'355px');
+  assert.equal(list.style.width,'260px');
   assert.ok(parseInt(list.style.top) < 450);
   assert.equal(list.popoverOpen, true);
   assert.equal(input.attributes['aria-expanded'],'true');
   assert.match(list.children[0].innerHTML, /Grey &lt;PVC&gt; conduit/);
-  assert.match(list.children[0].innerHTML, /25mm · M · \$2\.125 · \$3\.752 fixed/);
-  assert.match(list.children[1].innerHTML, /2\.5mm · M · \$1\.89018 · 0\.05 hrs/);
+  assert.match(list.children[0].innerHTML, /5 rows.*25mm \/ M.*\$2\.125 per m.*\$3\.752 fixed per m/);
+  assert.match(list.children[1].innerHTML, /2\.5mm \/ M.*\$1\.89018 per m.*0\.05 hrs per m/);
+  assert.match(list.children[1].innerHTML, /Open existing · 2C&amp;E-2.5mm/);
   input.key('ArrowDown');
   input.key('ArrowDown');
   assert.equal(input.attributes['aria-activedescendant'],list.children[1].id);
@@ -193,4 +194,16 @@ test('catalog editor uses selected rates, preserves row data and handles manual 
   ui.syncDedicatedRow(row,'assembly',true);
   assert.equal(ui.readManualComponents(row)[0].unit_hours,0);
   assert.equal(field('labor-label').textContent,'Hours / unit');
+});
+
+test('library choices display zero and missing rates separately and keep detail options unchanged', () => {
+  const {ui} = fixture();
+  const ea = {...raw, uom:'EA', size:'188mm', labor_pricing:'hours', unit_hours:0, unit_material:0, usage_count:1};
+  const text = ui.componentOptionText(ea,'library');
+  assert.match(text,/1 row<.*188mm \/ EA.*\$0\.00 each.*0 hrs each/);
+  const missing = ui.componentOptionText({...ea, labor_source:'unset', unit_material:null},'library');
+  assert.match(missing,/Price not set.*Labour not set/);
+  assert.doesNotMatch(missing,/0 hrs/);
+  assert.match(ui.componentOptionText(raw,'detail'),/25mm · M · \$2\.125 · \$3\.752 fixed/);
+  assert.doesNotMatch(ui.componentOptionText({...raw, uom:'<BOX>', size:'<tag>'},'library'),/<BOX>|<tag>/);
 });

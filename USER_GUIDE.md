@@ -2,7 +2,7 @@
 
 **Electrical Estimating & Tender Management Platform** · **From Opportunity to Award**
 
-Version 4.0.9 · Estimator and Tenders
+Version 4.0.10 · Estimator and Tenders
 
 For strip lights, linear extrusions and track lights, a reference such as LED1-7.39m sets the run length in the assembly name and the quantity on the PER METRE component. For strip lights and linear extrusions, the generated name shows the length per piece and the takeoff count, for example **Recessed DALI Linear Extrusion + TPS- 2.50 m × 9 pcs**. This label does not change how the assembly is priced.
 
@@ -193,7 +193,7 @@ In **Administration → Manage Users**, choose **Add user** or **Edit user** and
 
 1. Open **Catalog Explorer → Dedicated Components** to see price, labour per unit and the linked item count.
 2. Select **New component** and type in **Description**. Search by words, part number or size. Choose the correct combination of size, unit, base price and labour, using the mouse or the arrow keys and Enter. Distinct catalog rates appear separately. You can still type a new material manually.
-3. A catalog suggestion fills the description, size, unit, base price and labour. Enter a unique short name and save to link matching rows. Choosing an existing dedicated component opens it for editing and avoids a duplicate. Return to the draft to choose another material.
+3. Each suggestion shows its size, unit, rates and usage. Selecting a catalog material fills the description, size, unit, base price and labour. Enter a unique short name and check the rates together before saving. Matching rows link on save. Choosing an existing dedicated component opens it for editing and avoids a duplicate. Return to the draft to choose another material.
 4. Use **Hours** for time per unit or **Fixed price** for AUD per unit. The initial labour default is the most common allowance on eligible linked rows, including zero. Check the default against the installation conditions.
 5. Base price changes always apply to matching linked rows. To replace existing labour allowances too, select the labour checkbox before saving. Leave it clear to keep different allowances on existing jobs in the catalog. Supply-only items always exclude labour. Saved estimates and revisions keep their original rates.
 6. In **Edit catalog item**, type in an editable **Detail** description or choose a **Dedicated Component**. A shared selection links the row and fills its rates. Adjust quantity, factors, notes or local labour as needed. **Manual price** disconnects the row. **Auto-match** checks for an exact compatible match on catalog save.

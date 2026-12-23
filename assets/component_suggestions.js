@@ -3,11 +3,31 @@
 const componentSuggestInputs = new WeakSet();
 let componentSuggestId = 0;
 
+// A description search in the component library compares observed rates.
+// Each option keeps the actual quantity unit and the original price precision.
+function libraryOptionText(item) {
+  const unit = (item.uom || '').trim();
+  const per = unit.toUpperCase() === 'M' ? 'per m' : unit.toUpperCase() === 'EA' ? 'each' : unit ? 'per ' + unit : '';
+  const price = item.unit_material == null ? 'Price not set' : [dedicatedPriceLabel(item.unit_material), per].join(' ').trim();
+  const labour = item.labor_source === 'unset' ? 'Labour not set' :
+    [(item.labor_pricing === 'fixed' ? dedicatedPriceLabel(item.unit_labor_price) + ' fixed' :
+      dedicatedHours.format(item.unit_hours) + ' hrs'), per].join(' ').trim();
+  const count = dedicatedCount(Number(item.usage_count || 0), 'row');
+  const spec = [item.size, unit].filter(Boolean).join(' / ');
+  const values = [spec, price, labour].filter(Boolean).map(part => '<span>' + escapeHtml(part) + '</span>');
+  const existing = item.dedicated_component_id
+    ? '<div class="component-existing">Open existing · ' + escapeHtml(item.short_name) + '</div>' : '';
+  return '<div class="component-match-heading"><strong>' + escapeHtml(item.description) +
+    '</strong><small>' + escapeHtml(count) + '</small></div>' +
+    '<div class="component-match-detail">' + values.join('') + '</div>' + existing;
+}
+
 function componentOptionText(item, scope) {
+  if (scope === 'library') return libraryOptionText(item);
   const shared = Boolean(item.dedicated_component_id);
   const unpriced = item.unit_material == null;
   const label = shared ? item.short_name : 'Catalog';
-  const action = shared ? (scope === 'library' ? 'Open existing' : unpriced ? 'Needs price' : 'Link') :
+  const action = shared ? (unpriced ? 'Needs price' : 'Link') :
     item.usage_count === 1 ? '1 row' : Number(item.usage_count).toLocaleString('en-AU') + ' rows';
   const price = unpriced ? 'Price not set' : dedicatedPriceLabel(item.unit_material);
   const labour = item.labor_source === 'unset' ? 'Labour not set' : item.labor_pricing === 'fixed'
@@ -51,9 +71,10 @@ function bindComponentSuggestions(input, {scope, enabled, onSelect}) {
         bounds.left > right || bounds.right < left) return dismiss();
     const below = bottom - bounds.bottom - 14, above = bounds.top - top - 14;
     const up = below < 220 && above > below;
-    const width = Math.min(right - left - 20, Math.max(420, bounds.width));
+    const width = Math.min(right - left - 20, scope === 'library' ? bounds.width : Math.max(420, bounds.width));
     list.style.width = width + 'px';
-    list.style.maxHeight = Math.max(70, Math.min(340, up ? above : below)) + 'px';
+    const maxHeight = scope === 'library' ? 326 : 340;
+    list.style.maxHeight = Math.max(70, Math.min(maxHeight, up ? above : below)) + 'px';
     list.style.left = Math.max(left + 10, Math.min(bounds.left, right - width - 10)) + 'px';
     list.style.top = (up ? bounds.top - list.offsetHeight - 5 : bounds.bottom + 5) + 'px';
   }

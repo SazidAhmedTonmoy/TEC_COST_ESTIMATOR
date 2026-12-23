@@ -116,10 +116,11 @@ function updateDedicatedLabourFields() {
   const price = component?.row_count
     ? 'Base price changes affect ' + dedicatedCount(component.row_count, 'row') + ' across ' +
       dedicatedCount(component.catalog_count, 'catalog item') + '. '
-    : component ? '' : 'Matching catalog rows link automatically and use this base price. ';
+    : component ? '' : 'Matching rows will use this base price. ';
   const labour = apply
     ? 'Saving will replace labour on eligible ' + (component ? 'linked' : 'matching') + ' rows.'
-    : 'Labour changes set the default for future selections only.';
+    : component ? 'Labour changes set the default for future selections only.'
+    : 'Leave the box clear to keep the labour already allowed on each row.';
   $('#dedicated-impact').textContent = (component?.price_source === 'catalog'
     ? 'The base price comes from matching catalog rows. ' : '') + price + labour;
 }

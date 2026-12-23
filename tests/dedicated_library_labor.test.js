@@ -142,7 +142,7 @@ test('applying new labour to matching rows requires a deliberate opt-in', async 
   $('#dedicated-new').click();
   assert.equal($('#dedicated-apply-label').hidden, false);
   assert.equal($('#dedicated-apply-labor').checked, false);
-  assert.match($('#dedicated-impact').textContent, /link automatically.*future selections only/);
+  assert.match($('#dedicated-impact').textContent, /Matching rows will use this base price.*keep the labour already allowed/);
   await ui.suggestions.onSelect({description:'Black cable ties', short_name:'Tie', size:'188mm',
     uom:'EA', unit_material:0.047, labor_pricing:'hours', unit_hours:0.01});
   $('#dedicated-apply-labor').checked = true;

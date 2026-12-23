@@ -10,7 +10,7 @@
   <meta name="application-name" content="TEC Flow">
   <meta name="description" content="TEC Flow — Electrical Estimating &amp; Tender Management Platform. From Opportunity to Award.">
   <link rel="icon" type="image/svg+xml" href="/assets/tec-mark.svg?v=3.8.2">
-  <link rel="stylesheet" href="/assets/styles.53d912065a61.css">
+  <link rel="stylesheet" href="/assets/styles.09c199efe0d2.css">
   <link rel="stylesheet" href="/assets/responsive-v3511.css?v=3.5.11">
 <link rel="stylesheet" href="/assets/workspace-transition.css?v=3.0-r5"><script src="/assets/workspace-transition.js?v=3.0-r5"></script><script src="/assets/startup-watchdog.js?v=3.0-r1" defer></script><link rel="stylesheet" href="/assets/help_shared.css?v=3.8.14">
   <link rel="stylesheet" href="/assets/mobile-v3512.css?v=3.7.9">
@@ -346,39 +346,41 @@
             <div class="dialog-heading"><h2 id="dedicated-title">New dedicated component</h2>
               <button type="button" class="icon-button" data-dedicated-cancel aria-label="Close component editor">×</button>
             </div>
-            <div id="dedicated-existing" hidden>
-              <p role="status">This component is already in the library. You’re editing the existing entry.</p>
-              <button type="button" class="text-button" id="dedicated-return">Back to new component</button>
+            <div class="dedicated-body">
+              <div id="dedicated-existing" hidden>
+                <p role="status">This component is already in the library. You’re editing the existing entry.</p>
+                <button type="button" class="text-button" id="dedicated-return">Back to new component</button>
+              </div>
+              <div class="dedicated-description-field">
+                <label for="dedicated-description">Description</label>
+                <input id="dedicated-description" name="description" maxlength="500" required autocomplete="off">
+              </div>
+              <div class="dedicated-fields">
+                <label class="dedicated-wide">Short name<input name="short_name" maxlength="100" required autocomplete="off"></label>
+                <label>Size<input name="size" maxlength="100" autocomplete="off"></label>
+                <label>Unit<input name="uom" list="unit-options" maxlength="20" autocomplete="off" required></label>
+                <label class="dedicated-wide">Base unit price (AUD)<input name="unit_material" type="number" min="0" max="1000000000" step="any" inputmode="decimal" required autocomplete="off" aria-describedby="dedicated-impact"></label>
+                <label>Labour basis
+                  <select id="dedicated-labor-basis">
+                    <option value="hours">Hours</option>
+                    <option value="fixed">Fixed price (AUD)</option>
+                  </select>
+                </label>
+                <label id="dedicated-hours-label">Labour / unit
+                  <input id="dedicated-hours" aria-label="Labour / unit (hours)" type="number" min="0" max="1000000000" step="any" inputmode="decimal" autocomplete="off" aria-describedby="dedicated-impact">
+                </label>
+                <label id="dedicated-fixed-label" hidden>Labour / unit
+                  <input id="dedicated-fixed" aria-label="Labour / unit (AUD)" type="number" min="0" max="1000000000" step="any" inputmode="decimal" autocomplete="off" aria-describedby="dedicated-impact">
+                </label>
+              </div>
+              <div class="dedicated-impact-panel">
+                <label id="dedicated-apply-label" hidden>
+                  <input id="dedicated-apply-labor" type="checkbox" aria-describedby="dedicated-impact">
+                  <span id="dedicated-apply-text">Apply labour to eligible matching catalog rows</span>
+                </label>
+                <p id="dedicated-impact" aria-live="polite"></p>
+              </div>
             </div>
-            <div class="dedicated-description-field">
-              <label for="dedicated-description">Description</label>
-              <input id="dedicated-description" name="description" maxlength="500" required autocomplete="off">
-            </div>
-            <label>Short name<input name="short_name" maxlength="100" required autocomplete="off"></label>
-            <div class="dedicated-spec">
-              <label>Size<input name="size" maxlength="100" autocomplete="off"></label>
-              <label>Unit<input name="uom" list="unit-options" maxlength="20" autocomplete="off" required></label>
-            </div>
-            <label>Base unit price (AUD)<input name="unit_material" type="number" min="0" max="1000000000" step="any" inputmode="decimal" required autocomplete="off" aria-describedby="dedicated-impact"></label>
-            <div class="dedicated-labour">
-              <label>Labour basis
-                <select id="dedicated-labor-basis">
-                  <option value="hours">Hours</option>
-                  <option value="fixed">Fixed price (AUD)</option>
-                </select>
-              </label>
-              <label id="dedicated-hours-label">Labour / unit (hrs)
-                <input id="dedicated-hours" type="number" min="0" max="1000000000" step="any" inputmode="decimal" autocomplete="off" aria-describedby="dedicated-impact">
-              </label>
-              <label id="dedicated-fixed-label" hidden>Labour / unit (AUD)
-                <input id="dedicated-fixed" type="number" min="0" max="1000000000" step="any" inputmode="decimal" autocomplete="off" aria-describedby="dedicated-impact">
-              </label>
-            </div>
-            <label id="dedicated-apply-label" hidden>
-              <input id="dedicated-apply-labor" type="checkbox" aria-describedby="dedicated-impact">
-              <span id="dedicated-apply-text">Apply labour to eligible matching catalog rows</span>
-            </label>
-            <p id="dedicated-impact" aria-live="polite"></p>
             <p class="form-error" role="alert" id="dedicated-error"></p>
             <div class="dialog-actions">
               <button type="button" class="button secondary" data-dedicated-cancel>Cancel</button>
@@ -588,6 +590,6 @@
 <dialog id="price-dialog" class="productivity-dialog"><div class="dialog-heading"><h2>Price history & source</h2><button class="button secondary" data-close="price-dialog">Close</button></div>
 <form id="price-source-form" class="inline-form"><label>Supplier<input id="price-supplier" maxlength="1000"></label><label>Quote date<input id="price-date" type="date"></label><label>Source / reference<input id="price-source" maxlength="1000" required></label><button class="button primary">Record current price source</button></form><div id="price-history-list"></div></dialog>
   
-  <script src="/assets/app.e0929244ac61.js" defer></script>
+  <script src="/assets/app.35b2beaf9a45.js" defer></script>
 </body>
 </html>

@@ -33,3 +33,42 @@
   font-size: .8125rem;
 }
 .component-match-detail { font-variant-numeric: tabular-nums; margin-top: .125rem; }
+
+/* The library popup uses the full width of Description and shows four
+   standard options before scrolling. Long descriptions wrap naturally. */
+#dedicated-dialog .component-suggestions {
+  border: 1px solid var(--editor-outline);
+  border-radius: .25rem;
+  background: var(--flow-surface);
+  padding: 1px;
+  color: var(--editor-ink);
+  box-shadow: 0 5px 14px rgb(10 35 60 / .09);
+}
+#dedicated-dialog .component-suggestions > div { border-radius: 0; padding: .875rem 1rem; }
+#dedicated-dialog .component-suggestions [role="option"] {
+  display: grid; align-content: center; gap: .4375rem; min-height: 5rem;
+  border-color: var(--editor-rule);
+}
+#dedicated-dialog .component-match-heading strong { color: var(--editor-ink); font-weight: 650; }
+#dedicated-dialog .component-match-heading small,
+#dedicated-dialog .component-match-detail,
+#dedicated-dialog .component-suggestions [role="status"] { color: var(--editor-muted); }
+#dedicated-dialog .component-match-detail {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem 0; margin: 0;
+  font-size: .875rem;
+}
+#dedicated-dialog .component-match-detail span + span::before { content: "·"; padding-inline: .875rem; }
+#dedicated-dialog .component-existing { font-size: .8125rem; color: var(--editor-accent); font-weight: 600; }
+#dedicated-dialog .component-suggestions [role="option"]:hover,
+#dedicated-dialog .component-suggestions [aria-selected="true"],
+#dedicated-dialog .component-suggestions:not(:has([aria-selected="true"], [role="option"]:hover)) [role="option"]:first-child {
+  background: var(--editor-select); box-shadow: inset 3px 0 var(--editor-accent);
+}
+#dedicated-dialog .component-suggestions [role="option"]:hover .component-match-detail,
+#dedicated-dialog .component-suggestions [aria-selected="true"] .component-match-detail { color: var(--editor-accent); }
+@media (max-width: 580px) {
+  #dedicated-dialog .component-suggestions > div { padding: .75rem; }
+  #dedicated-dialog .component-match-heading { flex-wrap: wrap; gap: .25rem .5rem; }
+  #dedicated-dialog .component-match-detail { font-size: .8125rem; }
+  #dedicated-dialog .component-match-detail span + span::before { padding-inline: .5rem; }
+}
