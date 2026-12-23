@@ -418,13 +418,6 @@ dialog::backdrop { background: rgba(10, 27, 42, .6); backdrop-filter: blur(2px);
 }
 #manual-dialog .table-scroll { overflow-x: visible; }
 #manual-dialog .component-editor { width: 100%; min-width: 0; table-layout: fixed; }
-#manual-dialog .component-editor th:nth-child(1) { width: 30%; }
-#manual-dialog .component-editor th:nth-child(2) { width: 9%; }
-#manual-dialog .component-editor th:nth-child(3) { width: 9%; }
-#manual-dialog .component-editor th:nth-child(4) { width: 16%; }
-#manual-dialog .component-editor th:nth-child(5) { width: 14%; }
-#manual-dialog .component-editor th:nth-child(6) { width: 17%; }
-#manual-dialog .component-editor th:nth-child(7) { width: 5%; }
 #manual-dialog .component-editor input { width: 100%; min-width: 0; }
 #manual-dialog label, #manual-dialog input, #manual-dialog select, #manual-dialog .component-editor th { font-size: .875rem; }
 #manual-dialog .component-editor th { white-space: normal; }
@@ -1265,17 +1258,18 @@ main,.view,.panel,.settings-grid>*{min-width:0}
  .llm-settings-grid,.llm-grid,.catalog-layout{grid-template-columns:minmax(0,1fr)}
  .profile-security{padding:12px}.login-card{padding:24px;max-width:100%}
 }
-/* Eight editor columns: keep numeric labour fields readable. */
+/* Nine detail columns, with room for a linked material and full-precision rate. */
 #manual-dialog .table-scroll{overflow-x:auto;max-width:100%}
-#manual-dialog .component-editor{table-layout:fixed;min-width:1080px;width:100%}
-#manual-dialog .component-editor th:nth-child(1){width:32%}
-#manual-dialog .component-editor th:nth-child(2){width:11%}
-#manual-dialog .component-editor th:nth-child(3){width:8%}
+#manual-dialog .component-editor{table-layout:fixed;min-width:1190px;width:100%}
+#manual-dialog .component-editor th:nth-child(1){width:26%}
+#manual-dialog .component-editor th:nth-child(2){width:16%}
+#manual-dialog .component-editor th:nth-child(3){width:10%}
 #manual-dialog .component-editor th:nth-child(4){width:7%}
-#manual-dialog .component-editor th:nth-child(5){width:14%}
-#manual-dialog .component-editor th:nth-child(6){width:12%}
-#manual-dialog .component-editor th:nth-child(7){width:12%}
-#manual-dialog .component-editor th:nth-child(8){width:4%}
+#manual-dialog .component-editor th:nth-child(5){width:7%}
+#manual-dialog .component-editor th:nth-child(6){width:11%}
+#manual-dialog .component-editor th:nth-child(7){width:10%}
+#manual-dialog .component-editor th:nth-child(8){width:10%}
+#manual-dialog .component-editor th:nth-child(9){width:3%}
 #manual-dialog .component-editor td{width:auto;min-width:0}
 #manual-dialog .component-editor input,#manual-dialog .component-editor select{min-width:0;width:100%}
 .manual-save-error{position:sticky;bottom:0;z-index:5;padding:14px;border:1px solid #cd736c;border-radius:8px;background:var(--surface);color:var(--red);font-weight:600;line-height:1.5;box-shadow:var(--shadow)}
@@ -2807,3 +2801,16 @@ html[data-theme=dark] .alternative-delta.is-higher {color:#ffaaa5}
 }
 .line-remarks,.breakdown-item-remarks {white-space:pre-wrap;overflow-wrap:anywhere}
 
+
+#manual-dialog .dedicated-choice{text-align:left}
+#manual-dialog .dedicated-summary{display:block;line-height:1.45;margin-top:5px;font-size:.75rem;color:var(--muted);overflow-wrap:anywhere}
+#manual-dialog .dedicated-linked :is(.component-material,.component-dedicated){background:var(--flow-tint);color:var(--flow-accent-text);font-weight:650}
+#manual-dialog .dedicated-linked input:read-only{cursor:default}
+#manual-dialog .component-editor td:last-child,#manual-dialog .component-editor th:last-child{padding-inline:2px;text-align:center}
+#catalog-detail .catalog-breakdown{min-width:605px}
+#catalog-detail .catalog-breakdown :is(td,th):nth-child(2){text-align:left;max-width:170px;white-space:normal;overflow-wrap:anywhere}
+#catalog-detail .dedicated-name{font-weight:650;color:var(--flow-accent-text);text-decoration:underline;text-underline-offset:3px}
+@media(max-width:900px){
+  #manual-dialog .manual-component .dedicated-choice{grid-column:1/-1}
+  #manual-dialog .manual-component td:last-child{justify-self:end}
+}

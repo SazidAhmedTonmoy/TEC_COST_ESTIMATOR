@@ -138,6 +138,12 @@ SECTIONS = [
             'Choose Edit catalog item to update the reusable record or save a new version. Use the item search in Build Estimate to add an item to a project.',
             'Use Source history to trace imported sheets and workbook occurrences.',
         ], 'Catalog prices may be historical; confirm current supplier pricing.'),
+        ('dedicated-components', 'Dedicated Components', [
+            'Open Catalog Explorer and select Dedicated Components. Check the price per metre or per piece and the number of linked items.',
+            'Choose Set price or Edit, review the affected items and save the base price in AUD. New component adds another shared material.',
+            'In Edit catalog item, choose a component beside Detail. Auto-match checks the material, size and unit on catalog save. Manual price disconnects a row.',
+            'Editing keeps your search and filters. Changing a shared rate updates linked catalog rows. Saved estimates and revisions retain their own prices.',
+        ], 'Check rates marked From catalog against supplier pricing. These start with the most common positive rate in matching rows.'),
         ('light-price', 'Light Price library', [
             'Open Light Price and search by drawing symbol, light type, name, supplier, catalogue number, project or nickname. Searching D1 distinguishes it from D10.',
             'Matching fittings at the same unit price appear once. Open a card and use Source quote to switch between matching quotes. Check each quote’s components, date and unit price before using it.',

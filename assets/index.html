@@ -10,7 +10,7 @@
   <meta name="application-name" content="TEC Flow">
   <meta name="description" content="TEC Flow — Electrical Estimating &amp; Tender Management Platform. From Opportunity to Award.">
   <link rel="icon" type="image/svg+xml" href="/assets/tec-mark.svg?v=3.8.2">
-  <link rel="stylesheet" href="/assets/styles.8e12856db395.css">
+  <link rel="stylesheet" href="/assets/styles.4cf2bc6bf71a.css">
   <link rel="stylesheet" href="/assets/responsive-v3511.css?v=3.5.11">
 <link rel="stylesheet" href="/assets/workspace-transition.css?v=3.0-r5"><script src="/assets/workspace-transition.js?v=3.0-r5"></script><script src="/assets/startup-watchdog.js?v=3.0-r1" defer></script><link rel="stylesheet" href="/assets/help_shared.css?v=3.8.14">
   <link rel="stylesheet" href="/assets/mobile-v3512.css?v=3.7.9">
@@ -291,7 +291,13 @@
       <section id="catalog-view" class="view">
         <div class="split-heading">
           <div><p class="eyebrow">Knowledge base</p><h2>Catalog Explorer</h2><p>Browse reusable items, compare allowances and save your own pricing.</p></div>
-          <button class="button primary" id="catalog-manual-button">+ New catalog item</button>
+          <div class="catalog-library-actions">
+            <a class="button secondary" id="catalog-components-button" href="#/dedicated-components">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8l10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5"/></svg>
+              Dedicated Components
+            </a>
+            <button class="button primary" id="catalog-manual-button">+ New catalog item</button>
+          </div>
         </div>
         <section class="panel">
           <div class="catalog-search-row">
@@ -306,6 +312,55 @@
             <article id="catalog-detail" class="catalog-detail empty-detail"><p>Select an item to review its materials, labour and saved options.</p></article>
           </div>
         </section>
+      </section>
+
+      <section class="view" id="dedicated-components-view" aria-label="Dedicated Components">
+        <div class="dedicated-actions">
+          <a class="profile-back" id="dedicated-back" href="#/catalog"><span aria-hidden="true">←</span> Catalog Explorer</a>
+          <button type="button" class="button primary" id="dedicated-new">+ New component</button>
+        </div>
+        <section class="panel" aria-labelledby="dedicated-heading">
+          <div class="panel-heading"><h2 id="dedicated-heading">Shared base prices</h2></div>
+          <p class="helper-text">Price changes apply to all linked catalog items. Saved estimates keep their original prices.</p>
+          <div class="dedicated-filters">
+            <input type="search" id="dedicated-search" autocomplete="off" aria-label="Search dedicated components" placeholder="Search by short name, description or size…">
+            <select id="dedicated-filter" aria-label="Filter dedicated components">
+              <option value="all">All components</option>
+              <option value="pending">Needs price</option>
+              <option value="linked">Linked to catalogs</option>
+              <option value="unused">No linked catalogs</option>
+            </select>
+            <button class="button secondary" type="button" id="dedicated-refresh">Refresh</button>
+          </div>
+          <p class="helper-text" id="dedicated-status" role="status"></p>
+          <table id="dedicated-table" aria-label="Dedicated component prices and usage" hidden>
+            <thead><tr>
+              <th scope="col">Short name</th><th scope="col">Description</th><th scope="col">Size</th><th scope="col">Unit</th>
+              <th scope="col">Base price (AUD)</th><th scope="col">Catalog items</th><th scope="col"><span class="sr-only">Actions</span></th>
+            </tr></thead>
+            <tbody id="dedicated-rows"></tbody>
+          </table>
+        </section>
+        <dialog id="dedicated-dialog" aria-labelledby="dedicated-title">
+          <form id="dedicated-form" class="dialog-card">
+            <div class="dialog-heading"><h2 id="dedicated-title">New dedicated component</h2>
+              <button type="button" class="icon-button" data-dedicated-cancel aria-label="Close component editor">×</button>
+            </div>
+            <label>Short name<input name="short_name" maxlength="100" required autocomplete="off"></label>
+            <label>Description<input name="description" maxlength="500" required autocomplete="off"></label>
+            <div class="dedicated-spec">
+              <label>Size<input name="size" maxlength="100" autocomplete="off"></label>
+              <label>Unit<input name="uom" list="unit-options" maxlength="20" autocomplete="off" required></label>
+            </div>
+            <label>Base unit price (AUD)<input name="unit_material" type="number" min="0" max="1000000000" step="any" inputmode="decimal" required autocomplete="off" aria-describedby="dedicated-impact"></label>
+            <p id="dedicated-impact"></p>
+            <p class="form-error" role="alert" id="dedicated-error"></p>
+            <div class="dialog-actions">
+              <button type="button" class="button secondary" data-dedicated-cancel>Cancel</button>
+              <button type="submit" class="button primary" id="dedicated-save">Save component</button>
+            </div>
+          </form>
+        </dialog>
       </section>
 
       <section class="view" id="light-prices-view">
@@ -397,8 +452,8 @@
         <label>Supplier<input id="manual-supplier" maxlength="1000"></label><label>Quote date<input type="date" id="manual-quote-date"></label><label>Price source / reference<input id="manual-price-source" maxlength="1000" placeholder="Supplier quote reference or budget allowance"></label><fieldset id="manual-markup-options" class="line-markup-options hidden"><legend>Exclude mark-up</legend><label><input type="checkbox" id="manual-exclude-material" title="Exclude Material mark-up %">Material</label><label><input type="checkbox" id="manual-exclude-hours" title="Exclude Labour hour mark-up %">Labour hours</label><label><input type="checkbox" id="manual-exclude-final" title="Exclude Final mark-up %">Final</label></fieldset>
       </div>
       <p id="manual-work-help" class="manual-note"></p>
-      <div class="component-editor-heading"><div><strong>Details per one item / assembly</strong><span>Enter base costs before mark-ups. Rows scale with the estimate quantity unless Fixed total is ticked.</span></div><div class="component-heading-actions"><div id="manual-rating" class="rating-editor" aria-label="Catalogue importance"></div><button class="button secondary small" id="paste-component-button" type="button" disabled>Paste component</button><button class="button secondary small" id="refresh-component-clipboard" type="button" title="Refresh copied component" aria-label="Refresh copied component">↻</button><button class="button secondary small" id="add-component-button" type="button">+ Detail row</button></div></div>
-      <div class="component-clipboard-bar hidden" id="component-clipboard-bar"><span id="component-clipboard-label" role="status"></span><button type="button" id="clear-component-clipboard" class="text-button">Clear</button></div><div class="table-scroll"><table class="component-editor"><thead><tr><th>Description</th><th>Size / specification</th><th>Qty / 1</th><th>Unit</th><th>Product / material price</th><th>Labour basis</th><th>Labour hrs / price</th><th></th></tr></thead><tbody id="manual-components"></tbody></table></div>
+      <div class="component-editor-heading"><div><strong>Catalog pricing breakdown</strong><span>Auto-match checks the material, size and unit when you save to the catalog. Manual price keeps a separate rate.</span></div><div class="component-heading-actions"><div id="manual-rating" class="rating-editor" aria-label="Catalogue importance"></div><button class="button secondary small" id="paste-component-button" type="button" disabled>Paste component</button><button class="button secondary small" id="refresh-component-clipboard" type="button" title="Refresh copied component" aria-label="Refresh copied component">↻</button><button class="button secondary small" id="add-component-button" type="button">+ Detail row</button></div></div>
+      <div class="component-clipboard-bar hidden" id="component-clipboard-bar"><span id="component-clipboard-label" role="status"></span><button type="button" id="clear-component-clipboard" class="text-button">Clear</button></div><div class="table-scroll"><table class="component-editor"><thead><tr><th>Detail</th><th>Dedicated Component</th><th>Size / specification</th><th>Qty / 1</th><th>Unit</th><th>Product / material price</th><th>Labour basis</th><th>Labour hrs / price</th><th></th></tr></thead><tbody id="manual-components"></tbody></table></div>
       <p class="manual-note">A fixed labour price replaces hours × hourly rate. It adds no labour hours. Changing a unit changes its label; review quantities and prices for that unit.</p>
       <div id="manual-cost-preview" class="manual-cost-preview" aria-live="polite"></div>
       <label id="manual-save-mode-label">Save changes to<select id="manual-save-mode"><option value="new">Save new catalog item</option></select></label><p id="manual-save-note" class="manual-note"></p>
@@ -508,6 +563,6 @@
 <dialog id="price-dialog" class="productivity-dialog"><div class="dialog-heading"><h2>Price history & source</h2><button class="button secondary" data-close="price-dialog">Close</button></div>
 <form id="price-source-form" class="inline-form"><label>Supplier<input id="price-supplier" maxlength="1000"></label><label>Quote date<input id="price-date" type="date"></label><label>Source / reference<input id="price-source" maxlength="1000" required></label><button class="button primary">Record current price source</button></form><div id="price-history-list"></div></dialog>
   
-  <script src="/assets/app.a8441c59a8fd.js" defer></script>
+  <script src="/assets/app.2e5a10b93404.js" defer></script>
 </body>
 </html>

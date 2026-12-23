@@ -11,6 +11,7 @@ from types import MappingProxyType
 from uuid import uuid4
 
 from .database import refresh_catalog_index
+from .dedicated_components import resolve_rows
 from .read_cache import catalog_read_cache
 from .taxonomy import CATALOG_CATEGORIES, WORK_TYPES, catalog_data_status, catalog_family_key, catalog_quality_score, catalog_specification
 from .utils import multiline_text
@@ -391,22 +392,26 @@ def _specification(conn: sqlite3.Connection, item_id: int, name: str) -> str:
     return catalog_specification(name, components)
 
 
+def _catalog_components(conn, catalog_item_id):
+    return [
+        dict(component)
+        for component in conn.execute(
+            """SELECT c.*, d.short_name AS dedicated_short_name,
+                      (d.id IS NOT NULL AND d.unit_material IS NULL) AS dedicated_pending
+               FROM catalog_components c LEFT JOIN dedicated_components d ON d.id=c.dedicated_component_id
+               WHERE c.catalog_item_id = ? ORDER BY c.line_order, c.id""",
+            (catalog_item_id,),
+        )
+    ]
+
+
 def get_catalog_item(conn: sqlite3.Connection, catalog_item_id: int) -> dict[str, Any] | None:
     row = conn.execute("SELECT * FROM catalog_items WHERE id = ?", (catalog_item_id,)).fetchone()
     if not row:
         return None
     item = dict(row)
     item["display_id"] = f"CAT-{row['id']:06d}"
-    item["components"] = [
-        dict(component)
-        for component in conn.execute(
-            """SELECT id, line_order, item_no, description, quantity_per_unit, source_quantity, uom,
-                      q_m, size, unit_material, material_factor, unit_hours, labor_factor, is_parent,
-                      source_row, quantity_formula, notes, labor_pricing, unit_labor_price, is_supply_copy, fixed_quantity
-               FROM catalog_components WHERE catalog_item_id = ? ORDER BY line_order, id""",
-            (catalog_item_id,),
-        )
-    ]
+    item["components"] = _catalog_components(conn, catalog_item_id)
     item["occurrences"] = [
         dict(occurrence)
         for occurrence in conn.execute(
@@ -534,6 +539,10 @@ def _validated_components(payload: dict[str, Any]) -> list[dict[str, Any]]:
             raise ValueError("Supply-only items must have zero labour; use Supply & installation to include labour")
         result.append(
             {
+                **({"dedicated_component_id": component["dedicated_component_id"],
+                    "dedicated_excluded": int(component["dedicated_component_id"] is None),
+                    "dedicated_pending": bool(component.get("dedicated_pending"))}
+                   if "dedicated_component_id" in component else {}),
                 "line_order": index,
                 "item_no": clean_text(component.get("item_no")),
                 "description": description,
@@ -565,6 +574,7 @@ def create_manual_catalog_item(conn: sqlite3.Connection, payload: dict[str, Any]
         raise ValueError("name is required")
     work_type, category = _manual_options(payload)
     components = _validated_components(payload)
+    resolve_rows(conn, components, work_type)
     code = clean_text(payload.get("code"))
     description = multiline_text(payload.get("description") or name)
     phase = clean_text(payload.get("phase") or "Manual items")
@@ -610,8 +620,9 @@ def _replace_components(conn: sqlite3.Connection, item_id: int, components: list
         conn.execute(
             """INSERT INTO catalog_components
                (catalog_item_id, line_order, item_no, description, quantity_per_unit, source_quantity,
-                uom, q_m, size, unit_material, material_factor, unit_hours, labor_factor, is_parent, notes, labor_pricing, unit_labor_price, is_supply_copy, fixed_quantity)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                uom, q_m, size, unit_material, material_factor, unit_hours, labor_factor, is_parent, notes, labor_pricing, unit_labor_price, is_supply_copy, fixed_quantity,
+                dedicated_component_id, dedicated_excluded)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 item_id,
                 component["line_order"],
@@ -632,6 +643,8 @@ def _replace_components(conn: sqlite3.Connection, item_id: int, components: list
                 component["unit_labor_price"],
                 component.get("is_supply_copy",0),
                 component.get("fixed_quantity",0),
+                component.get("dedicated_component_id"),
+                component.get("dedicated_excluded", 0),
             ),
         )
 
@@ -661,18 +674,16 @@ def update_manual_catalog_item(conn: sqlite3.Connection, item_id: int, payload: 
     merged = dict(current)
     merged.update(payload)
     if "components" not in payload:
-        merged["components"] = [
-            dict(row)
-            for row in conn.execute(
-                "SELECT * FROM catalog_components WHERE catalog_item_id = ? ORDER BY line_order, id",
-                (item_id,),
-            )
-        ]
+        merged["components"] = _catalog_components(conn, item_id)
+        for row in merged["components"]:
+            if row["dedicated_component_id"] is None and not row["dedicated_excluded"]:
+                row.pop("dedicated_component_id")
     name = clean_text(merged.get("name"))
     if not name:
         raise ValueError("name is required")
     work_type, category = _manual_options(merged)
     components = _validated_components(merged)
+    resolve_rows(conn, components, work_type)
     code = clean_text(merged.get("code"))
     description = multiline_text(merged.get("description") or name)
     phase = clean_text(merged.get("phase") or "Manual items")

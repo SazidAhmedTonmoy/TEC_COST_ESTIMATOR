@@ -2,7 +2,7 @@
 
 **Electrical Estimating & Tender Management Platform** · **From Opportunity to Award**
 
-Version 4.0.7 · Estimator and Tenders
+Version 4.0.8 · Estimator and Tenders
 
 For strip lights, linear extrusions and track lights, a reference such as LED1-7.39m sets the run length in the assembly name and the quantity on the PER METRE component. For strip lights and linear extrusions, the generated name shows the length per piece and the takeoff count, for example **Recessed DALI Linear Extrusion + TPS- 2.50 m × 9 pcs**. This label does not change how the assembly is priced.
 
@@ -188,6 +188,18 @@ In **Administration → Manage Users**, choose **Add user** or **Edit user** and
 **Tip:** Sharing or exporting does not give the recipient permission to edit the project.
 
 ## Catalog, Light Price and imports
+
+### Dedicated Components
+
+1. Open **Catalog Explorer → Dedicated Components**. Search by short name, description or size. Check the unit, base price and linked catalog count.
+2. Select **Set price** or **Edit**. Review the number of items affected and save the AUD rate per unit before mark-ups. All linked catalog rows update together. An existing estimate or saved revision retains its original allowance.
+3. Choose **New component** for a shared material such as conduit. Supply a unique short name, description, size if applicable, unit and base price. Matching rows link on save. To change the specification of a linked product, create a separate component.
+4. In **Edit catalog item**, use **Dedicated Component** beside **Detail**. Selecting a component fills the description, size, unit and price. Set quantity, factors, labour and notes on the row. **Manual price** disconnects that row and preserves the local allowance. **Auto-match** checks for a matching component when you save to the catalog.
+5. The search text, category and sort order stay in place after saving. Open the next match to continue reviewing items.
+
+**Review imported rates**. Starter prices marked **From catalog** use the most common positive rate among compatible matches during upgrade. A tie favours the latest entry. A material without a positive rate shows **Needs price** until you set a price or a priced match supplies one. Check these prices against current supplier rates. A manually entered zero remains zero.
+
+**Matching** uses material identity, size and compatible units. The 1 mm 2C and 2.5 mm 2C&E cables are priced per metre. The 188 mm cable ties and 6.5 × 75 mm anchors are priced per piece. Check ambiguous sizes and incompatible units manually. Installation-only items keep zero material costs. Workbook imports retain original source totals and use the linked rate in the catalog.
 
 ### Catalog Explorer
 

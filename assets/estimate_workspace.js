@@ -236,7 +236,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   $('#manual-components').addEventListener('click',event=>{
     const copy=event.target.closest('.copy-manual-component');if(!copy)return;
     const row=copy.closest('.manual-component'),rows=$$('#manual-components .manual-component');
-    const component=readManualComponents()[rows.indexOf(row)];row.insertAdjacentHTML('afterend',componentRow({...component,is_parent:0,is_supply_copy:component.is_supply_copy||(lightingCategories.has($('#manual-category').value)&&component.is_parent?1:0)}));refreshManualPricing();
+    const component=readManualComponents()[rows.indexOf(row)];row.insertAdjacentHTML('afterend',componentRow({...component,is_parent:0,is_supply_copy:component.is_supply_copy||(lightingCategories.has($('#manual-category').value)&&component.is_parent&&!component.dedicated_component_id?1:0)}));refreshManualPricing();
   });
   document.addEventListener('dragstart',event=>{
     const handle=event.target.closest('.drag-handle');if(!handle)return;

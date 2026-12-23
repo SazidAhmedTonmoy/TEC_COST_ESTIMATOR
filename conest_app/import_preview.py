@@ -10,6 +10,19 @@ from .utils import normalize_text,stable_hash,utc_now,sha256_file
 from .catalog import get_catalog_item
 from .productivity import capture_price,price_metadata
 from .accounts import AccessError
+from .dedicated_components import workbook_rates, resolve_rows
+
+
+def _effective(conn, raw, entries):
+    # Compare the prices that will actually enter the catalog. Retain raw
+    # workbook rates separately for source history and import fingerprints.
+    item = {**raw, 'components': [dict(c) for c in raw['components']]}
+    resolve_rows(conn, item['components'], item.get('work_type'), entries=entries, seed=False)
+    return item
+
+
+def _price_basis(item):
+    return stable_hash([pricing(item), [c.get('dedicated_component_id') for c in item['components']]])
 
 
 def folder():
@@ -50,16 +63,19 @@ def build_preview(path,name,user,authorize=None):
     with connect() as conn:
         if authorize:authorize(conn)
         index=candidates(conn)
+        entries=workbook_rates(conn, (a for sheet in sheets for a in sheet.assemblies))
         for sheet in sheets:
             for assembly in sheet.assemblies:
-                raw=asdict(assembly);matches=index.get(identity(raw),[])
+                original=asdict(assembly)
+                raw=_effective(conn,original,entries)
+                matches=index.get(identity(raw),[])
                 exact=next((m for m in matches if pricing(m)==pricing(raw)),None)
                 status='duplicate' if exact else 'changed' if matches else 'new'
                 match=exact or (matches[0] if matches else None)
                 rows.append({'key':len(rows)+1,'sheet':sheet.sheet_name,'name':assembly.name,'unit':assembly.base_uom,
                     'basis':stable_hash(sorted((m['id'] or 0,pricing(m)) for m in matches)),
                     'status':status,'related_id':match['id'] if match else None,'before':totals(match) if match else None,
-                    'after':totals(raw),'assembly':raw})
+                    'after':totals(raw),'assembly':original,'price_basis':_price_basis(raw)})
                 # Repeated rows inside this workbook are duplicates too.
                 index.setdefault(identity(raw),[]).append({**raw,'id':match['id'] if match else None})
     token=uuid4().hex
@@ -67,7 +83,7 @@ def build_preview(path,name,user,authorize=None):
       'digest':sha256_file(path),'rows':rows,'issues':[{'sheet':s.sheet_name,**asdict(i)} for s in sheets for i in s.issues]}
     (folder()/(token+'.json')).write_text(json.dumps(data))
     public={k:v for k,v in data.items() if k not in ('owner','path','digest')}
-    public['rows']=[{k:v for k,v in row.items() if k!='assembly'} for row in rows]
+    public['rows']=[{k:v for k,v in row.items() if k not in ('assembly','price_basis')} for row in rows]
     return public
 
 
@@ -90,17 +106,24 @@ def commit_preview(token,user,payload,authorize):
             authorize(conn)
             # Recompute classifications before committing; concurrent catalogue edits require a fresh preview.
             index=candidates(conn)
+            entries=workbook_rates(conn, (r['assembly'] for r in data['rows']))
             for row in data['rows']:
-                matches=index.get(identity(row['assembly']),[])
-                exact=next((m for m in matches if pricing(m)==pricing(row['assembly'])),None)
+                effective=_effective(conn,row['assembly'],entries)
+                matches=index.get(identity(effective),[])
+                exact=next((m for m in matches if pricing(m)==pricing(effective)),None)
                 status='duplicate' if exact else 'changed' if matches else 'new'
                 if row['key'] in selected and (status!=row['status'] or stable_hash(sorted((m['id'] or 0,pricing(m)) for m in matches))!=row['basis']):
                     raise AccessError(409,'The catalogue changed after this preview. Upload again to review current prices.')
-                index.setdefault(identity(row['assembly']),[]).append({**row['assembly'],'id':row['related_id']})
+                index.setdefault(identity(effective),[]).append({**effective,'id':row['related_id']})
         from .backups import create_backup
         backup=create_backup('before-import',user['id'])
         with connect() as conn:
             conn.execute('BEGIN IMMEDIATE');authorize(conn)
+            chosen=[r for r in data['rows'] if r['key'] in selected and r['status']!='duplicate']
+            entries=workbook_rates(conn, (r['assembly'] for r in chosen), persist=True)
+            for row in chosen:
+                if _price_basis(_effective(conn,row['assembly'],entries)) != row.get('price_basis'):
+                    raise AccessError(409,'The selected rows would use a different shared price. Check Dedicated Components and preview the workbook again.')
             source_ids={};created=0;duplicates=0
             for row in data['rows']:
                 if row['key'] not in selected:continue
@@ -115,7 +138,7 @@ def commit_preview(token,user,payload,authorize):
                      (data['name'],digest,sheet,utc_now(),user['id']))
                     source_ids[sheet]=c.lastrowid
                 raw=dict(row['assembly']);raw['components']=[ParsedComponent(**c) for c in raw['components']]
-                item_id,is_new=_insert_assembly(conn,ParsedAssembly(**raw),source_ids[sheet]);created+=int(is_new)
+                item_id,is_new=_insert_assembly(conn,ParsedAssembly(**raw),source_ids[sheet],entries=entries);created+=int(is_new)
                 conn.execute('UPDATE sources SET assembly_count=assembly_count+1,component_count=component_count+? WHERE id=?',(len(raw['components']),source_ids[sheet]))
                 capture_price(conn,item_id,user['id'],{**metadata,'source':metadata['source'] or data['name']},row['related_id'])
             for issue in data['issues']:

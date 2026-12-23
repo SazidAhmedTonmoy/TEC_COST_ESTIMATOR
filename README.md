@@ -1,4 +1,8 @@
-# TEC Flow — v4.0.7
+# TEC Flow — v4.0.8
+
+**Catalog Explorer → Dedicated Components** lists shared material prices in AUD. Check the suggested prices before using them for a tender. Select a component in the **Dedicated Component** column beside Detail to reuse it. Changing a library rate reprices all linked catalog rows in one transaction. Saved estimates and revisions keep their own prices.
+
+Catalog edits retain the search text, category, sort order and loaded results. See the user guide for matching, manual prices and unit checks.
 
 In **Revisions**, choose **Open as estimate** to edit a saved version in a separate tab. Choose it again to resume the same editable estimate.
 
@@ -9,8 +13,6 @@ In **Revisions**, choose **Open as estimate** to edit a saved version in a separ
 In Build Estimate, use the branching-arrow button on a lighting item to compare alternative fitting supply prices. Each numbered alternative uses the original price on items without a price for that option. Compare supply, total material and quoted prices in the estimate, its shared view and its editable Excel export. General Lighting and External Lighting also support fitting references and supply pricing.
 
 Excel export: area breakdown totals are linked on Estimate Summary, alternative prices are limited to the four lighting categories, and detail notes do not wrap. Category links select the actual detail range on the existing sheet; Excel controls its viewport in macro-free workbooks.
-
-The v4.0.7 updated-only package applies to v4.0.6. On startup, schema 44 indexes existing light prices and drawing symbols. The original supplier rows, photos and quote history are retained.
 
 **Light Price** groups matching packages at the same unit price. Choose a source quote to see its quantities, component costs and original import. Different dimensions, suppliers, rates and component combinations remain separate. Fitting types and drawing symbols are detected from quote data and can be corrected under **Edit details / photo**. Symbols are shared across matching fittings, so searches for LT12 and D1 can find the same model.
 
@@ -54,9 +56,11 @@ contains the current app, frontend source, required database migration code, and
 See [USER_GUIDE.md](USER_GUIDE.md) or **? Help → User Guide** for feature instructions.
 See [OPERATIONS.md](OPERATIONS.md) for encryption keys, recovery, load checks and monitoring.
 
-## Updating from v4.0.6
+## Updating from v4.0.7
 
-Overlay the v4.0.7 updated-only files on the v4.0.6 source tree, or use the full v4.0.7 source package. Rebuild the Estimator assets with `python tools/build_frontend.py` and build Tenders with the deployment workflow below. The Estimator build removes superseded fingerprinted bundles. The server upgrades the existing Estimator database to schema 44 at startup.
+Back up both databases and keep your existing encryption key. Overlay the updated-only files on the v4.0.7 source tree or use the full v4.0.8 source package. Rebuild the Estimator assets with `python tools/build_frontend.py` and follow the deployment workflow below. The Estimator build removes superseded bundles. After restart, the server makes a protected pre-upgrade backup of the existing Estimator database and upgrades it to schema 45. Check `/api/health` for release 4.0.8 and schema 45.
+
+The upgrade creates four starter materials. For each, it links matching component rows with compatible units and uses the most frequent positive base rate. Ties favour the most recently updated catalog item, then the highest row ID. No rate is invented when no positive price is available. Review **From catalog** and **Needs price** in Dedicated Components. A manual rate, including zero, takes precedence over future imports. Quantities, factors, labour, source records, estimates and revisions remain independent. No live database or key is bundled.
 
 ## Notification and screenshot import correction (v3.8.12)
 
@@ -176,7 +180,7 @@ mismatch. It does not by itself indicate a failed database migration. The workfl
 reports the expected and served versions and keeps the version check enabled;
 see **OPERATIONS.md → Deployment version mismatch**.
 
-The **UPDATED_ONLY** ZIP applies to v3.8.26. It preserves your
+The **UPDATED_ONLY** ZIP applies to v4.0.7. It preserves your
 host's `passenger_wsgi.py`; the installer delegates that existing entry point to
 the updated runtime without removing its interpreter or environment setup.
 Rebuilding the Estimator assets also removes the superseded generated bundle.
@@ -193,8 +197,8 @@ the database to another path or host, configure the original key using
 
 ## Data compatibility
 
-- Application version: **4.0.7**
-- Estimator SQLite schema: **44**
+- Application version: **4.0.8**
+- Estimator SQLite schema: **45**
 - Tender data: additive shared contact directory and selection tables.
 - Database migration for v3.8.3: automatic, idempotent import of existing Tender and Open-Awarded contacts; original source records are preserved during migration.
 - v3.8.4 automatically adds deleted-contact records to prevent stale forms from restoring a removed contact.

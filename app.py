@@ -439,6 +439,12 @@ class ConEstHandler(ProductivityHTTP, WorkspaceHTTP, BaseHTTPRequestHandler):
                 result = summary(self.user, mode=query.get('mode', ['month'])[0],
                                  period=query.get('period', [''])[0])
                 self._send_json({'success': True, **result});return
+            if path == "/api/dedicated-components":
+                from conest_app.dedicated_components import list_components
+                with self._read_connection() as conn:
+                    components = list_components(conn)
+                self._send_json({"success": True, "components": components})
+                return
             if path == "/api/catalog/mapped-ids":
                 with self._read_connection() as conn:
                     ids = sorted(takeoffs.mapped_catalog_ids(conn))
@@ -650,6 +656,16 @@ class ConEstHandler(ProductivityHTTP, WorkspaceHTTP, BaseHTTPRequestHandler):
                 with self._write_connection() as conn:
                     value=set_rating(conn,int(rating_match[1]),payload.get('importance_rating'))
                 self._send_json({'success':True,'importance_rating':value})
+                return
+            dedicated = re.fullmatch(r"/api/dedicated-components(?:/(\d+))?", path)
+            if dedicated:
+                from conest_app.dedicated_components import save_component
+                component_id = int(dedicated[1]) if dedicated[1] else None
+                payload = self._json_body()
+                with self._write_connection() as conn:
+                    result = save_component(conn, payload, component_id, user_id=self.user['id'])
+                    conn.commit()
+                self._send_json({"success": True, **result}, 200 if component_id is not None else 201)
                 return
             if path == "/api/catalog":
                 payload = self._json_body()

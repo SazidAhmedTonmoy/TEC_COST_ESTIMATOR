@@ -66,6 +66,7 @@ def catalog_content_key(item: Any, components: list[dict[str, Any]]) -> str:
             **{key: round(float(c.get(key) or 0), 8) for key in ("quantity_per_unit", "unit_material", "material_factor", "unit_hours", "labor_factor", "unit_labor_price")},
             "labor_pricing": c.get("labor_pricing") or "hours",
         }
+        if c.get("dedicated_component_id"):detail["dedicated_component_id"]=c["dedicated_component_id"]
         if c.get("is_supply_copy"):detail["is_supply_copy"]=True
         if c.get("fixed_quantity"):detail["fixed_quantity"]=True
         details.append(detail)

@@ -813,7 +813,7 @@ def _search_text(assembly: ParsedAssembly) -> str:
     return normalize_text(" ".join(filter(None, fields)))
 
 
-def _insert_assembly(conn: sqlite3.Connection, assembly: ParsedAssembly, source_id: int) -> tuple[int, bool]:
+def _insert_assembly(conn: sqlite3.Connection, assembly: ParsedAssembly, source_id: int, *, entries=None) -> tuple[int, bool]:
     now = utc_now()
     fingerprint = _fingerprint(assembly)
     existing = conn.execute("SELECT id FROM catalog_items WHERE fingerprint = ?", (fingerprint,)).fetchone()
@@ -849,13 +849,17 @@ def _insert_assembly(conn: sqlite3.Connection, assembly: ParsedAssembly, source_
             ),
         )
         catalog_id = int(cursor.lastrowid)
-        for component in assembly.components:
+        # Resolve a copy so the workbook fingerprint and provenance stay original.
+        from .dedicated_components import resolve_rows
+        rates = [vars(c).copy() for c in assembly.components]
+        resolve_rows(conn, rates, assembly.work_type, entries=entries)
+        for component, resolved in zip(assembly.components, rates):
             conn.execute(
                 """INSERT INTO catalog_components
                    (catalog_item_id, line_order, item_no, description, quantity_per_unit, source_quantity,
                     uom, q_m, size, unit_material, material_factor, unit_hours, labor_factor, is_parent,
-                    source_row, quantity_formula, notes,labor_pricing,unit_labor_price)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    source_row, quantity_formula, notes,labor_pricing,unit_labor_price,dedicated_component_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     catalog_id,
                     component.line_order,
@@ -866,7 +870,7 @@ def _insert_assembly(conn: sqlite3.Connection, assembly: ParsedAssembly, source_
                     component.uom,
                     component.q_m,
                     component.size,
-                    component.unit_material,
+                    resolved["unit_material"],
                     component.material_factor,
                     component.unit_hours,
                     component.labor_factor,
@@ -876,6 +880,7 @@ def _insert_assembly(conn: sqlite3.Connection, assembly: ParsedAssembly, source_
                     component.notes,
                     component.labor_pricing,
                     component.unit_labor_price,
+                    resolved.get("dedicated_component_id"),
                 ),
             )
         aliases = {assembly.code, assembly.name, assembly.description, assembly.scope}
@@ -929,6 +934,11 @@ def import_workbook(path: str | Path, db_path: str | Path | None = None, display
         try:
             conn.execute("BEGIN IMMEDIATE")
             if authorize:authorize(conn)
+            from .dedicated_components import workbook_rates
+            imported = {row[0] for row in conn.execute(
+                'SELECT sheet_name FROM sources WHERE file_sha256=? AND assembly_count>0', (digest,))}
+            entries = workbook_rates(conn, (a for s in parsed_sheets if s.sheet_name not in imported
+                                             for a in s.assemblies), persist=True)
             for parsed in parsed_sheets:
                 existing = conn.execute(
                     "SELECT id,assembly_count FROM sources WHERE file_sha256 = ? AND sheet_name = ?",
@@ -963,7 +973,7 @@ def import_workbook(path: str | Path, db_path: str | Path | None = None, display
                     conn.execute('UPDATE sources SET imported_by=? WHERE id=?',(actor_id,source_id))
                 created_count = 0
                 for assembly in parsed.assemblies:
-                    _, created = _insert_assembly(conn, assembly, source_id)
+                    _, created = _insert_assembly(conn, assembly, source_id, entries=entries)
                     created_count += int(created)
                 for issue in parsed.issues:
                     conn.execute(

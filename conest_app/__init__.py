@@ -1,3 +1,3 @@
 """TEC Flow Estimator application package."""
 
-__version__ = "4.0.7"
+__version__ = "4.0.8"

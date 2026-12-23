@@ -55,6 +55,7 @@ function showLogin() {
   $('#floating-search-button').classList.add('hidden');
   $('#light-price-floating-search').classList.add('hidden');
   if(typeof resetLightPrices==='function')resetLightPrices();
+  if(typeof resetDedicatedComponents==='function')resetDedicatedComponents();
   $('#catalog-hover-preview').classList.add('hidden');
   $('#login-screen').classList.remove('hidden');
   $('#login-password').value = '';

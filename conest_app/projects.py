@@ -249,14 +249,19 @@ def save_manual_estimate_item(conn, project_id, payload, line_id=None):
     if raw.get('work_type','assembly') not in WORK_TYPES:raise ValueError('Choose a work type')
     if len(clean_text(raw.get('assembly_size')))>250:raise ValueError('Size must be 250 characters or fewer')
     components=_validated_components(raw)
+    from .dedicated_components import resolve_rows
+    # Editing a saved estimate must never infer new links or seed shared prices.
+    save_catalog = payload.get('save_mode', 'new') != 'estimate'
+    resolve_rows(conn, components, raw.get('work_type','assembly'), automatic=save_catalog, seed=save_catalog)
     fitting=supply_component(category,components)
     supply_price=None
     catalog_components=deepcopy(components)
     if fitting:
         supply_price=fitting['unit_material']*fitting['material_factor']
         reusable_fitting=supply_component(category,catalog_components)
-        reusable_fitting['unit_material']=0
-        reusable_fitting['material_factor']=1
+        if not reusable_fitting.get('dedicated_component_id'):
+            reusable_fitting['unit_material']=0
+            reusable_fitting['material_factor']=1
         for reusable in catalog_components:
             if reusable.get('is_supply_copy'):
                 reusable['unit_material']=0

@@ -268,9 +268,9 @@ function setView(name, load = true, remember = true) {
   if (name === "profile") profileLink.setAttribute("aria-current", "page");
   else profileLink.removeAttribute("aria-current");
   if(remember && typeof rememberPage==='function') rememberPage(name, name==='takeoff'?null:undefined);
-  $$(".nav-button").forEach((button) => button.classList.toggle("active", button.dataset.view === name));
+  $$(".nav-button").forEach((button) => button.classList.toggle("active", button.dataset.view === (name === "dedicated-components" ? "catalog" : name)));
   $$(".view").forEach((view) => view.classList.toggle("active", view.id === `${name}-view`));
-  const titles = { 'light-prices':'Light Price', home: 'Home', calendar: 'Estimate Calendar', users: 'Manage Users', profile: 'My Profile', estimate: "Build Estimate", takeoff: 'Takeoff', catalog: "Catalog Explorer", imports: "Import Files", settings: "Application Settings" };
+  const titles = { 'dedicated-components':'Dedicated Components', 'light-prices':'Light Price', home: 'Home', calendar: 'Estimate Calendar', users: 'Manage Users', profile: 'My Profile', estimate: "Build Estimate", takeoff: 'Takeoff', catalog: "Catalog Explorer", imports: "Import Files", settings: "Application Settings" };
   $("#view-title").textContent = titles[name] || "TEC Flow";
   $("#export-button").classList.toggle("hidden", name !== "estimate");
   $("#share-project-button").classList.toggle("hidden", name !== "estimate");
@@ -288,7 +288,8 @@ function setView(name, load = true, remember = true) {
   if (name === 'takeoff' && load) openTakeoffPage();
   if (name === 'profile') renderProfile();
   if (load && name === 'users') loadUsers().catch(error => toast(error.message,true));
-  if (load && name === "catalog") loadCatalog();
+  if (load && name === "catalog") loadCatalog().catch(error=>toast(error.message,true));
+  if (load && name === "dedicated-components") loadDedicatedComponents().catch(error=>toast(error.message,true));
   if (load && name === "light-prices") loadLightPrices().catch(error=>toast(error.message,true));
   if (load && name === "imports") loadImports().catch(error=>toast(error.message,true));
   if (load && name === "settings") {loadSettings().catch(error=>toast(error.message,true)); if(typeof loadBackups==='function')loadBackups().catch(error=>toast(error.message,true));}
@@ -887,13 +888,14 @@ function catalogLaborLabel(item) {
 function componentRow(component = {}) {
   const mode = component.labor_pricing || "hours";
   return `<tr class="manual-component" data-component="${escapeHtml(JSON.stringify(component))}" data-labor-mode="${escapeHtml(mode)}">
-    <td data-label="Description"><div class="component-row-tools"><label class="fixed-quantity-control" title="Restore original database quantity and keep it independent of the assembly quantity"><input type="checkbox" class="component-fixed-quantity"${component.fixed_quantity?' checked':''}> Fixed total</label><span class="drag-handle" draggable="true" data-drag-kind="manual" title="Drag component">⠿</span><button class="clipboard-component" type="button" title="Copy component to paste into another item" aria-label="Copy component to clipboard"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg><span>Copy</span></button><button class="copy-manual-component" type="button" title="Copy component below" aria-label="Copy component">+</button></div><input class="component-description" aria-label="Detail description" required value="${escapeHtml(component.description || "")}" placeholder="Product, material or work description">
+    <td data-label="Detail"><div class="component-row-tools"><label class="fixed-quantity-control" title="Restore original database quantity and keep it independent of the assembly quantity"><input type="checkbox" class="component-fixed-quantity"${component.fixed_quantity?' checked':''}> Fixed total</label><span class="drag-handle" draggable="true" data-drag-kind="manual" title="Drag component">⠿</span><button class="clipboard-component" type="button" title="Copy component to paste into another item" aria-label="Copy component to clipboard"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg><span>Copy</span></button><button class="copy-manual-component" type="button" title="Copy component below" aria-label="Copy component">+</button></div><input class="component-description" aria-label="Detail description" required value="${escapeHtml(component.description || "")}" placeholder="Product, material or work description">
       <details class="component-extra"><summary>Specifications, factors & notes</summary><div>
 
         <label>Material factor<input class="component-material-factor" type="number" min="0" step="any" required value="${Number(component.material_factor ?? 1)}"></label>
         <label>Labour factor<input class="component-labor-factor" type="number" min="0" step="any" required value="${Number(component.labor_factor ?? 1)}"></label>
         <label>Notes<input class="component-notes" value="${escapeHtml(component.notes || "")}"></label>
       </div></details></td>
+    ${dedicatedCell(component)}
     <td data-label="Size / specification"><input class="component-size" aria-label="Component size or specification" value="${escapeHtml(component.size || '')}" placeholder="e.g. 1200mm"></td>
     <td data-label="Qty / 1"><input class="component-ratio" aria-label="Quantity per item" type="number" min="0" step="any" required value="${Number(component.quantity_per_unit ?? 1)}"></td>
     <td data-label="Unit"><input class="component-uom" aria-label="Detail unit" list="unit-options" required value="${escapeHtml(component.uom || "EA")}"></td>
@@ -911,7 +913,7 @@ function readManualComponents(selectedRow = null) {
     const mode = $(".component-labor-mode", row).value;
     const value = workType === "supply_only" ? 0 : Number($(".component-labor-value", row).value || 0);
     return {
-      ...original,
+      ...dedicatedFields(row, original),
       description: $(".component-description", row).value.trim(),
       item_no: original.item_no || "",
       size: $(".component-size", row).value.trim(),
@@ -945,6 +947,7 @@ function refreshManualPricing() {
   $("#manual-work-help").textContent = help[workType] || "";
   const rows = $$("#manual-components .manual-component");
   rows.forEach((row) => {
+    syncDedicatedRow(row, workType);
     $(".component-material", row).disabled = workType === "installation_only";
     $(".component-material-factor", row).disabled = workType === "installation_only";
     for (const field of [".component-labor-mode", ".component-labor-value", ".component-labor-factor"]) {
@@ -1037,6 +1040,7 @@ function openManualDialog(addToEstimate = false, sourceItem = null, editExisting
     : addToEstimate ? "New items are reusable. Lighting fitting supply prices stay only in this project." : "Saves this item, its name, units and base prices for future estimates.";
   refreshManualPricing();
   $("#manual-dialog").showModal();
+  refreshDedicatedChoices(ratingToken);
 }
 
 function openEstimateLineEditor(lineId) {
@@ -1102,10 +1106,7 @@ async function saveManualItem(event) {
     if(state.manualAddToEstimate){renderProject();$("#search-results").classList.add("hidden");}
     if (!state.manualAddToEstimate) await loadDashboard(false);
     if (!state.manualAddToEstimate) {
-      $("#catalog-category").value = "";
-      $("#catalog-search-input").value = result.item.display_name || cleanEstimateTitle(result.item.name);
-      await loadCatalog();
-      await showCatalogDetail(result.item.id);
+      await refreshCatalogReview(result.item.id);
     }
   } catch (_) { toast("Saved successfully. Refresh the page to reload the catalog."); }
 }
@@ -1115,15 +1116,35 @@ function catalogTimestamp(value){
   const date=new Date(value);
   return Number.isNaN(date.getTime())?String(value):date.toLocaleDateString('en-AU',{day:'2-digit',month:'short',year:'numeric'});
 }
+async function refreshCatalogReview(itemId) {
+  // Refresh the same result window after editing, including Show more pages.
+  const box = $("#catalog-results");
+  const scroll = box.scrollTop;
+  const count = box.querySelectorAll(".catalog-result").length;
+  const detail = state.catalogDetailRequest;
+  const reload = loadCatalog(null, false, count);
+  const request = catalogSearchRequest;
+  await reload;
+  if (request !== catalogSearchRequest || state.view !== 'catalog' || detail !== state.catalogDetailRequest) return;
+  box.scrollTop = scroll;
+  await showCatalogDetail(itemId);
+}
+
 let catalogSearchTimer, catalogSearchRequest=0;
-async function loadCatalog(query = null,more=false) {
+async function loadCatalog(query = null,more=false,restoreCount=0) {
   const offset=more?$("#catalog-results").querySelectorAll(".catalog-result").length:0;
   const request=++catalogSearchRequest;
   const term = query ?? $("#catalog-search-input").value.trim();
   const category = $("#catalog-category")?.value || "";
   const includeIncomplete = /^(?:cat(?:alog)?(?:\s*(?:no\.?|number))?[\s#-]*)?\d+$/i.test(term) ? "1" : "0";
   const order=$("#catalog-sort")?.value||"recent";
-  const result = await api(`/api/catalog/search?sort=${encodeURIComponent(order)}&q=${encodeURIComponent(term)}&category=${encodeURIComponent(category)}&include_incomplete=${includeIncomplete}&limit=60&offset=${offset}`);
+  const url = `/api/catalog/search?sort=${encodeURIComponent(order)}&q=${encodeURIComponent(term)}&category=${encodeURIComponent(category)}&include_incomplete=${includeIncomplete}&limit=60&offset=`;
+  const result = await api(url + offset);
+  while (request === catalogSearchRequest && result.has_more && result.results.length < restoreCount) {
+    const page = await api(url + result.results.length);
+    result.results.push(...page.results);
+    result.has_more = page.has_more && page.results.length > 0;
+  }
   if(request!==catalogSearchRequest)return;
   const box = $("#catalog-results");
   if (!result.results.length) {
@@ -1153,7 +1174,7 @@ async function showCatalogDetail(itemId) {
   if(request!==state.catalogDetailRequest)return false;
   state.currentCatalogItem = item;
   $$(".catalog-result").forEach((row) => row.classList.toggle("active", Number(row.dataset.id) === Number(itemId)));
-  const componentRows = item.components.map((component) => `<tr><td>${componentLabel(component)}${component.fixed_quantity?'<small class="fixed-quantity-note">Fixed total quantity</small>':''}</td><td>${fmtNumber(component.quantity_per_unit, 4)}</td><td>${escapeHtml(component.uom || "")}</td><td>${fmtMoney(component.unit_material)}</td><td>${componentLaborLabel(component)}</td></tr>`).join("");
+  const componentRows = item.components.map((component) => `<tr><td>${componentLabel(component)}${component.fixed_quantity?'<small class="fixed-quantity-note">Fixed total quantity</small>':''}</td><td>${dedicatedLabel(component)}</td><td>${fmtNumber(component.quantity_per_unit, 4)}</td><td>${escapeHtml(component.uom || "")}</td><td>${component.dedicated_pending ? 'Needs price' : component.dedicated_component_id ? dedicatedPriceLabel(component.unit_material) : fmtMoney(component.unit_material)}</td><td>${componentLaborLabel(component)}</td></tr>`).join("");
   const sources = item.occurrences.length ? `<div class="catalog-source-scroll"><table class="mini-table catalog-source-table"><thead><tr><th>Imported</th><th>Source workbook</th><th>Project / Sheet</th><th>Row</th></tr></thead><tbody>${item.occurrences.map(source=>`<tr><td>${escapeHtml(catalogTimestamp(source.imported_at))}</td><td>${escapeHtml(source.file_name||'—')}</td><td>${escapeHtml(source.project_name||'—')} · ${escapeHtml(source.sheet_name||'—')}</td><td>${escapeHtml(String(source.source_row??'—'))}</td></tr>`).join('')}</tbody></table></div>` : `<p class="catalog-source-empty">Manual catalog item · updated ${escapeHtml(catalogTimestamp(item.updated_at))}</p>`;
   const variants = (item.variants || []).map((variant) => `<a href="#/catalog/${variant.id}" class="variant-option${Number(variant.id) === Number(item.id) ? " active" : ""}" data-variant-id="${variant.id}"><span><strong>${escapeHtml(variant.specification || variant.name || "Saved option")}${catalogMappingTick(variant)}</strong><small>${escapeHtml(variant.source_file || "Manual catalog")} · ${variant.component_count} rows</small></span><span><b>${fmtMoney(variant.unit_material)}</b><small>${catalogLaborLabel(variant)}</small></span><em class="data-status ${escapeHtml(variant.data_status)}">${dataStatusLabel(variant.data_status)}</em></a>`).join("");
   $("#catalog-detail").classList.remove("empty-detail");
@@ -1165,7 +1186,7 @@ async function showCatalogDetail(itemId) {
       </p>
       <div class="result-tags"><span class="data-status ${escapeHtml(item.data_status)}">${(item.pricing_label || dataStatusLabel(item.data_status))}</span><span>${(item.components || []).length} components</span><span>${variantText(item)}</span></div></div><div><button class="button secondary small detail-edit">Edit catalog item</button> <button class="button secondary small detail-clone">${item.is_manual ? "Save as new version" : "Create editable version"}</button><div class="detail-rating">${ratingStamp(item)}</div></div></div>
     <div class="detail-meta"><div><span>Base quantity</span><strong>${fmtNumber(item.base_quantity)} ${escapeHtml(item.base_uom || "")}</strong></div><div><span>Material / unit</span><strong>${fmtMoney(item.unit_material)}</strong></div><div><span>Labour / unit</span><strong>${catalogLaborLabel(item)}</strong></div></div>
-    <div class="table-scroll"><table class="mini-table"><thead><tr><th>Component</th><th>Qty / 1</th><th>Unit</th><th>Material</th><th>Labour / unit</th></tr></thead><tbody>${componentRows}</tbody></table></div>
+    <div class="table-scroll"><table class="mini-table catalog-breakdown" aria-label="Catalog pricing breakdown"><thead><tr><th>Detail</th><th>Dedicated Component</th><th>Qty / 1</th><th>Unit</th><th>Material</th><th>Labour / unit</th></tr></thead><tbody>${componentRows}</tbody></table></div>
     ${(item.variants || []).length > 1 ? `<div class="variant-section"><div><h4>Other saved allowances</h4><p>These options have different components, specifications or prices.</p></div><div class="variant-list">${variants}</div></div>` : ""}
     <button class="button secondary" data-price-history="${item.id}">Price history & source</button><button class="button secondary detail-delete" type="button">Delete catalog item</button><h4>Source history for this version</h4><p class="catalog-source-context">${item.last_used_at?'Last used in an estimate: '+escapeHtml(catalogTimestamp(item.last_used_at))+' · ':''}${item.last_uploaded_at?'Latest upload: '+escapeHtml(catalogTimestamp(item.last_uploaded_at)):'Manual item'}</p>${sources}`;
   if(state.view==='catalog' && typeof rememberPage==='function')rememberPage('catalog',item.id);
@@ -1458,13 +1479,17 @@ function bindEvents() {
   });
   $("#manual-uom").addEventListener("input", () => {
     const rows = $$("#manual-components .manual-component");
-    if (rows.length === 1 && Number($(".component-ratio", rows[0]).value) === 1 && $(".component-uom", rows[0]).value === state.manualBaseUom) {
+    if (rows.length === 1 && !$(".component-uom", rows[0]).readOnly && Number($(".component-ratio", rows[0]).value) === 1 && $(".component-uom", rows[0]).value === state.manualBaseUom) {
       $(".component-uom", rows[0]).value = $("#manual-uom").value;
     }
     state.manualBaseUom = $("#manual-uom").value;
     refreshManualPricing();
   });
   $("#manual-components").addEventListener("change", (event) => {
+    if (event.target.matches('.component-dedicated')) {
+      syncDedicatedRow(event.target.closest('tr'), $("#manual-work-type").value, true);
+      refreshManualPricing();
+    }
     if (event.target.matches('.component-fixed-quantity')) {
       const row=event.target.closest('tr'),input=$('.component-ratio',row),original=JSON.parse(row.dataset.component||'{}');
       if(event.target.checked){row.dataset.scaledRatio=input.value;input.value=original.source_quantity??original.quantity_per_unit??input.value;}

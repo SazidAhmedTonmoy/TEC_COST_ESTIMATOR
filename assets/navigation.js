@@ -1,7 +1,7 @@
 /* Hash addresses work on the existing Python server without rewrite rules.
    Native anchors retain Ctrl/Cmd-click, middle-click and Open in new tab. */
 const pageNavigation={request:0,applying:0};
-const pageNames=new Set(['home','estimate','takeoff','calendar','catalog','users','imports','settings','profile','light-prices']);
+const pageNames=new Set(['home','estimate','takeoff','calendar','catalog','dedicated-components','users','imports','settings','profile','light-prices']);
 function pageAddress(view,id,file=null){
   const projectId=Number.isSafeInteger(Number(id)) && Number(id)>0 ? Number(id) : null;
   if(view==='takeoff'){
@@ -47,6 +47,7 @@ async function restorePage(){
   if(typeof lightPriceState!=='undefined')lightPriceState.detailRequest++;
   pageNavigation.applying++;
   const route=currentPageRoute();
+  const previousView=state.view;
   let id=route.id;
   try{
     if(setView(route.view,false,false)===false)return;
@@ -65,9 +66,23 @@ async function restorePage(){
       state.currentCatalogItem=null;
       $('#catalog-detail').innerHTML='<p class="helper-text">Select a catalogue item to review.</p>';
       $('#catalog-detail').classList.add('empty-detail');
-      await loadCatalog();
-      if(request!==pageNavigation.request)return;
-      if(id)await showCatalogDetail(id);
+      // A result click only changes the detail. Keep all Show more pages
+      // mounted so opening a result does not send the reviewer back to page 1.
+      const results=$('#catalog-results');
+      const count=results.querySelectorAll('.catalog-result').length;
+      if (previousView !== 'catalog' || !count || !id) {
+        const returning=previousView === 'dedicated-components';
+        const scroll=results.scrollTop;
+        await loadCatalog(null,false,returning ? count : 0);
+        if(request!==pageNavigation.request)return;
+        if(returning)results.scrollTop=scroll;
+      }
+      if(id) {
+        state.catalogCache.delete(Number(id));
+        await showCatalogDetail(id);
+      }
+    }else if(view==='dedicated-components'){
+      await loadDedicatedComponents();
     }else if(view==='light-prices'){
       lightPriceState.selected=null;$('#light-price-detail').classList.add('hidden');await loadLightPrices();
       if(request!==pageNavigation.request)return;
